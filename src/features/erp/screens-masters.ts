@@ -13,6 +13,7 @@ export const MASTER_SCREENS: Screen[] = [
     tables: [
       {
         label: "Company Profile",
+        global: true,
         cols: [
           txt("name", "Organization Name", true),
           txt("address", "Organization Address"),

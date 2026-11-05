@@ -14,7 +14,7 @@ import { NAVIGATION } from "@/constants/navigation";
 import { ROUTES } from "@/constants/routes";
 import { toPermissionSnapshot } from "@/lib/authorization";
 import { StoreBoot } from "@/features/mfg/store-boot";
-import { MOCK_ACTOR } from "@/mocks/data";
+import { MOCK_ACTOR, MOCK_BRANCHES } from "@/mocks/data";
 
 function PageFallback() {
   return (
@@ -42,7 +42,19 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       <NavigationProgress />
       <div className="app-canvas flex min-h-dvh">
         <div className="flex min-w-0 flex-1 flex-col">
-          <AppHeader user={actor.user} navItems={NAVIGATION} companyName={companyName} logoUrl={null} />
+          <AppHeader
+            user={actor.user}
+            navItems={NAVIGATION}
+            companyName={companyName}
+            logoUrl={null}
+            branches={MOCK_BRANCHES.map((b) => ({
+              publicId: b.publicId,
+              code: b.code,
+              name: b.name,
+              city: b.city,
+              active: b.status === "ACTIVE",
+            }))}
+          />
           <main id="main-content" className="flex-1">
             <Suspense fallback={<PageFallback />}>{children}</Suspense>
           </main>

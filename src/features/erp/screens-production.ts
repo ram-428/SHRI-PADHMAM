@@ -1,6 +1,36 @@
 import { batchCount, batchMaterial, cartons, effectiveOutput, fillUnits, pendingQc, requiredBulkKg, requiredHours, requiredShifts, unconsumed } from "./calcs";
-import { ACTIVITY, BATCHES, DOC, ITEMS, MACHINES, SKUS, calc, date, dt, n, qty, sel, status, txt } from "./helpers";
-import type { Screen } from "./types";
+import { ACTIVITY, BATCHES, DOC, ITEMS, MACHINES, SKUS, calc, date, dt, inh, n, qty, ref, sel, status, txt, month } from "./helpers";
+import type { RefSpec, Row, Screen } from "./types";
+
+const MONTHLY_REF: RefSpec = {
+  screen: "monthly-plan",
+  filter: { status: "Confirmed" },
+  inherit: { customer: "customer", sku: "sku", month: "month", monthly: "planned" },
+  describe: ["month", "customer"],
+  hideId: true,
+  qty: { own: "qty", parent: "planned", label: "Monthly plan quantity" },
+  unique: "week",
+};
+const WEEKLY_REF: RefSpec = {
+  screen: "weekly-schedule",
+  filter: { status: "Confirmed" },
+  inherit: { weekNo: "week", month: "month", plan: "plan", customer: "customer", sku: "sku", weekQty: "qty" },
+  describe: ["week", "month"],
+  hideId: true,
+  qty: { own: "planned", parent: "qty", label: "Weekly quantity" },
+};
+const DAILY_REF: RefSpec = {
+  screen: "daily-plan",
+  filter: { status: "Confirmed" },
+  inherit: { plan: "plan", date: "date", sku: "sku", batch: "batch", planned: "planned", machine: "filler" },
+  describe: ["date", "sku", "batch"],
+  unique: "daily",
+};
+const WEEK_PERIODS = ["31 Oct – 06 Nov", "07 Nov – 13 Nov", "14 Nov – 20 Nov", "21 Nov – 27 Nov"];
+
+/** One row per week of a Monthly Plan, numbered from `first`. */
+const weekRows = (plan: string, customer: string, sku: string, monthly: number, weeks: number[], priority: string, first: number, status: string): Row[] =>
+  weeks.map((qty, i) => ({ no: `SPD-WPP-${String(first + i).padStart(3, "0")}`, plan, customer, sku, month: "Nov 2026", monthly, week: `Week ${i + 1}`, qty, priority, period: WEEK_PERIODS[i]!, status }));
 
 const WO_STATUS = ["Planned", "In Progress", "Completed", "Closed"] as const;
 const QC_DECISION = ["Pending QC", "Approved", "Hold", "Rejected"] as const;
@@ -17,7 +47,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
         prefix: "SPD-MPP",
         cols: [
           txt("no", "Plan Number", true),
-          txt("month", "Planning Month", true),
+          month("month", "Planning Month", true),
           sel("customer", "Customer", ["CUS-001 Lakshmi Retail Pvt Ltd", "CUS-002 Sri Murugan Traders", "CUS-003 Coastal Supermart"]),
           sel("sku", "Product / SKU", SKUS, true),
           qty("confirmed", "Confirmed Demand", "PCS"),
@@ -40,29 +70,27 @@ export const PRODUCTION_SCREENS: Screen[] = [
     slug: "weekly-schedule",
     menu: "production",
     title: "Weekly Production Schedule",
-    description: "Monthly quantity allocated across Weeks 1–5 (user-adjustable). Each Friday the Saturday-to-Friday schedule is confirmed and locked; later changes need a reason.",
+    description: "Pick a confirmed Monthly Plan and allocate its quantity to weeks. Customer, SKU and monthly quantity come from the plan; the total of all weeks cannot exceed it.",
     tables: [
       {
         label: "Weekly Allocation",
+        prefix: "SPD-WPP",
         cols: [
-          txt("plan", "Monthly Plan Reference", true),
-          sel("sku", "Product / SKU", SKUS),
-          qty("monthly", "Monthly Planned Quantity"),
-          qty("w1", "Week 1"),
-          qty("w2", "Week 2"),
-          qty("w3", "Week 3"),
-          qty("w4", "Week 4"),
-          qty("w5", "Week 5"),
-          calc("scheduled", "Weekly Scheduled Quantity", (r) => n(r, "w1") + n(r, "w2") + n(r, "w3") + n(r, "w4") + n(r, "w5")),
-          calc("unallocated", "Unallocated Quantity", (r) => n(r, "monthly") - (n(r, "w1") + n(r, "w2") + n(r, "w3") + n(r, "w4") + n(r, "w5"))),
+          txt("no", "Weekly Plan Number", true),
+          ref("plan", "Monthly Plan", MONTHLY_REF),
+          inh(txt("customer", "Customer")),
+          inh(txt("sku", "Product / SKU")),
+          inh(month("month", "Planning Month")),
+          inh(qty("monthly", "Monthly Planned Quantity", "PCS")),
+          sel("week", "Week", ["Week 1", "Week 2", "Week 3", "Week 4", "Week 5"], true),
+          qty("qty", "Weekly Quantity", "PCS", true),
           sel("priority", "Customer Priority", ["High", "Medium", "Low"]),
           txt("period", "Schedule Period (Sat–Fri)"),
-          sel("lock", "Schedule", ["Draft", "Confirmed & Locked"]),
-          txt("reason", "Revision Reason"),
+          status("status", DOC),
         ],
         rows: [
-          { plan: "SPD-MPP-001", sku: "SKU-001 Detergent Powder 25 g Sachet", monthly: 10500, w1: 3000, w2: 2500, w3: 3000, w4: 2000, w5: 0, priority: "High", period: "07 Nov – 13 Nov", lock: "Confirmed & Locked", reason: "" },
-          { plan: "SPD-MPP-002", sku: "SKU-002 Floor Cleaner 500 ML", monthly: 4800, w1: 1200, w2: 1200, w3: 1200, w4: 1000, w5: 0, priority: "Medium", period: "07 Nov – 13 Nov", lock: "Draft", reason: "" },
+          ...weekRows("SPD-MPP-001", "CUS-001 Lakshmi Retail Pvt Ltd", "SKU-001 Detergent Powder 25 g Sachet", 10500, [3000, 2500, 3000, 2000], "High", 1, "Confirmed"),
+          ...weekRows("SPD-MPP-002", "CUS-002 Sri Murugan Traders", "SKU-002 Floor Cleaner 500 ML", 4800, [1200, 1200, 1200, 1000], "Medium", 5, "Confirmed"),
         ],
       },
       {
@@ -72,21 +100,28 @@ export const PRODUCTION_SCREENS: Screen[] = [
         rows: [{ plan: "SPD-MPP-001 · Week 2", original: 3000, revised: 2500, date: "2026-11-04", by: "Demo Planner", reason: "Packing material shortage (outer carton)" }],
       },
     ],
+    rules: ["Weeks of one Monthly Plan can never add up to more than the plan quantity; one row per plan and week.", "A confirmed week is changed only as a revision with a reason; the change history is kept."],
     pending: ["OC-01: whether a locked schedule can be revised directly or needs a separate confirmation.", "Proposed: capacity-conflict indication — blocking vs warning behaviour not yet confirmed."],
   },
   {
     slug: "daily-plan",
     menu: "production",
     title: "Daily Production Plan & Batch Scheduling",
-    description: "Weekly quantities converted to daily batches with machine allocation. Estimated hours use the configured output rate and efficiency; the planner keeps final control of shifts.",
+    description: "Pick a confirmed Weekly Plan and schedule its quantity by date, machine and batch. Customer, SKU and weekly quantity come from the week; scheduled days cannot exceed it.",
     tables: [
       {
         label: "Daily Plan",
+        prefix: "SPD-DPP",
         cols: [
+          txt("no", "Daily Plan Number", true),
+          ref("week", "Weekly Plan", WEEKLY_REF),
+          inh(txt("weekNo", "Week")),
+          inh(month("month", "Planning Month")),
+          inh(txt("plan", "Monthly Plan Reference")),
+          inh(txt("customer", "Customer")),
+          inh(txt("sku", "Product / SKU")),
+          inh(qty("weekQty", "Weekly Quantity", "PCS")),
           date("date", "Production Date", true),
-          txt("week", "Weekly Schedule Reference"),
-          sel("sku", "Product / SKU", SKUS, true),
-          qty("weeklyRemaining", "Weekly Remaining"),
           qty("planned", "Daily Planned Quantity", "PCS", true),
           qty("rate", "Standard Output (per hr)"),
           qty("eff", "Efficiency %"),
@@ -95,10 +130,13 @@ export const PRODUCTION_SCREENS: Screen[] = [
           calc("shifts", "Estimated Shifts", (r) => requiredShifts(requiredHours(n(r, "planned"), n(r, "rate"), n(r, "eff")), n(r, "shift"))),
           calc("effective", "Effective Output / hr", (r) => Math.round(effectiveOutput(n(r, "rate"), n(r, "eff")))),
           sel("filler", "Filling Machine", MACHINES),
+          sel("batch", "Batch Number", BATCHES),
+          status("status", DOC),
         ],
         rows: [
-          { date: "2026-11-03", week: "SPD-MPP-002 · Wk 1", sku: "SKU-002 Floor Cleaner 500 ML", weeklyRemaining: 1200, planned: 1200, rate: 900, eff: 85, shift: 8, filler: "MC-003 Filling Machine A" },
-          { date: "2026-11-09", week: "SPD-MPP-001 · Wk 1", sku: "SKU-001 Detergent Powder 25 g Sachet", weeklyRemaining: 3000, planned: 3000, rate: 1200, eff: 85, shift: 8, filler: "MC-003 Filling Machine A" },
+          { no: "SPD-DPP-001", week: "SPD-WPP-005", weekNo: "Week 1", month: "Nov 2026", plan: "SPD-MPP-002", customer: "CUS-002 Sri Murugan Traders", sku: "SKU-002 Floor Cleaner 500 ML", weekQty: 1200, date: "2026-11-03", planned: 795, rate: 900, eff: 85, shift: 8, filler: "MC-003 Filling Machine A", batch: "BATCH-001", status: "Confirmed" },
+          { no: "SPD-DPP-002", week: "SPD-WPP-005", weekNo: "Week 1", month: "Nov 2026", plan: "SPD-MPP-002", customer: "CUS-002 Sri Murugan Traders", sku: "SKU-002 Floor Cleaner 500 ML", weekQty: 1200, date: "2026-11-04", planned: 405, rate: 900, eff: 85, shift: 8, filler: "MC-003 Filling Machine A", batch: "BATCH-002", status: "Confirmed" },
+          { no: "SPD-DPP-003", week: "SPD-WPP-002", weekNo: "Week 2", month: "Nov 2026", plan: "SPD-MPP-001", customer: "CUS-001 Lakshmi Retail Pvt Ltd", sku: "SKU-001 Detergent Powder 25 g Sachet", weekQty: 2500, date: "2026-11-09", planned: 2500, rate: 1200, eff: 85, shift: 8, filler: "MC-003 Filling Machine A", batch: "BATCH-003", status: "Draft" },
         ],
       },
       {
@@ -117,39 +155,42 @@ export const PRODUCTION_SCREENS: Screen[] = [
         ],
         rows: [
           { batch: "BATCH-001", date: "2026-11-03", sku: "SKU-002 Floor Cleaner 500 ML", target: 795, fillG: 503, vessel: 400, mixer: "MC-001 Blender 1", filler: "MC-003 Filling Machine A" },
-          { batch: "BATCH-002", date: "2026-11-04", sku: "SKU-002 Floor Cleaner 500 ML", target: 2400, fillG: 503, vessel: 400, mixer: "MC-001 Blender 1", filler: "MC-003 Filling Machine A" },
+          { batch: "BATCH-002", date: "2026-11-04", sku: "SKU-002 Floor Cleaner 500 ML", target: 405, fillG: 503, vessel: 400, mixer: "MC-001 Blender 1", filler: "MC-003 Filling Machine A" },
         ],
       },
     ],
+    rules: ["Daily quantities of one Weekly Plan can never add up to more than the week's quantity.", "Only confirmed daily plans can be turned into Work Orders."],
     pending: ["OC-02: representing one mixer feeding several filling lines.", "OC-03: batch quantity rounding (round-up is shown only for visibility).", "OC-04: where specific gravity, fill weight and overage are maintained.", "OC-05: labour planning — recorded only, not calculated."],
   },
   {
     slug: "work-orders",
     menu: "production",
     title: "Work Order Planning & Tracking",
-    description: "Work Orders generated from approved plans, carrying batch, machines and activities into shop-floor execution.",
+    description: "Work Orders are created from a confirmed Daily Production Plan. SKU, batch, machine, date and planned quantity come from the daily plan and cannot be retyped.",
     tables: [
       {
         label: "Work Orders",
         prefix: "SPD-WO",
         cols: [
           txt("no", "Work Order Number", true),
-          txt("plan", "Production Plan Reference"),
-          date("date", "Production Date", true),
-          sel("sku", "Product / SKU", SKUS),
-          sel("batch", "Batch Reference", BATCHES),
-          qty("planned", "Planned Quantity", "PCS", true),
-          sel("machine", "Assigned Machine", MACHINES),
+          ref("daily", "Daily Production Plan", DAILY_REF),
+          inh(txt("plan", "Monthly Plan Reference")),
+          inh(date("date", "Production Date")),
+          inh(txt("sku", "Product / SKU")),
+          inh(txt("batch", "Batch Reference")),
+          inh(qty("planned", "Planned Quantity", "PCS")),
+          inh(txt("machine", "Assigned Machine")),
           qty("actual", "Actual Produced Quantity", "PCS"),
           calc("remaining", "Remaining Quantity", (r) => Math.max(0, n(r, "planned") - n(r, "actual"))),
           status("status", WO_STATUS),
         ],
         rows: [
-          { no: "SPD-WO-001", plan: "SPD-MPP-002", date: "2026-11-03", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", planned: 795, machine: "MC-003 Filling Machine A", actual: 790, status: "In Progress" },
-          { no: "SPD-WO-002", plan: "SPD-MPP-002", date: "2026-11-04", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-002", planned: 2400, machine: "MC-003 Filling Machine A", actual: 0, status: "Planned" },
+          { no: "SPD-WO-001", daily: "SPD-DPP-001", plan: "SPD-MPP-002", date: "2026-11-03", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", planned: 795, machine: "MC-003 Filling Machine A", actual: 790, status: "In Progress" },
+          { no: "SPD-WO-002", daily: "SPD-DPP-002", plan: "SPD-MPP-002", date: "2026-11-04", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-002", planned: 405, machine: "MC-003 Filling Machine A", actual: 0, status: "Planned" },
         ],
       },
     ],
+    rules: ["One Work Order per confirmed Daily Production Plan line."],
     pending: ["OC-06: whether approving the daily plan authorises Work Order generation or Work Orders need their own approval."],
   },
   {

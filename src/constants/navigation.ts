@@ -80,6 +80,7 @@ export const NAVIGATION: readonly NavItem[] = [
     icon: "administration",
     children: [
       { kind: "link", label: "Users", href: ROUTES.USERS, icon: "users" },
+      { kind: "link", label: "Branches", href: ROUTES.BRANCHES, icon: "branches" },
       { kind: "link", label: "Roles", href: ROUTES.ROLES, icon: "roles" },
       { kind: "link", label: "Role Permissions", href: ROUTES.ROLE_PERMISSIONS, icon: "permissions" },
     ],
