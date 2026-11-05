@@ -716,3 +716,39 @@ export function FilterField({ label, children, className }: { label: string; chi
     </div>
   );
 }
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** Month + year picker. The value is text such as "Nov 2026" (empty when unset). */
+export function MonthYearPicker({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+  const [m = "", y = ""] = value.split(" ");
+  const monthValue = MONTH_NAMES.includes(m as (typeof MONTH_NAMES)[number]) ? m : "";
+  const thisYear = new Date().getFullYear();
+  const years = Array.from({ length: 9 }, (_, i) => String(thisYear - 2 + i));
+  if (/^\d{4}$/.test(y) && !years.includes(y)) years.push(y);
+  years.sort();
+  const emit = (nextMonth: string, nextYear: string) => onChange(nextMonth || nextYear ? `${nextMonth || MONTH_NAMES[new Date().getMonth()]} ${nextYear || thisYear}` : "");
+
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <SelectBox value={monthValue} disabled={disabled} aria-label="Month" onChange={(e) => emit(e.target.value, y)}>
+        <option value="">Month</option>
+        {MONTH_NAMES.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </SelectBox>
+      <SelectBox value={/^\d{4}$/.test(y) ? y : ""} disabled={disabled} aria-label="Year" onChange={(e) => emit(monthValue, e.target.value)}>
+        <option value="">Year</option>
+        {years.map((year) => (
+          <option key={year} value={year}>
+            {year}
+          </option>
+        ))}
+      </SelectBox>
+    </div>
+  );
+}
+
+export const currentMonthLabel = () => `${MONTH_NAMES[new Date().getMonth()]} ${new Date().getFullYear()}`;

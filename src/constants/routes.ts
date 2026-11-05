@@ -10,6 +10,7 @@ export const ROUTES = {
 
   ADMINISTRATION: "/administration",
   USERS: "/administration/users",
+  BRANCHES: "/administration/branches",
   ROLES: "/administration/roles",
   ROLE_PERMISSIONS: "/administration/role-permissions",
 
@@ -55,6 +56,7 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   dashboard: "Dashboard",
   administration: "Administration",
   users: "Users",
+  branches: "Branches",
   roles: "Roles",
   "role-permissions": "Role Permissions",
   costing: "Costing",

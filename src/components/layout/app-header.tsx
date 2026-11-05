@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useTransition } from "react";
 
+import { BranchMenu, type BranchMenuItem } from "@/components/layout/branch-menu";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { TopNav } from "@/components/layout/top-nav";
@@ -18,9 +19,10 @@ interface AppHeaderProps {
   navItems: readonly NavItem[];
   companyName: string;
   logoUrl?: string | null;
+  branches: readonly BranchMenuItem[];
 }
 
-export function AppHeader({ user, navItems, companyName, logoUrl }: AppHeaderProps) {
+export function AppHeader({ user, navItems, companyName, logoUrl, branches }: AppHeaderProps) {
   const [, startTransition] = useTransition();
   const handleSignOut = () => {
     startTransition(async () => {
@@ -46,7 +48,14 @@ export function AppHeader({ user, navItems, companyName, logoUrl }: AppHeaderPro
         >
           <svg viewBox="0 0 40 40" className="size-9" role="img" aria-hidden="true">
             <rect width="40" height="40" rx="10" className="fill-primary" />
-            <path d="M20 8 31 14v12L20 32 9 26V14z" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" className="text-primary-foreground" />
+            <path
+              d="M20 8 31 14v12L20 32 9 26V14z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+              className="text-primary-foreground"
+            />
             <circle cx="20" cy="20" r="4" className="fill-primary-foreground" />
           </svg>
           <span className="hidden text-sm leading-tight font-bold tracking-wide text-[color:var(--hdr-fg)] uppercase sm:block">
@@ -60,6 +69,7 @@ export function AppHeader({ user, navItems, companyName, logoUrl }: AppHeaderPro
         <div className="min-w-0 flex-1 lg:hidden" />
 
         <div className="flex shrink-0 items-center gap-2">
+          <BranchMenu branches={branches} currentPublicId={user.branch.publicId} />
           <ThemeToggle className="text-[color:var(--hdr-fg)] hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)]" />
           <NotificationBell className="text-[color:var(--hdr-fg)] hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)]" />
           <UserMenu user={user} onSignOut={handleSignOut} />

@@ -5,13 +5,36 @@ export interface Col {
   readonly key: string;
   readonly label: string;
   /** calc = derived and read-only; status renders as a pill. */
-  readonly type?: "text" | "number" | "date" | "datetime" | "select" | "status" | "calc" | "longtext";
+  readonly type?: "text" | "number" | "date" | "month" | "ref" | "datetime" | "select" | "status" | "calc" | "longtext";
   readonly options?: readonly string[];
   readonly calc?: (row: Row) => Cell;
   readonly unit?: string;
   readonly required?: boolean;
   /** Hidden from the grid (still in the form). */
   readonly formOnly?: boolean;
+  /** type "ref": the parent transaction this field points to. */
+  readonly ref?: RefSpec;
+  /** Copied from the parent transaction when it is picked; read-only in the form. */
+  readonly inherited?: boolean;
+}
+
+/** Link from a child transaction to the parent record it is created from. */
+export interface RefSpec {
+  /** Slug of the parent screen and index of its table. */
+  readonly screen: string;
+  readonly table?: number;
+  /** Only parents whose values match these are offered (e.g. { status: "Confirmed" }). */
+  readonly filter?: Readonly<Record<string, string>>;
+  /** Child key -> parent key, copied into the child when the parent is picked. */
+  readonly inherit: Readonly<Record<string, string>>;
+  /** Parent keys shown to describe each option. */
+  readonly describe: readonly string[];
+  /** Leave the parent id out of the option text (it is still what gets stored). */
+  readonly hideId?: boolean;
+  /** Child quantity must fit inside the parent's balance. */
+  readonly qty?: { readonly own: string; readonly parent: string; readonly label: string };
+  /** A child key that may appear only once per parent (e.g. one row per week). */
+  readonly unique?: string;
 }
 
 export interface Table {
@@ -22,6 +45,8 @@ export interface Table {
   readonly rows: readonly Row[];
   /** A table that mirrors other transactions and cannot be edited here. */
   readonly readOnly?: boolean;
+  /** Not split by branch (organisation-wide data such as the branch list itself). */
+  readonly global?: boolean;
 }
 
 export interface Screen {
@@ -38,7 +63,6 @@ export interface Screen {
 
 export type MenuId =
   | "masters"
-  | "demand"
   | "mrp"
   | "purchase"
   | "inventory"
@@ -51,7 +75,6 @@ export type MenuId =
 
 export const MENUS: readonly { id: MenuId; label: string }[] = [
   { id: "masters", label: "Masters" },
-  { id: "demand", label: "Customer Demand" },
   { id: "mrp", label: "MRP" },
   { id: "purchase", label: "Purchase" },
   { id: "inventory", label: "Inventory" },

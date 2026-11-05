@@ -1,5 +1,5 @@
 import { adjustmentDifference, closingStock, excessQty, exceedsTolerance, freeStock, pendingQc, permittedReceipt } from "./calcs";
-import { BATCHES, DOC, ITEMS, QC, SUPPLIERS, calc, date, n, qty, sel, status, txt } from "./helpers";
+import { BATCHES, DOC, ITEMS, QC, SUPPLIERS, calc, date, n, qty, sel, status, txt, month } from "./helpers";
 import type { Screen } from "./types";
 
 export const STOCK_ROWS = [
@@ -204,7 +204,7 @@ export const STOCK_SCREENS: Screen[] = [
         label: "Month-End Stock",
         readOnly: true,
         cols: [
-          txt("month", "Month / Year"),
+          month("month", "Month / Year"),
           txt("material", "Material"),
           qty("opening", "Opening Stock"),
           qty("receipts", "Receipts"),
