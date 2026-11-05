@@ -1,0 +1,112 @@
+import { ROUTES } from "@/constants/routes";
+import { MENUS, erpHref, screensFor } from "@/features/erp";
+
+/**
+ * The sidebar is data, not markup. Icons are referenced by name and resolved by
+ * the sidebar so this module stays free of React.
+ */
+export type NavIconName =
+  | "dashboard"
+  | "administration"
+  | "customer-management"
+  | "branches"
+  | "audit-logs"
+  | "users"
+  | "roles"
+  | "permissions"
+  | "costing"
+  | "costing-list"
+  | "costing-new"
+  | "reengineering"
+  | "purchase"
+  | "stock"
+  | "masters"
+  | "customers"
+  | "products"
+  | "materials"
+  | "suppliers"
+  | "parameters"
+  | "settings"
+  | "general-settings"
+  | "company-details"
+  | "security"
+  | "profile";
+
+export const NAV_GROUP_IDS = {
+  ADMINISTRATION: "administration",
+  COSTING: "costing",
+  REENGINEERING: "re-engineering",
+  PURCHASE: "purchase-planning",
+  MASTERS: "masters",
+  SETTINGS: "settings",
+} as const;
+
+export type NavGroupId = string;
+
+export interface NavLeaf {
+  readonly kind: "link";
+  readonly label: string;
+  readonly href: string;
+  readonly icon: NavIconName;
+  /** Extra path prefixes that keep this item highlighted. */
+  readonly matchHrefs?: readonly string[];
+}
+
+export interface NavGroup {
+  readonly kind: "group";
+  readonly id: NavGroupId;
+  readonly label: string;
+  readonly icon: NavIconName;
+  readonly children: readonly NavLeaf[];
+}
+
+export type NavItem = NavLeaf | NavGroup;
+
+const ERP_GROUPS: NavGroup[] = MENUS.map((menu) => ({
+  kind: "group",
+  id: `erp-${menu.id}`,
+  label: menu.label,
+  icon: "masters",
+  children: screensFor(menu.id).map((screen) => ({ kind: "link", label: screen.title, href: erpHref(screen.slug), icon: "costing-list" })),
+}));
+
+export const NAVIGATION: readonly NavItem[] = [
+  { kind: "link", label: "Dashboard", href: ROUTES.DASHBOARD, icon: "dashboard" },
+  ...ERP_GROUPS,
+  {
+    kind: "group",
+    id: NAV_GROUP_IDS.ADMINISTRATION,
+    label: "Administration",
+    icon: "administration",
+    children: [
+      { kind: "link", label: "Users", href: ROUTES.USERS, icon: "users" },
+      { kind: "link", label: "Roles", href: ROUTES.ROLES, icon: "roles" },
+      { kind: "link", label: "Role Permissions", href: ROUTES.ROLE_PERMISSIONS, icon: "permissions" },
+    ],
+  },
+  {
+    kind: "group",
+    id: NAV_GROUP_IDS.SETTINGS,
+    label: "Settings",
+    icon: "settings",
+    children: [
+      { kind: "link", label: "General Settings", href: ROUTES.SETTINGS_GENERAL, icon: "settings" },
+      { kind: "link", label: "Company Details", href: ROUTES.SETTINGS_COMPANY, icon: "company-details" },
+      { kind: "link", label: "Profile", href: ROUTES.PROFILE, icon: "profile" },
+      { kind: "link", label: "Security", href: ROUTES.SETTINGS_SECURITY, icon: "security" },
+    ],
+  },
+];
+
+/** Flattened links, including children of groups, in sidebar order. */
+export function navigationLeaves(items: readonly NavItem[]): NavLeaf[] {
+  const leaves: NavLeaf[] = [];
+  for (const item of items) {
+    if (item.kind === "link") {
+      leaves.push(item);
+    } else {
+      leaves.push(...item.children);
+    }
+  }
+  return leaves;
+}
