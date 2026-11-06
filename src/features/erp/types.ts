@@ -68,7 +68,6 @@ export type MenuId =
   | "inventory"
   | "quality"
   | "production"
-  | "subcontracting"
   | "maintenance"
   | "delivery"
   | "reports";
@@ -80,8 +79,7 @@ export const MENUS: readonly { id: MenuId; label: string }[] = [
   { id: "inventory", label: "Inventory" },
   { id: "quality", label: "Quality Control" },
   { id: "production", label: "Production" },
-  { id: "subcontracting", label: "Subcontracting" },
   { id: "maintenance", label: "Maintenance" },
-  { id: "delivery", label: "Delivery" },
+  { id: "delivery", label: "DC" },
   { id: "reports", label: "Reports" },
 ];

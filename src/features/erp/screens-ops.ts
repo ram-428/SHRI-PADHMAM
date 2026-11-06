@@ -61,7 +61,7 @@ const RDC_ROWS = [
 export const OPS_SCREENS: Screen[] = [
   {
     slug: "rdc",
-    menu: "subcontracting",
+    menu: "delivery",
     title: "Returnable Delivery Challan",
     description:
       "Materials sent to a subcontractor for coding, sleeving or coating. Distinct from the customer Delivery Challan; sent material is no longer available for unrelated issue.",
@@ -102,7 +102,7 @@ export const OPS_SCREENS: Screen[] = [
   },
   {
     slug: "job-work-inward",
-    menu: "subcontracting",
+    menu: "delivery",
     title: "Job-Work Material Inward",
     description:
       "Processed material returned against an RDC, in several lots if needed. Shortages and rejections stay separate from accepted stock.",
@@ -162,7 +162,7 @@ export const OPS_SCREENS: Screen[] = [
   },
   {
     slug: "subcontract-tracking",
-    menu: "subcontracting",
+    menu: "delivery",
     title: "Subcontracting Material Tracking",
     description:
       "Subcontractor-wise material currently outside the unit and the outstanding return.",
