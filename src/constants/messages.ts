@@ -48,9 +48,9 @@ export const SUCCESS_MESSAGES = {
   TWO_FACTOR_AUTHENTICATOR_DISABLED: "Microsoft Authenticator has been turned off.",
   TWO_FACTOR_CODE_SENT: "A verification code has been sent.",
   TWO_FACTOR_VERIFIED: "Verification successful.",
-  USER_WELCOME_SENT: "User created. A temporary password was emailed with the sign-in link.",
+  USER_WELCOME_SENT: "User created. A one-time password was emailed to their address.",
   USER_WELCOME_LOCAL:
-    "User created. SMTP is not configured locally — copy the temporary password below.",
+    "User created. Email is not set up on this machine — copy the one-time password below.",
 } as const;
 
 export const EMPTY_STATE_MESSAGES = {

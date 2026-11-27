@@ -70,6 +70,8 @@ export interface UserExportResult {
 /** Returned after create so the admin can copy credentials when mail was only logged. */
 export interface CreateUserResult extends UserDetail {
   readonly mailDelivered: boolean;
+  /** False when SMTP settings are missing, so the admin must copy the password. */
+  readonly mailConfigured: boolean;
   readonly loginUrl: string;
   readonly temporaryPassword?: string;
 }

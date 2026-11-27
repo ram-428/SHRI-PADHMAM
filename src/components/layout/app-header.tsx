@@ -56,9 +56,9 @@ export function AppHeader({ user, navItems, companyName, logoUrl, branches, sele
               stroke="currentColor"
               strokeWidth="2.4"
               strokeLinejoin="round"
-              className="text-primary-foreground"
+              className="text-white"
             />
-            <circle cx="20" cy="20" r="4" className="fill-primary-foreground" />
+            <circle cx="20" cy="20" r="4" className="fill-white" />
           </svg>
           <span className="hidden text-sm leading-tight font-bold tracking-wide text-[color:var(--hdr-fg)] uppercase sm:block">
             Shri

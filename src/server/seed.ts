@@ -1,3 +1,4 @@
+import { temporaryPasswordExpiresAt } from "@/constants/auth";
 import { DEFAULT_PASSWORD_POLICY } from "@/constants/password-policy";
 import { ALL_PERMISSION_KEYS, PERMISSIONS } from "@/constants/permissions";
 
@@ -34,8 +35,8 @@ export async function seedIfEmpty(col: Collections): Promise<void> {
   if ((await col.users.estimatedDocumentCount()) > 0) return;
 
   const now = new Date();
-  const adminEmail = (process.env.ADMIN_EMAIL || "admin@shripadhmam.local").toLowerCase();
-  let adminPassword = process.env.ADMIN_PASSWORD;
+  const adminEmail = (process.env.ADMIN_EMAIL || "admin@shripadhmam.local").trim().toLowerCase();
+  let adminPassword = process.env.ADMIN_PASSWORD?.trim();
   if (!adminPassword) {
     if (process.env.NODE_ENV === "production") throw new Error("ADMIN_PASSWORD must be set for the first start of an empty production database.");
     adminPassword = temporaryPassword();
@@ -90,7 +91,8 @@ export async function seedIfEmpty(col: Collections): Promise<void> {
     phone: null,
     joinDate: null,
     passwordHash: await hashPassword(adminPassword),
-    mustChangePassword: !process.env.ADMIN_PASSWORD,
+    mustChangePassword: !process.env.ADMIN_PASSWORD?.trim(),
+    temporaryPasswordExpiresAt: process.env.ADMIN_PASSWORD?.trim() ? null : temporaryPasswordExpiresAt(now),
     status: "ACTIVE",
     rolePublicId: "role_superadmin",
     branchPublicId: headOffice?.publicId ?? "brn_ho000000",

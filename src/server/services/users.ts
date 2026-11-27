@@ -1,5 +1,6 @@
 import type { Filter } from "mongodb";
 
+import { temporaryPasswordExpiresAt } from "@/constants/auth";
 import { TABLE_QUERY_KEYS, EXPORT_MAX_ROWS } from "@/constants/pagination";
 import { ERROR_MESSAGES, USER_MESSAGES } from "@/constants/messages";
 import { ROUTES } from "@/constants/routes";
@@ -17,6 +18,7 @@ import { audit } from "../audit";
 import { hashPassword, newPublicId, temporaryPassword } from "../crypto";
 import { db } from "../db";
 import type { BranchDoc, RoleDoc, UserDoc } from "../models";
+import { emailLayout, escapeHtml, mailConfigured, sendMail } from "../mail";
 import { endAllSessions } from "../session";
 import { createPasswordResetLink } from "./auth";
 
@@ -127,6 +129,7 @@ export async function createUser(actor: ActorContext, input: CreateUserInput): P
   const { role, branch } = await assertAssignment(input);
   const password = temporaryPassword();
   const now = new Date();
+  const passwordExpiresAt = temporaryPasswordExpiresAt(now);
   const doc: UserDoc = {
     publicId: newPublicId("usr"),
     employeeCode,
@@ -137,6 +140,7 @@ export async function createUser(actor: ActorContext, input: CreateUserInput): P
     joinDate: input.joinDate || null,
     passwordHash: await hashPassword(password),
     mustChangePassword: true,
+    temporaryPasswordExpiresAt: passwordExpiresAt,
     status: "ACTIVE",
     rolePublicId: role.publicId,
     branchPublicId: branch.publicId,
@@ -149,8 +153,42 @@ export async function createUser(actor: ActorContext, input: CreateUserInput): P
   };
   await (await db()).users.insertOne(doc);
   await audit(actor, "CREATE", "User", doc.publicId, `Created user ${fullName(doc)}`);
-  // No mail server is configured yet, so the temporary password is shown to the admin once.
-  return { ...toDetail(doc, role, branch), mailDelivered: false, loginUrl: ROUTES.LOGIN, temporaryPassword: password };
+  const loginUrl = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}${ROUTES.LOGIN}`;
+  const configured = mailConfigured();
+  const mailDelivered = configured
+    ? await sendMail({
+        to: doc.email,
+        subject: "Your Shri Padhmam ERP one-time password",
+        text: `Hello ${doc.firstName},
+
+An account has been created for you. Sign in with the email address below.
+
+Sign in: ${loginUrl}
+Email: ${doc.email}
+One-time password: ${password}
+
+This password expires in 1 day. You will be asked to choose your own password after signing in.`,
+        html: emailLayout(
+          "Your one-time password",
+          [
+            `Hello ${escapeHtml(doc.firstName)},`,
+            `An account has been created for you in branch <strong>${escapeHtml(branch.name)}</strong> with the role <strong>${escapeHtml(role.name)}</strong>.`,
+            `Sign in with this email address: <strong>${escapeHtml(doc.email)}</strong><br>One-time password: <strong style="font-family:Consolas,monospace">${escapeHtml(password)}</strong>`,
+            "This password expires in 1 day.",
+          ],
+          { label: "Sign in", href: loginUrl },
+          "You will be asked to choose your own password the first time you sign in. Do not share this email.",
+        ),
+      })
+    : false;
+  // The one-time password is shown to the admin only when the email could not be sent.
+  return {
+    ...toDetail(doc, role, branch),
+    mailDelivered,
+    mailConfigured: configured,
+    loginUrl: ROUTES.LOGIN,
+    ...(mailDelivered ? {} : { temporaryPassword: password }),
+  };
 }
 
 async function loadForChange(actor: ActorContext, publicId: string): Promise<UserDoc> {
@@ -212,8 +250,11 @@ export async function deleteUser(actor: ActorContext, publicId: string): Promise
 export async function sendUserPasswordReset(actor: ActorContext, publicId: string): Promise<null> {
   const u = await loadForChange(actor, publicId);
   if (u.status !== "ACTIVE") throw new ValidationError(USER_MESSAGES.RESET_INACTIVE);
-  await createPasswordResetLink(u);
-  await audit(actor, "PASSWORD_RESET_REQUESTED", "User", publicId, `Password reset requested for ${fullName(u)}`);
+  const { delivered } = await createPasswordResetLink(u);
+  await audit(actor, "PASSWORD_RESET_REQUESTED", "User", publicId, `Password reset requested for ${fullName(u)}${delivered ? " (emailed)" : " (email not sent)"}`);
+  if (!delivered) {
+    throw new ValidationError(mailConfigured() ? USER_MESSAGES.RESET_EMAIL_FAILED : "Email is not set up yet (SMTP). The reset link was written to the server log.");
+  }
   return null;
 }
 

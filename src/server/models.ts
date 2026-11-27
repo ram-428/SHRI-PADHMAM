@@ -89,6 +89,8 @@ export interface UserDoc {
   joinDate: string | null;
   passwordHash: string;
   mustChangePassword: boolean;
+  /** Set while the password is the emailed one-time password. Absent on older accounts. */
+  temporaryPasswordExpiresAt?: Date | null;
   status: RecordStatus;
   rolePublicId: string;
   branchPublicId: string;

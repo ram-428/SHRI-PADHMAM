@@ -414,10 +414,10 @@ export function UsersWorkspace({
       >
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Temporary sign-in details</DialogTitle>
+            <DialogTitle>One-time sign-in details</DialogTitle>
             <DialogDescription>
-              SMTP is not configured on this machine, so no email was sent. Copy these details and
-              share them with the user.
+              The one-time password could not be emailed. Copy these details and share them with
+              the user. They sign in with this email address. The password expires in 1 day.
             </DialogDescription>
           </DialogHeader>
           {createdCredentials ? (

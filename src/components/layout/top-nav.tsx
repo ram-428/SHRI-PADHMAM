@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 
 const BASE =
   "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-[color:var(--hdr-fg)] transition-colors outline-none hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)] focus-visible:ring-2 focus-visible:ring-ring/40";
-const ACTIVE = "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary font-semibold";
+const ACTIVE =
+  "bg-[color:var(--hdr-active)] font-semibold text-[color:var(--hdr-active-fg)] shadow-none hover:bg-[color:var(--hdr-active)] hover:text-[color:var(--hdr-active-fg)]";
 
 function within(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);

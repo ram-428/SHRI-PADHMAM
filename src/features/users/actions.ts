@@ -11,7 +11,7 @@ import { createUserSchema, exportUsersSchema, updateUserSchema, userPublicIdSche
 type Id = z.input<typeof userPublicIdSchema>;
 
 const getImpl = protectedAction(userPublicIdSchema, "OK", PERMISSIONS.USERS.VIEW, (input) => getUser(input.publicId));
-const createImpl = protectedAction(createUserSchema, SUCCESS_MESSAGES.USER_WELCOME_LOCAL, PERMISSIONS.USERS.CREATE, (input, actor) => createUser(actor, input));
+const createImpl = protectedAction(createUserSchema, SUCCESS_MESSAGES.CREATED, PERMISSIONS.USERS.CREATE, (input, actor) => createUser(actor, input));
 const updateImpl = protectedAction(updateUserSchema, SUCCESS_MESSAGES.UPDATED, PERMISSIONS.USERS.EDIT, (input, actor) => updateUser(actor, input));
 const activateImpl = protectedAction(userPublicIdSchema, SUCCESS_MESSAGES.ACTIVATED, PERMISSIONS.USERS.EDIT, (input, actor) => setUserStatus(actor, input.publicId, true));
 const deactivateImpl = protectedAction(userPublicIdSchema, SUCCESS_MESSAGES.DEACTIVATED, PERMISSIONS.USERS.EDIT, (input, actor) => setUserStatus(actor, input.publicId, false));

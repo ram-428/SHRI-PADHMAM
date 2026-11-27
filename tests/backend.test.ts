@@ -20,6 +20,21 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": "10.0.0.1" }),
 }));
 
+// Fake SMTP: records messages instead of sending; `mailFails` simulates a server error.
+const sentMail: { to: string; subject: string; text: string }[] = [];
+let mailFails = false;
+vi.mock("nodemailer", () => ({
+  default: {
+    createTransport: () => ({
+      sendMail: async (m: { to: string; subject: string; text: string }) => {
+        if (mailFails) throw new Error("SMTP down");
+        sentMail.push(m);
+        return { messageId: "test" };
+      },
+    }),
+  },
+}));
+
 let mongo: MongoMemoryServer;
 
 beforeAll(async () => {
@@ -287,6 +302,59 @@ describe("masters (prototype v13)", () => {
     const { getActor } = await import("@/server/session");
     const { listNumbering } = await import("@/server/services/masters");
     expect((await listNumbering((await getActor())!)).find((r) => r.document === "PO")?.startSerial).toBe("25");
+  });
+});
+
+describe("email (SMTP)", () => {
+  const smtp = { SMTP_HOST: "smtp.test", SMTP_PORT: "587", SMTP_USER: "u", SMTP_PASS: "p", MAIL_FROM: "ERP <erp@test.local>" };
+  const withSmtp = () => Object.assign(process.env, smtp);
+  const withoutSmtp = () => Object.keys(smtp).forEach((k) => delete process.env[k]);
+
+  it("emails new users their sign-in details and does not show the password to the admin", async () => {
+    withSmtp();
+    try {
+      await signInAs("admin@test.local", "Admin#Pass2026");
+      const options = await (await import("@/server/services/users")).getAssignmentOptions();
+      const { createUserAction } = await import("@/features/users/actions");
+      const created = await createUserAction({ employeeCode: "EMP9200", firstName: "Mail", lastName: "Test", email: "mail.test@test.local", phone: "", joinDate: "", branchPublicId: options.branches[0]!.publicId, rolePublicId: options.roles.find((r) => r.slug === "employee")!.publicId });
+      expect(created.success && created.data.mailDelivered).toBe(true);
+      expect(created.success && created.data.temporaryPassword).toBeUndefined();
+      const mail = sentMail.find((m) => m.to === "mail.test@test.local")!;
+      expect(mail.subject).toMatch(/one-time password/i);
+      expect(mail.text).toMatch(/One-time password: \S+/);
+      expect(mail.text).toContain("mail.test@test.local");
+    } finally {
+      withoutSmtp();
+    }
+  });
+
+  it("emails password-reset links, and reports when the email could not be sent", async () => {
+    withSmtp();
+    try {
+      await signInAs("admin@test.local", "Admin#Pass2026");
+      const { db } = await import("@/server/db");
+      const user = (await (await db()).users.findOne({ email: "mail.test@test.local" }))!;
+      const { sendUserPasswordResetAction } = await import("@/features/users/actions");
+      expect((await sendUserPasswordResetAction({ publicId: user.publicId })).success).toBe(true);
+      expect(sentMail.some((m) => m.to === "mail.test@test.local" && /reset-password\?token=/.test(m.text))).toBe(true);
+
+      mailFails = true;
+      const failed = await sendUserPasswordResetAction({ publicId: user.publicId });
+      expect(failed.success ? null : failed.message).toMatch(/could not be sent/);
+    } finally {
+      mailFails = false;
+      withoutSmtp();
+    }
+  });
+
+  it("without SMTP the admin is shown the temporary password instead", async () => {
+    withoutSmtp();
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const options = await (await import("@/server/services/users")).getAssignmentOptions();
+    const { createUserAction } = await import("@/features/users/actions");
+    const created = await createUserAction({ employeeCode: "EMP9201", firstName: "No", lastName: "Mail", email: "no.mail@test.local", phone: "", joinDate: "", branchPublicId: options.branches[0]!.publicId, rolePublicId: options.roles.find((r) => r.slug === "employee")!.publicId });
+    expect(created.success && created.data.mailDelivered).toBe(false);
+    expect(created.success && created.data.temporaryPassword).toBeTruthy();
   });
 });
 

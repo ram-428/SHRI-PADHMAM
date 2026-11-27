@@ -34,7 +34,7 @@ export function UserMenu({ user, onSignOut }: UserMenuProps) {
         >
           <Avatar className="size-5">
             {user.avatarUrl ? <AvatarImage src={user.avatarUrl} alt={fullName} /> : null}
-            <AvatarFallback className="bg-primary text-primary-foreground text-[0.625rem]">
+            <AvatarFallback className="bg-white text-primary text-[0.625rem]">
               {getInitials(user.firstName, user.lastName)}
             </AvatarFallback>
           </Avatar>

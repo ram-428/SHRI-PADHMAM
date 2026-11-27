@@ -62,7 +62,7 @@ export function BranchMenu({ branches, currentPublicId }: BranchMenuProps) {
         <button
           type="button"
           aria-label="Select branch"
-          className="user-chip focus-visible:ring-sidebar-accent-foreground/40 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[color:var(--hdr-fg)] transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          className="branch-chip focus-visible:ring-sidebar-accent-foreground/40 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
         >
           <span className="bg-primary text-primary-foreground flex size-5 shrink-0 items-center justify-center rounded-full">
             <BuildingIcon className="size-3" aria-hidden="true" />

@@ -21,7 +21,16 @@ export default async function DashboardPage() {
 
   return (
     <PageContainer>
-      <ErpOverview branchName={branch.name} demandRows={rows("demand-tracking:0")} mrpRows={rows("mrp-planning:1")} stockRows={rows("stock-overview:0")} admin={admin} />
+      <ErpOverview
+        branchName={branch.name}
+        demandRows={rows("demand-tracking:0")}
+        mrpRows={rows("mrp-planning:1")}
+        stockRows={rows("stock-overview:0")}
+        indentHeaders={rows("indents:0")}
+        indentLines={rows("indents:1")}
+        challanRows={rows("delivery-challans:0")}
+        admin={admin}
+      />
     </PageContainer>
   );
 }

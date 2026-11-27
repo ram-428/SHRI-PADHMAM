@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDownIcon } from "lucide-react";
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/utils";
@@ -41,7 +41,13 @@ export function SearchSelect({
   const listId = useId();
   const wrapper = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [place, setPlace] = useState<{ host: HTMLElement; style: CSSProperties } | null>(null);
+
+  const indexOfValue = (list: readonly SearchOption[]) => {
+    const index = list.findIndex((option) => option.value === value);
+    return index >= 0 ? index : 0;
+  };
 
   /**
    * The list is drawn outside any scrolling container (a popup's form body would
@@ -78,6 +84,11 @@ export function SearchSelect({
       window.removeEventListener("scroll", position, true);
     };
   }, [open, disabled]);
+
+  useEffect(() => {
+    if (!open) return;
+    optionRefs.current[highlight]?.scrollIntoView?.({ block: "nearest" });
+  }, [open, highlight, place]);
 
   const shown = useMemo(() => {
     const q = (query ?? "").toLocaleLowerCase().trim();
@@ -116,8 +127,11 @@ export function SearchSelect({
         disabled={disabled}
         placeholder={placeholder}
         value={query ?? current}
-        onFocus={() => {
-          setHighlight(0);
+        onMouseDown={() => {
+          // Focus alone must not open the list: the edit dialog focuses the first
+          // field, which would pop Item Category open as soon as Edit is clicked.
+          if (disabled || open) return;
+          setHighlight(indexOfValue(shown));
           setOpen(true);
         }}
         onChange={(e) => {
@@ -129,7 +143,11 @@ export function SearchSelect({
           if (e.key === "Escape") return close();
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            setOpen(true);
+            if (!open) {
+              setHighlight(indexOfValue(shown));
+              setOpen(true);
+              return;
+            }
             if (shown.length)
               setHighlight(
                 (h) => (h + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length,
@@ -162,6 +180,9 @@ export function SearchSelect({
                 shown.map((o, i) => (
                   <button
                     key={o.value}
+                    ref={(node) => {
+                      optionRefs.current[i] = node;
+                    }}
                     type="button"
                     role="option"
                     aria-selected={o.value === value}
