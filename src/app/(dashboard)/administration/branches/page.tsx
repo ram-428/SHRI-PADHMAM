@@ -1,14 +1,8 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { PageContainer } from "@/components/layout/page-container";
-import { ErpScreen } from "@/features/erp/erp-screen";
+import { ROUTES } from "@/constants/routes";
 
-export const metadata: Metadata = { title: "Branches" };
-
+/** Branches are maintained in Masters › Branch Master. */
 export default function BranchesPage() {
-  return (
-    <PageContainer>
-      <ErpScreen slug="branches" />
-    </PageContainer>
-  );
+  redirect(ROUTES.BRANCHES);
 }

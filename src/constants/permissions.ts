@@ -14,6 +14,8 @@ export const PERMISSION_MODULES = {
   ROLE_PERMISSIONS: "role_permissions",
   BRANCHES: "branches",
   CUSTOMERS: "customers",
+  /** ERP master data (items, suppliers, BOMs, …). */
+  MASTERS: "masters",
   /** General Settings (theme / accent). Stable key — do not rename. */
   SETTINGS: "settings",
   COMPANY_DETAILS: "company_details",
@@ -29,6 +31,7 @@ export const PERMISSION_GROUPS = {
   DASHBOARD: "dashboard",
   ADMINISTRATION: "administration",
   CUSTOMER_MANAGEMENT: "customer_management",
+  MASTERS: "masters",
   SETTINGS: "settings",
 } as const;
 
@@ -38,6 +41,7 @@ export const PERMISSION_GROUP_ORDER = [
   PERMISSION_GROUPS.DASHBOARD,
   PERMISSION_GROUPS.ADMINISTRATION,
   PERMISSION_GROUPS.CUSTOMER_MANAGEMENT,
+  PERMISSION_GROUPS.MASTERS,
   PERMISSION_GROUPS.SETTINGS,
 ] as const satisfies readonly PermissionGroupId[];
 
@@ -45,6 +49,7 @@ export const PERMISSION_GROUP_LABELS: Readonly<Record<PermissionGroupId, string>
   dashboard: "Dashboard",
   administration: "Administration",
   customer_management: "Customer Management",
+  masters: "Masters",
   settings: "Settings",
 };
 
@@ -110,6 +115,12 @@ export const PERMISSIONS = {
     EDIT: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.EDIT),
     DELETE: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.DELETE),
     EXPORT: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.EXPORT),
+  },
+  MASTERS: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.VIEW),
+    CREATE: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.CREATE),
+    EDIT: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.EDIT),
+    DELETE: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.DELETE),
   },
   SETTINGS: {
     VIEW: buildPermissionKey(PERMISSION_MODULES.SETTINGS, PERMISSION_ACTIONS.VIEW),
@@ -210,6 +221,14 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     description: "Manage customer records and their operating status",
     order: 1,
     actions: actionsFromGroup(PERMISSIONS.CUSTOMERS),
+  },
+  {
+    module: PERMISSION_MODULES.MASTERS,
+    group: PERMISSION_GROUPS.MASTERS,
+    label: "Master Data",
+    description: "View, create, edit and delete ERP masters (items, suppliers, customers, BOMs, equipment …)",
+    order: 1,
+    actions: actionsFromGroup(PERMISSIONS.MASTERS),
   },
   {
     module: PERMISSION_MODULES.SETTINGS,

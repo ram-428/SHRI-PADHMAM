@@ -11,7 +11,7 @@
  * and a restrained primary used for actions and the active menu item.
  */
 :root {
-  --radius: 0.625rem;
+  --radius: 0.75rem;
   --accent-h: 217;
   --accent-s: 86;
   --accent-l: 46;
@@ -23,7 +23,7 @@
   --brand-from: oklch(0.4 0.1 var(--accent-hue));
   --brand-to: oklch(0.36 0.09 var(--accent-hue));
 
-  --background: oklch(0.965 0.006 var(--accent-hue));
+  --background: oklch(0.977 0.003 var(--accent-hue));
   --foreground: oklch(0.23 0.025 var(--accent-hue));
 
   --surface: oklch(0.995 0.002 var(--accent-hue));
@@ -63,8 +63,8 @@
   --info: hsl(var(--accent-h) calc(var(--accent-s) * 1%) calc(var(--accent-l) * 1%));
   --info-foreground: var(--accent-fg-light);
 
-  --border: oklch(0.89 0.012 var(--accent-hue));
-  --input: oklch(0.52 0.018 var(--accent-hue));
+  --border: oklch(0.92 0.007 var(--accent-hue));
+  --input: oklch(0.74 0.012 var(--accent-hue));
   --ring: hsl(var(--accent-h) calc(var(--accent-s) * 1%) calc(var(--accent-l) * 1%));
 
   --sidebar: oklch(0.22 0.028 var(--accent-hue));
@@ -80,7 +80,7 @@
 
   --elevation-card:
     0 1px 2px oklch(0.22 0.02 var(--accent-hue) / 0.04),
-    0 8px 24px -12px oklch(0.22 0.02 var(--accent-hue) / 0.1);
+    0 1px 3px oklch(0.22 0.02 var(--accent-hue) / 0.05);
   --elevation-float:
     0 16px 40px -16px oklch(0.22 0.02 var(--accent-hue) / 0.22);
 
@@ -160,7 +160,7 @@
 
 @theme inline {
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     "Noto Sans", sans-serif;
   --font-mono:
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -389,17 +389,7 @@
 
 @utility app-canvas {
   background-color: var(--color-background);
-  background-image:
-    radial-gradient(
-      ellipse 80% 42% at 0% -8%,
-      color-mix(in oklch, var(--primary) 9%, transparent),
-      transparent 58%
-    ),
-    radial-gradient(
-      ellipse 55% 28% at 100% 0%,
-      color-mix(in oklch, var(--sidebar-active) 8%, transparent),
-      transparent 52%
-    );
+  background-image: none;
 }
 
 @utility workspace-branch-chip {
@@ -481,17 +471,7 @@
 
 .dark .app-canvas {
   background-color: var(--color-background);
-  background-image:
-    radial-gradient(
-      ellipse 80% 42% at 0% -8%,
-      color-mix(in oklch, var(--primary) 14%, transparent),
-      transparent 58%
-    ),
-    radial-gradient(
-      ellipse 55% 28% at 100% 0%,
-      color-mix(in oklch, var(--sidebar-active) 12%, transparent),
-      transparent 52%
-    );
+  background-image: none;
 }
 
 @utility sidebar-canvas {
@@ -517,11 +497,11 @@
   }
 
   .app-chrome-header .app-chrome-crumb {
-    color: #fff;
+    color: var(--hdr-fg);
   }
 
   .app-chrome-header .app-chrome-crumb:hover {
-    color: #fff;
+    color: var(--hdr-fg);
     opacity: 0.85;
   }
 
@@ -530,7 +510,7 @@
   }
 
   .app-chrome-header .app-chrome-crumb-current {
-    color: #fff;
+    color: var(--hdr-fg);
   }
 
   .app-chrome-header .app-chrome-crumb-sep {
@@ -1258,22 +1238,41 @@
   background-color: rgb(255 255 255 / 0.65);
 }
 
-/* Header follows the accent colour: a light tint in the light theme, a deep shade in the dark theme. */
+/* Column titles: a solid mid blue so every table header reads as a coloured bar. */
+.table-head-color {
+  background-color: #e7f1fb;
+  color: #1e4b8f;
+}
+.dark .table-head-color {
+  background-color: #1a3358;
+  color: #d6e6fb;
+}
+
+/* Pale blue header bar, matching the light chrome: dark blue labels, mid-blue active pill. */
 .app-chrome-header {
-  --hdr-fg: hsl(var(--accent-h) calc(var(--accent-s) * 1%) 18%);
-  --hdr-hover: hsl(var(--accent-h) calc(var(--accent-s) * 1%) 30% / 0.12);
-  --hdr-chip: #ffffff;
-  --hdr-chip-border: hsl(var(--accent-h) calc(var(--accent-s) * 1%) 85%);
-  background-color: hsl(var(--accent-h) calc(var(--accent-s) * 1%) 92%);
-  border-color: var(--hdr-chip-border);
+  --hdr-fg: #1e4b8f;
+  --hdr-hover: rgb(47 111 224 / 0.1);
+  --hdr-active: #2f6fe0;
+  --hdr-active-fg: #fff;
+  --hdr-chip: #fff;
+  --hdr-chip-border: #d5e4f6;
+  color: var(--hdr-fg);
+  background-color: #e7f1fb;
+  background-image: linear-gradient(180deg, #eef5fd 0%, #dceafb 100%);
+  border-bottom: 1px solid #c9dff5;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 .dark .app-chrome-header {
-  --hdr-fg: oklch(0.97 0.012 var(--accent-hue));
-  --hdr-hover: oklch(1 0 0 / 0.12);
-  --hdr-chip: oklch(1 0 0 / 0.1);
-  --hdr-chip-border: oklch(1 0 0 / 0.18);
-  background-color: hsl(var(--accent-h) calc(var(--accent-s) * 1%) 16%);
-  border-color: oklch(1 0 0 / 0.1);
+  --hdr-fg: #e8f1fb;
+  --hdr-hover: rgb(255 255 255 / 0.1);
+  --hdr-active: #2f6fe0;
+  --hdr-active-fg: #fff;
+  --hdr-chip: rgb(255 255 255 / 0.08);
+  --hdr-chip-border: rgb(255 255 255 / 0.18);
+  background-color: #163a72;
+  background-image: linear-gradient(180deg, #1c4686 0%, #122f5e 100%);
+  border-bottom-color: #0e2448;
 }
 .app-chrome-header .absolute.bg-gradient-to-b {
   display: none;
@@ -1288,13 +1287,40 @@
   background-color: color-mix(in oklch, var(--hdr-fg) 65%, transparent);
 }
 
-/* User menu chip in the header. */
-.user-chip {
-  background-color: var(--hdr-chip);
-  border: 1px solid var(--hdr-chip-border);
+/* Branch control is the mid-blue pill; the signed-in user stays on a white card. */
+.app-chrome-header .branch-chip {
+  background-color: #2f6fe0;
+  border: 1px solid #2563d6;
+  color: #fff;
 }
-.user-chip:hover {
-  background-color: color-mix(in oklch, var(--hdr-chip) 70%, var(--hdr-hover));
+.app-chrome-header .branch-chip span,
+.app-chrome-header .branch-chip svg {
+  color: #fff;
+}
+.app-chrome-header .branch-chip .bg-primary {
+  background-color: rgb(255 255 255 / 0.22);
+  color: #fff;
+}
+.app-chrome-header .branch-chip:hover {
+  background-color: #2563d6;
+}
+
+.app-chrome-header .user-chip {
+  background-color: #fff;
+  border: 1px solid #d5e4f6;
+  color: #1e4b8f;
+}
+.app-chrome-header .user-chip > span.min-w-0,
+.app-chrome-header .user-chip > span.min-w-0 span,
+.app-chrome-header .user-chip > svg {
+  color: #1e4b8f;
+}
+.app-chrome-header .user-chip:hover {
+  background-color: #f4f8fd;
+}
+.app-chrome-header .user-chip [class*="bg-white"] {
+  background-color: #2f6fe0;
+  color: #fff;
 }
 
 /* Color mark: keep the yellow, red, and blue on both header themes. */
@@ -1319,18 +1345,82 @@
   color: #f5f7fb;
 }
 
-/* Greeting panel: pale blue field with the same radial wash as the reference. */
+/* Greeting panel: pale blue field with the same radial wash as the header. */
 .dashboard-greeting {
+  color: #1e4b8f;
   background-color: #e6edf7;
   background-image:
     radial-gradient(ellipse 55% 160% at 18% 30%, #d0e9ff 0%, transparent 68%),
     radial-gradient(ellipse 70% 180% at 82% 80%, #e0f2ff 0%, transparent 72%),
     linear-gradient(180deg, #e8eef7 0%, #e4f1fc 100%);
 }
+.dashboard-greeting .dash-muted {
+  color: color-mix(in srgb, #1e4b8f 68%, transparent);
+}
 .dark .dashboard-greeting {
+  color: #e8f1fb;
   background-color: oklch(0.28 0.04 var(--accent-hue));
   background-image:
     radial-gradient(ellipse 55% 160% at 18% 30%, oklch(0.4 0.08 var(--accent-hue) / 0.85) 0%, transparent 68%),
     radial-gradient(ellipse 70% 180% at 82% 80%, oklch(0.34 0.05 var(--accent-hue) / 0.7) 0%, transparent 72%),
     linear-gradient(180deg, oklch(0.26 0.03 var(--accent-hue)) 0%, oklch(0.3 0.045 var(--accent-hue)) 100%);
+}
+.dark .dashboard-greeting .dash-muted {
+  color: color-mix(in srgb, #e8f1fb 72%, transparent);
+}
+
+/* Dashboard graphs: pale track, mid-blue fill, same family as the header. */
+.dash-track {
+  background-color: #e7f1fb;
+}
+.dash-fill {
+  background-color: #2f6fe0;
+}
+.dash-ink {
+  color: #1e4b8f;
+}
+.dash-ring {
+  --ring-track: #e7f1fb;
+  --ring-fill: #2f6fe0;
+  color: #1e4b8f;
+}
+.dark .dash-track {
+  background-color: oklch(0.32 0.04 var(--accent-hue));
+}
+.dark .dash-fill {
+  background-color: #5b93f5;
+}
+.area-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: area-draw 1.15s ease forwards;
+}
+.area-fade {
+  opacity: 0;
+  animation: area-fade 0.7s ease 0.25s forwards;
+}
+@keyframes area-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes area-fade {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .area-draw,
+  .area-fade {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.dark .dash-ink,
+.dark .dash-ring {
+  --ring-track: oklch(0.32 0.04 var(--accent-hue));
+  --ring-fill: #5b93f5;
+  color: #e8f1fb;
 }

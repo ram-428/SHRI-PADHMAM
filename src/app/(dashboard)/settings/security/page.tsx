@@ -3,15 +3,19 @@ import type { Metadata } from "next";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/shared/page-header";
 import { SecuritySettings } from "@/features/settings/components/security-settings";
-import { getPasswordPolicy, getSecurityPolicy, getTwoFactorStatus } from "@/mocks/queries";
+import { PERMISSIONS } from "@/constants/permissions";
+import { hasPermission } from "@/lib/authorization";
+import { requirePageActor } from "@/server/page-auth";
+import { getPasswordPolicy, getSecurityPolicy, getTwoFactorStatus } from "@/server/services/settings";
 
 export const metadata: Metadata = { title: "Security" };
 
 export default async function SecuritySettingsPage() {
+  const actor = await requirePageActor();
   const [securityPolicy, passwordPolicy, twoFactor] = await Promise.all([
     getSecurityPolicy(),
     getPasswordPolicy(),
-    getTwoFactorStatus(),
+    getTwoFactorStatus(actor),
   ]);
 
   return (
@@ -25,7 +29,7 @@ export default async function SecuritySettingsPage() {
         passwordPolicy={passwordPolicy.policy}
         passwordPolicySettings={passwordPolicy}
         policy={securityPolicy}
-        canEditPolicy
+        canEditPolicy={hasPermission(actor, PERMISSIONS.SECURITY.EDIT)}
         twoFactor={twoFactor}
       />
     </PageContainer>

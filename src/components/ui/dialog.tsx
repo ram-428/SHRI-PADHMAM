@@ -29,7 +29,7 @@ function DialogOverlay({
 
 interface DialogContentProps extends React.ComponentProps<typeof DialogPrimitive.Content> {
   /** Widths map to form density: sm for confirmations, lg for two-column forms. */
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   showCloseButton?: boolean;
 }
 
@@ -37,6 +37,8 @@ const contentSizes = {
   sm: "sm:max-w-md",
   md: "sm:max-w-lg",
   lg: "sm:max-w-3xl",
+  /** Wide master forms with child tables. */
+  xl: "sm:max-w-6xl",
 } as const;
 
 export function DialogContent({

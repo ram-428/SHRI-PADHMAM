@@ -1,21 +1,6 @@
 import { adjustmentDifference, closingStock, excessQty, exceedsTolerance, freeStock, pendingQc, permittedReceipt } from "./calcs";
-import { BATCHES, DOC, ITEMS, QC, SUPPLIERS, calc, date, n, qty, sel, status, txt, month } from "./helpers";
+import { DOC, QC, calc, date, n, qty, sel, status, txt, month, pick } from "./helpers";
 import type { Screen } from "./types";
-
-export const STOCK_ROWS = [
-  { code: "RM-001", name: "Surfactant Base", cls: "Raw", uom: "KG", hold: 40, approved: 180, rejected: 20, reserved: 60, min: 200, grn: "SPD-GRN-0018 / LOT-A77" },
-  { code: "RM-002", name: "Soda Ash", cls: "Raw", uom: "KG", hold: 0, approved: 400, rejected: 0, reserved: 100, min: 150, grn: "SPD-GRN-0016 / LOT-B12" },
-  { code: "RM-003", name: "Fragrance", cls: "Raw", uom: "KG", hold: 25, approved: 90, rejected: 5, reserved: 20, min: 50, grn: "SPD-GRN-0017 / LOT-F03" },
-  { code: "PM-006", name: "Bottle 500 ML", cls: "Packing", uom: "PCS", hold: 0, approved: 15000, rejected: 120, reserved: 3000, min: 5000, grn: "SPD-GRN-0015 / LOT-9" },
-  { code: "PM-004", name: "Outer Carton", cls: "Packing", uom: "PCS", hold: 300, approved: 700, rejected: 0, reserved: 100, min: 500, grn: "SPD-GRN-0019 / LOT-C5" },
-  { code: "PM-005", name: "Tape Roll", cls: "Packing", uom: "PCS", hold: 0, approved: 30, rejected: 0, reserved: 0, min: 50, grn: "SPD-GRN-0010 / LOT-T1" },
-];
-
-export const FG_ROWS = [
-  { sku: "SKU-001 Detergent Powder 25 g Sachet", lot: "BATCH-001-L1", cert: "SPD-PRC-001", date: "2026-10-30", released: 9000, dispatched: 7500, hold: 0, rejected: 0, location: "LOC-004 FG Store" },
-  { sku: "SKU-002 Floor Cleaner 500 ML", lot: "BATCH-002-L1", cert: "SPD-PRC-002", date: "2026-11-01", released: 3800, dispatched: 3000, hold: 200, rejected: 0, location: "LOC-004 FG Store" },
-  { sku: "SKU-003 Floor Cleaner 2 L", lot: "BATCH-003-L1", cert: "SPD-PRC-003", date: "2026-11-02", released: 5000, dispatched: 1000, hold: 0, rejected: 50, location: "LOC-004 FG Store" },
-];
 
 export const STOCK_SCREENS: Screen[] = [
   {
@@ -31,9 +16,9 @@ export const STOCK_SCREENS: Screen[] = [
           txt("no", "GRN Number", true),
           date("date", "GRN Date", true),
           txt("po", "Purchase Order Number", true),
-          sel("supplier", "Supplier", SUPPLIERS),
+          pick("supplier", "Supplier", "suppliers"),
           txt("delivery", "Supplier Delivery Reference"),
-          sel("material", "Material", ITEMS, true),
+          pick("material", "Material", "materials", true),
           qty("poQty", "PO Quantity"),
           qty("prev", "Previously Received"),
           calc("outstanding", "Outstanding", (r) => Math.max(0, n(r, "poQty") - n(r, "prev"))),
@@ -45,11 +30,7 @@ export const STOCK_SCREENS: Screen[] = [
           calc("permitted", "Permitted Quantity", (r) => permittedReceipt(n(r, "poQty"), n(r, "tol"))),
           txt("stock", "Stock Class"),
         ],
-        rows: [
-          { no: "SPD-GRN-0018", date: "2026-11-02", po: "SPD-PO-0005", supplier: "SUP-001 Anand Chemicals", delivery: "AC-DEL-771", material: "RM-001 Surfactant Base", poQty: 1000, prev: 400, received: 350, lot: "LOT-A77", tol: 5, stock: "Hold" },
-          { no: "SPD-GRN-0019", date: "2026-11-03", po: "SPD-PO-0006", supplier: "SUP-002 Bharat Packaging", delivery: "BP-5521", material: "PM-004 Outer Carton", poQty: 2000, prev: 1000, received: 1100, lot: "LOT-C5", tol: 10, stock: "Hold" },
-          { no: "SPD-GRN-0020", date: "2026-11-04", po: "SPD-PO-0007", supplier: "SUP-003 Kaveri Polymers", delivery: "KP-310", material: "PM-001 Sachet Film", poQty: 400, prev: 0, received: 450, lot: "LOT-F9", tol: 5, stock: "Hold" },
-        ],
+        rows: [],
       },
     ],
     rules: ["Receipts above tolerance raise a Pending Deviation; excess is not absorbed into approved inventory.", "Illustrative tolerances: 5% general, 10% for certain packing materials."],
@@ -79,7 +60,7 @@ export const STOCK_SCREENS: Screen[] = [
           calc("low", "Low stock", (r) => (freeStock(n(r, "approved"), n(r, "reserved")) < n(r, "min") ? "Replenish" : "OK")),
           txt("grn", "GRN / Supplier Lot"),
         ],
-        rows: STOCK_ROWS,
+        rows: [],
       },
     ],
   },
@@ -96,7 +77,7 @@ export const STOCK_SCREENS: Screen[] = [
           txt("ref", "Reservation Reference", true),
           date("date", "Reservation Date", true),
           txt("plan", "Production Plan / Batch", true),
-          sel("material", "Material", ITEMS, true),
+          pick("material", "Material", "materials", true),
           qty("required", "Required Quantity"),
           qty("approved", "Approved Available"),
           qty("already", "Already Reserved"),
@@ -104,10 +85,7 @@ export const STOCK_SCREENS: Screen[] = [
           qty("qty", "Reservation Quantity", undefined, true),
           calc("check", "Check", (r) => (n(r, "qty") > freeStock(n(r, "approved"), n(r, "already")) ? "Exceeds free stock" : "OK")),
         ],
-        rows: [
-          { ref: "SPD-RSV-001", date: "2026-11-03", plan: "BATCH-002", material: "RM-001 Surfactant Base", required: 160, approved: 180, already: 0, qty: 160 },
-          { ref: "SPD-RSV-002", date: "2026-11-03", plan: "BATCH-002", material: "RM-002 Soda Ash", required: 120, approved: 400, already: 100, qty: 120 },
-        ],
+        rows: [],
       },
     ],
     pending: ["OC-01: whether reservations reduce automatically on issue or need a release action.", "OC-06: how reservations are treated when an approved lot is later placed on Hold."],
@@ -125,9 +103,9 @@ export const STOCK_SCREENS: Screen[] = [
           txt("no", "Material Issue Number", true),
           date("date", "Issue Date", true),
           txt("mr", "Material Request Reference", true),
-          sel("batch", "Production Batch", BATCHES),
+          txt("batch", "Production Batch"),
           sel("activity", "Production Activity", ["Blending", "Filling", "Packaging"]),
-          sel("material", "Material", ITEMS, true),
+          pick("material", "Material", "materials", true),
           qty("required", "Required Quantity"),
           qty("already", "Already Issued"),
           qty("available", "Available Approved Qty"),
@@ -136,10 +114,7 @@ export const STOCK_SCREENS: Screen[] = [
           calc("check", "Check", (r) => (n(r, "issue") > n(r, "available") ? "Exceeds approved stock" : n(r, "already") + n(r, "issue") > n(r, "required") ? "Exceeds request" : "OK")),
           txt("by", "Issued By"),
         ],
-        rows: [
-          { no: "SPD-MI-0028", date: "2026-11-04", mr: "SPD-MR-0031", batch: "BATCH-001", activity: "Blending", material: "RM-001 Surfactant Base", required: 160, already: 0, available: 180, lot: "SPD-GRN-0018 / LOT-A77", issue: 160, by: "Stores User" },
-          { no: "SPD-MI-0029", date: "2026-11-04", mr: "SPD-MR-0031", batch: "BATCH-001", activity: "Blending", material: "RM-002 Soda Ash", required: 120, already: 0, available: 400, lot: "SPD-GRN-0016 / LOT-B12", issue: 120, by: "Stores User" },
-        ],
+        rows: [],
       },
     ],
   },
@@ -155,7 +130,7 @@ export const STOCK_SCREENS: Screen[] = [
         cols: [
           txt("no", "Adjustment Number", true),
           date("date", "Adjustment Date", true),
-          sel("material", "Material", ITEMS, true),
+          pick("material", "Material", "materials", true),
           txt("lot", "Supplier Batch / GRN"),
           qty("system", "System Quantity"),
           qty("physical", "Physical Quantity", undefined, true),
@@ -164,10 +139,7 @@ export const STOCK_SCREENS: Screen[] = [
           txt("approver", "Approved By"),
           status("status", DOC),
         ],
-        rows: [
-          { no: "SPD-SA-0002", date: "2026-10-31", material: "RM-002 Soda Ash", lot: "LOT-B12", system: 500, physical: 490, reason: "Month-end physical count", approver: "Stores Manager", status: "Approved" },
-          { no: "SPD-SA-0003", date: "2026-11-03", material: "PM-005 Tape Roll", lot: "LOT-T1", system: 32, physical: 30, reason: "Damaged rolls", approver: "", status: "Submitted" },
-        ],
+        rows: [],
       },
     ],
     pending: ["OC-04: responsible approving role.", "OC-05: whether a confirmed month-end balance blocks backdated changes."],
@@ -192,13 +164,7 @@ export const STOCK_SCREENS: Screen[] = [
           txt("ref", "Transaction Reference"),
           txt("by", "Recorded By"),
         ],
-        rows: [
-          { date: "2026-11-02", material: "RM-001 Surfactant Base", lot: "LOT-A77", type: "Receipt", qty: 350, from: "Supplier", to: "Hold", ref: "SPD-GRN-0018", by: "Stores User" },
-          { date: "2026-11-03", material: "RM-001 Surfactant Base", lot: "LOT-A77", type: "QC Transfer", qty: 300, from: "Hold", to: "Approved", ref: "SPD-IQC-0012", by: "QC User" },
-          { date: "2026-11-03", material: "RM-001 Surfactant Base", lot: "LOT-A77", type: "Rejection", qty: 20, from: "Hold", to: "Rejected", ref: "SPD-IQC-0012", by: "QC User" },
-          { date: "2026-11-04", material: "RM-001 Surfactant Base", lot: "LOT-A77", type: "Issue", qty: 160, from: "Approved", to: "Production", ref: "SPD-MI-0028", by: "Stores User" },
-          { date: "2026-10-31", material: "RM-002 Soda Ash", lot: "LOT-B12", type: "Adjustment", qty: -10, from: "Approved", to: "—", ref: "SPD-SA-0002", by: "Stores Manager" },
-        ],
+        rows: [],
       },
       {
         label: "Month-End Stock",
@@ -213,10 +179,7 @@ export const STOCK_SCREENS: Screen[] = [
           qty("adj", "Adjustments"),
           calc("closing", "Closing Stock", (r) => closingStock(n(r, "opening"), n(r, "receipts") + n(r, "adj"), n(r, "out") + n(r, "returns"))),
         ],
-        rows: [
-          { month: "Oct 2026", material: "RM-001 Surfactant Base", opening: 300, receipts: 400, out: 380, returns: 0, adj: 0 },
-          { month: "Oct 2026", material: "RM-002 Soda Ash", opening: 600, receipts: 200, out: 300, returns: 0, adj: -10 },
-        ],
+        rows: [],
       },
     ],
     pending: ["Unused material return (Module 6 proposed): not included until the client confirms the return process."],
@@ -230,7 +193,7 @@ export const STOCK_SCREENS: Screen[] = [
       {
         label: "Quality Withdrawals",
         cols: [
-          sel("material", "Material", ITEMS, true),
+          pick("material", "Material", "materials", true),
           txt("grn", "GRN Number", true),
           txt("lot", "Supplier Batch / Lot", true),
           txt("qc", "Original QC Reference"),
@@ -241,7 +204,7 @@ export const STOCK_SCREENS: Screen[] = [
           txt("by", "Recorded By"),
           calc("check", "Check", (r) => (n(r, "hold") > n(r, "available") ? "Exceeds available" : "OK")),
         ],
-        rows: [{ material: "RM-003 Fragrance", grn: "SPD-GRN-0017", lot: "LOT-F03", qc: "SPD-IQC-0010", available: 90, hold: 25, reason: "Odour deviation seen during blending", date: "2026-11-03", by: "QC User" }],
+        rows: [],
       },
     ],
     pending: ["OC-05: whether held material can be re-approved through Incoming QC or needs a separate authorisation."],
@@ -258,11 +221,11 @@ export const STOCK_SCREENS: Screen[] = [
         cols: [
           txt("no", "Return Reference", true),
           date("date", "Return Date", true),
-          sel("supplier", "Supplier", SUPPLIERS),
+          pick("supplier", "Supplier", "suppliers"),
           txt("po", "Purchase Order Reference"),
           txt("grn", "GRN Reference"),
           txt("qc", "QC Rejection Reference"),
-          sel("material", "Material", ITEMS),
+          pick("material", "Material", "materials"),
           txt("lot", "Supplier Batch / Lot"),
           qty("rejected", "Rejected Quantity"),
           qty("qty", "Return Quantity", undefined, true),
@@ -270,7 +233,7 @@ export const STOCK_SCREENS: Screen[] = [
           txt("debit", "Debit Note Reference"),
           calc("check", "Check", (r) => (n(r, "qty") > n(r, "rejected") ? "Exceeds rejected" : "OK")),
         ],
-        rows: [{ no: "SPD-SR-001", date: "2026-11-04", supplier: "SUP-001 Anand Chemicals", po: "SPD-PO-0005", grn: "SPD-GRN-0018", qc: "SPD-IQC-0012", material: "RM-001 Surfactant Base", lot: "LOT-A77", rejected: 20, qty: 20, reason: "Out of specification viscosity", debit: "DN-0044" }],
+        rows: [],
       },
     ],
     pending: ["OC-06: whether only a debit-note reference or a non-financial document is expected. Financial debit-note posting is excluded."],
@@ -288,7 +251,7 @@ export const STOCK_SCREENS: Screen[] = [
           txt("no", "QC Reference", true),
           date("date", "Inspection Date", true),
           txt("grn", "GRN Reference", true),
-          sel("material", "Material", ITEMS),
+          pick("material", "Material", "materials"),
           txt("lot", "Supplier Batch / Lot"),
           qty("received", "Received Quantity"),
           qty("approved", "Approved Quantity", undefined, true),
@@ -299,10 +262,7 @@ export const STOCK_SCREENS: Screen[] = [
           txt("by", "Inspected By"),
           status("result", QC),
         ],
-        rows: [
-          { no: "SPD-IQC-0012", date: "2026-11-03", grn: "SPD-GRN-0018", material: "RM-001 Surfactant Base", lot: "LOT-A77", received: 350, approved: 300, rejected: 20, reason: "Viscosity out of range", obs: "Visual and viscosity check", by: "QC User", result: "Approved" },
-          { no: "SPD-IQC-0013", date: "2026-11-04", grn: "SPD-GRN-0019", material: "PM-004 Outer Carton", lot: "LOT-C5", received: 1100, approved: 800, rejected: 0, reason: "", obs: "Dimension check", by: "QC User", result: "Hold" },
-        ],
+        rows: [],
       },
     ],
     rules: ["Partial acceptance: only the failing quantity is rejected, not the whole GRN."],

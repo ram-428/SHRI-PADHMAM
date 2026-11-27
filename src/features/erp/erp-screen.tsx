@@ -22,10 +22,13 @@ import {
   Tabs,
   type Column,
 } from "@/components/mfg/kit";
+import { ActionIcons } from "@/components/tables/action-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { toast } from "sonner";
 import { useBranchStore } from "@/stores/branch-store";
+import { useMasterOptions } from "@/stores/master-options-store";
 
 import { num } from "./calcs";
 import {
@@ -71,11 +74,17 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
   const selectedBranch = useBranchStore((s) => s.branch);
   const rowsMap = useErpStore((s) => s.rows);
   const historyMap = useErpStore((s) => s.history);
-  const setRows = useErpStore((s) => s.setRows);
-  const addHistory = useErpStore((s) => s.addHistory);
+  const commit = useErpStore((s) => s.commit);
+  const branchNames = useBranchStore((s) => s.branches);
+  const masterOptions = useMasterOptions((s) => s.options);
 
   const scoped = !source.global;
-  const table: Table = scoped ? { ...source, cols: [...source.cols, BRANCH_COL] } : source;
+  const branchCol = branchNames.length ? { ...BRANCH_COL, options: branchNames } : BRANCH_COL;
+  // Dropdowns marked with a master source (items, customers, …) are filled from the Masters.
+  const sourcedCols = source.cols.map((c) =>
+    c.source ? { ...c, options: masterOptions[c.source] } : c,
+  );
+  const table: Table = { ...source, cols: scoped ? [...sourcedCols, branchCol] : sourcedCols };
   const key = tableKey(slug, tableIndex);
   const idKey = idKeyOf(source);
   const all = rowsOf(rowsMap, slug, tableIndex);
@@ -89,6 +98,7 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
     return index >= 0 ? { index, draft: { ...all[index]! }, mode: "view" } : null;
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [deleting, setDeleting] = useState<number | null>(null);
   const [reason, setReason] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -237,17 +247,14 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
     {
       key: "actions",
       header: "Actions",
-      render: ({ index }) => (
-        <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-          <Button variant="outline" size="sm" onClick={() => openEditor(index, "view")}>
-            View
-          </Button>
-          {!table.readOnly ? (
-            <Button variant="outline" size="sm" onClick={() => openEditor(index, "edit")}>
-              Edit
-            </Button>
-          ) : null}
-        </div>
+      render: ({ row, index }) => (
+        <ActionIcons
+          className="justify-start"
+          label={`${table.label} ${text(row[idKey]) || index + 1}`}
+          onView={() => openEditor(index, "view")}
+          onEdit={!table.readOnly ? () => openEditor(index, "edit") : undefined}
+          onDelete={!table.readOnly ? () => askDelete(index) : undefined}
+        />
       ),
     },
   ];
@@ -315,25 +322,21 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
     if (statusCol && action !== "Saved") draft[statusCol.key] = action;
     const id = text(draft[idKey]) || `#${editing.index}`;
     const stamp = new Date().toLocaleString("en-IN");
-    if (editing.index < 0) setRows(key, [...all, draft]);
-    else
-      setRows(
-        key,
-        all.map((r, i) => (i === editing.index ? draft : r)),
-      );
-
-    if (needsRevisionReason && original) {
-      const changes = table.cols
-        .filter((c) => c.type !== "calc" && text(original[c.key]) !== text(draft[c.key]))
-        .map((c) => `${c.label}: ${text(original[c.key]) || "—"} → ${text(draft[c.key]) || "—"}`);
-      addHistory(
-        key,
-        id,
-        `Revised — ${reason.trim()}${changes.length ? ` (${changes.join("; ")})` : ""} — ${stamp}`,
-      );
-    } else {
-      addHistory(key, id, `${editing.index < 0 ? "Created" : action} — ${stamp}`);
-    }
+    const nextRows =
+      editing.index < 0 ? [...all, draft] : all.map((r, i) => (i === editing.index ? draft : r));
+    const changes =
+      needsRevisionReason && original
+        ? table.cols
+            .filter((c) => c.type !== "calc" && text(original[c.key]) !== text(draft[c.key]))
+            .map(
+              (c) => `${c.label}: ${text(original[c.key]) || "—"} → ${text(draft[c.key]) || "—"}`,
+            )
+        : [];
+    const entry =
+      needsRevisionReason && original
+        ? `Revised — ${reason.trim()}${changes.length ? ` (${changes.join("; ")})` : ""} — ${stamp}`
+        : `${editing.index < 0 ? "Created" : action} — ${stamp}`;
+    void commit(key, nextRows, { id, entry });
     setEditing(null);
   }
 
@@ -354,6 +357,42 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
   const parentLinks = editing
     ? table.cols.filter((c) => c.type === "ref" && c.ref && text(editing.draft[c.key]))
     : [];
+
+  /**
+   * Delete is refused for confirmed / approved / closed records (revise or close them
+   * instead) and for records that other records were created from.
+   */
+  function deleteBlocker(index: number): string | null {
+    const row = all[index];
+    if (!row) return null;
+    if (statusCol && (LOCKED_STATUSES as readonly string[]).includes(text(row[statusCol.key])))
+      return `It is ${text(row[statusCol.key])}. Revise it instead of deleting.`;
+    const id = text(row[idKey]);
+    const kids = id ? childrenOf(rowsMap, slug, tableIndex, id) : [];
+    if (kids.length)
+      return `It is used by ${kids.map((k) => `${k.screenTitle} ${k.id}`).join(", ")}.`;
+    return null;
+  }
+  function askDelete(index: number) {
+    const blocker = deleteBlocker(index);
+    if (blocker) {
+      toast.error(`Cannot delete this record. ${blocker}`);
+      return;
+    }
+    setDeleting(index);
+  }
+  async function confirmDelete() {
+    if (deleting === null) return;
+    const row = all[deleting];
+    const id = text(row?.[idKey]) || `#${deleting}`;
+    const ok = await commit(
+      key,
+      all.filter((_, i) => i !== deleting),
+      { id, entry: `Deleted — ${new Date().toLocaleString("en-IN")}` },
+    );
+    if (ok) toast.success(`Deleted ${table.label} ${id}`);
+    setDeleting(null);
+  }
 
   return (
     <div className="space-y-3">
@@ -420,6 +459,27 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
         resetKey={`${selectedBranch}|${search}|${statusFilter}|${from}|${to}|${JSON.stringify(picks)}`}
         onRowClick={({ index }) => openEditor(index, "view")}
       />
+      {deleting !== null ? (
+        <Modal
+          open
+          onOpenChange={(o) => !o && setDeleting(null)}
+          size="sm"
+          title={`Delete ${table.label} ${text(all[deleting]?.[idKey]) || ""}?`}
+          description="This permanently removes the record for all users. It cannot be undone."
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setDeleting(null)}>
+                Cancel
+              </Button>
+              <Button variant="destructive" onClick={() => void confirmDelete()}>
+                Delete
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm">The record and its row in this table will be deleted.</p>
+        </Modal>
+      ) : null}
       <Modal
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}
@@ -428,7 +488,7 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
             ? `${editing.mode === "view" ? "View" : editing.index >= 0 ? "Edit" : "Add"} ${table.label}`
             : ""
         }
-        description="Demonstration data — saved in this browser only (no server)."
+        description="Saved to the database and visible to all users."
         size="lg"
         footer={
           readOnlyForm ? (
@@ -706,8 +766,9 @@ export function ErpScreen({ slug }: { slug: string }) {
         }
       />
       <Notice>
-        Prototype with demonstration data saved in this browser only (no server). Linked records and
-        balances update across screens; formulas follow the documented design notes.
+        Records you save are stored in the database and shared with all users. Dropdowns read from
+        the Masters. Linked records and balances update across screens; formulas follow the
+        documented design notes.
       </Notice>
       {labels.length > 1 ? (
         <Tabs

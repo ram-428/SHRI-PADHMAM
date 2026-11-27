@@ -20,9 +20,11 @@ interface AppHeaderProps {
   companyName: string;
   logoUrl?: string | null;
   branches: readonly BranchMenuItem[];
+  /** Branch currently selected (header choice or the user's own). */
+  selectedBranchPublicId: string;
 }
 
-export function AppHeader({ user, navItems, companyName, logoUrl, branches }: AppHeaderProps) {
+export function AppHeader({ user, navItems, companyName, logoUrl, branches, selectedBranchPublicId }: AppHeaderProps) {
   const [, startTransition] = useTransition();
   const handleSignOut = () => {
     startTransition(async () => {
@@ -44,7 +46,7 @@ export function AppHeader({ user, navItems, companyName, logoUrl, branches }: Ap
         <Link
           href={ROUTES.DASHBOARD}
           aria-label="Dashboard"
-          className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none"
+          className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
         >
           <svg viewBox="0 0 40 40" className="size-9" role="img" aria-hidden="true">
             <rect width="40" height="40" rx="10" className="fill-primary" />
@@ -54,9 +56,9 @@ export function AppHeader({ user, navItems, companyName, logoUrl, branches }: Ap
               stroke="currentColor"
               strokeWidth="2.4"
               strokeLinejoin="round"
-              className="text-primary-foreground"
+              className="text-white"
             />
-            <circle cx="20" cy="20" r="4" className="fill-primary-foreground" />
+            <circle cx="20" cy="20" r="4" className="fill-white" />
           </svg>
           <span className="hidden text-sm leading-tight font-bold tracking-wide text-[color:var(--hdr-fg)] uppercase sm:block">
             Shri
@@ -69,7 +71,7 @@ export function AppHeader({ user, navItems, companyName, logoUrl, branches }: Ap
         <div className="min-w-0 flex-1 lg:hidden" />
 
         <div className="flex shrink-0 items-center gap-2">
-          <BranchMenu branches={branches} currentPublicId={user.branch.publicId} />
+          <BranchMenu branches={branches} currentPublicId={selectedBranchPublicId} />
           <ThemeToggle className="text-[color:var(--hdr-fg)] hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)]" />
           <NotificationBell className="text-[color:var(--hdr-fg)] hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)]" />
           <UserMenu user={user} onSignOut={handleSignOut} />

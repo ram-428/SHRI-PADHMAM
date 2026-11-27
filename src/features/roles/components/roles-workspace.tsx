@@ -6,16 +6,15 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { useCan } from "@/components/providers/permissions-provider";
 import { Can } from "@/components/shared/can";
+import { ActionIcons } from "@/components/tables/action-icons";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { FilterBar, FilterSelect } from "@/components/tables/filter-bar";
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Pagination } from "@/components/tables/pagination";
@@ -118,6 +117,8 @@ export function RolesWorkspace({
     router.refresh();
   }
 
+  const canEditRoles = useCan(PERMISSIONS.ROLES.EDIT);
+  const canDeleteRoles = useCan(PERMISSIONS.ROLES.DELETE);
   const columns = useMemo<DataTableColumn<RoleListItem>[]>(
     () => [
       {
@@ -179,52 +180,38 @@ export function RolesWorkspace({
           const canDelete = !isOwn && !row.isSystem;
 
           return (
-            <RowActions label={`Actions for ${row.name}`}>
-              <DropdownMenuItem onSelect={() => void openForm("view", row.publicId)}>
-                View
-              </DropdownMenuItem>
-              <Can permission={PERMISSIONS.ROLES.EDIT}>
-                <DropdownMenuItem onSelect={() => void openForm("edit", row.publicId)}>
-                  Edit
-                </DropdownMenuItem>
-              </Can>
-              <Can permission={PERMISSIONS.ROLE_PERMISSIONS.VIEW}>
-                <DropdownMenuItem asChild>
-                  <Link href={permissionsHref(row.publicId)}>Permissions</Link>
-                </DropdownMenuItem>
-              </Can>
-              <Can permission={PERMISSIONS.ROLES.EDIT}>
-                {row.status === RECORD_STATUS.INACTIVE ? (
-                  <DropdownMenuItem onSelect={() => setPending({ kind: "activate", row })}>
-                    Activate
-                  </DropdownMenuItem>
-                ) : canDeactivate ? (
-                  <DropdownMenuItem onSelect={() => setPending({ kind: "deactivate", row })}>
-                    Deactivate
-                  </DropdownMenuItem>
-                ) : null}
-              </Can>
-              {canDelete ? (
-                <Can permission={PERMISSIONS.ROLES.DELETE}>
-                  <DropdownMenuSeparator />
-                </Can>
-              ) : null}
-              {canDelete ? (
-                <Can permission={PERMISSIONS.ROLES.DELETE}>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => setPending({ kind: "delete", row })}
-                  >
-                    Delete
+            <ActionIcons
+              label={row.name}
+              onView={() => void openForm("view", row.publicId)}
+              onEdit={canEditRoles ? () => void openForm("edit", row.publicId) : undefined}
+              onDelete={
+                canDelete && canDeleteRoles ? () => setPending({ kind: "delete", row }) : undefined
+              }
+            >
+              <RowActions label={`More actions for ${row.name}`}>
+                <Can permission={PERMISSIONS.ROLE_PERMISSIONS.VIEW}>
+                  <DropdownMenuItem asChild>
+                    <Link href={permissionsHref(row.publicId)}>Permissions</Link>
                   </DropdownMenuItem>
                 </Can>
-              ) : null}
-            </RowActions>
+                <Can permission={PERMISSIONS.ROLES.EDIT}>
+                  {row.status === RECORD_STATUS.INACTIVE ? (
+                    <DropdownMenuItem onSelect={() => setPending({ kind: "activate", row })}>
+                      Activate
+                    </DropdownMenuItem>
+                  ) : canDeactivate ? (
+                    <DropdownMenuItem onSelect={() => setPending({ kind: "deactivate", row })}>
+                      Deactivate
+                    </DropdownMenuItem>
+                  ) : null}
+                </Can>
+              </RowActions>
+            </ActionIcons>
           );
         },
       },
     ],
-    [actorRolePublicId],
+    [actorRolePublicId, canEditRoles, canDeleteRoles],
   );
 
   const confirmCopy =
@@ -276,6 +263,7 @@ export function RolesWorkspace({
         <DataTable
           columns={columns}
           rows={items}
+          startIndex={(meta.page - 1) * meta.pageSize}
           getRowId={(row) => row.publicId}
           isFiltered={isFiltered}
           caption="Roles"

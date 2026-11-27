@@ -1,0 +1,1338 @@
+"use client";
+
+import { PlusIcon } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useState,
+  useTransition,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { toast } from "sonner";
+
+import {
+  DataGrid,
+  Field,
+  Modal,
+  Notice,
+  PageTitle,
+  SearchBox,
+  SelectBox,
+  StatusPill,
+  Tabs,
+  type Column,
+} from "@/components/mfg/kit";
+import { ActionIcons } from "@/components/tables/action-icons";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+
+import { deleteMasterAction, saveMasterAction } from "../actions";
+import {
+  INDIAN_STATES,
+  MASTER_DEFS,
+  SPEC_APPLICABLE,
+  type BomLine,
+  type ComponentRow,
+  type DependencyRow,
+  type MasterField,
+  type MasterLookups,
+  type MasterRecord,
+  masterHref,
+  type MasterSlug,
+  type ScheduleRow,
+  type SpecRow,
+  type SupplierLine,
+} from "../definitions";
+import { SearchSelect, type SearchOption } from "./search-select";
+
+const MONTHS = Array.from({ length: 12 }, (_, i) => ({
+  value: String(i + 1),
+  label: new Date(2026, i, 1).toLocaleString("en-US", { month: "long" }),
+}));
+const text = (v: unknown) => String(v ?? "");
+const EQUIP_TABS = [
+  "Equipment Details",
+  "Maintenance Schedules",
+  "Components",
+  "Section Dependencies",
+] as const;
+type EquipTab = (typeof EQUIP_TABS)[number];
+
+interface MasterWorkspaceProps {
+  slug: Exclude<MasterSlug, "number-settings">;
+  records: MasterRecord[];
+  lookups: MasterLookups;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  /** Item Master only: characteristics mapped to each item (from Item Characteristics Mapping), by item code. */
+  itemCharacteristics?: Readonly<Record<string, { mappingId: string; specifications: SpecRow[] }>>;
+}
+
+interface Draft {
+  id: string | null;
+  /** "view" opens the record read-only (with an Edit button); "edit" opens it for changes. */
+  mode: "view" | "edit";
+  values: Record<string, string>;
+  active: boolean;
+  lines: (SupplierLine | BomLine)[];
+  specs: SpecRow[];
+  schedules: ScheduleRow[];
+  components: ComponentRow[];
+  deps: DependencyRow[];
+}
+
+function daysUntil(date: string): number | null {
+  if (!date) return null;
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  return Math.round((new Date(`${date}T00:00:00`).getTime() - now.getTime()) / 86_400_000);
+}
+
+export function MasterWorkspace({
+  slug,
+  records,
+  lookups,
+  canCreate,
+  canEdit,
+  canDelete,
+  itemCharacteristics,
+}: MasterWorkspaceProps) {
+  const def = MASTER_DEFS[slug];
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const [deleting, setDeleting] = useState<MasterRecord | null>(null);
+
+  const itemName = (id: unknown) => {
+    const item = lookups.items.find((i) => i.id === id);
+    return item ? `${item.id} · ${item.name}` : text(id) || "—";
+  };
+  const cellText = (key: string, value: unknown): string => {
+    if (key === "supplier")
+      return lookups.suppliers.find((s) => s.id === value)?.name ?? text(value);
+    if (key === "parent" || key === "item") return itemName(value);
+    if (key === "branch") return lookups.branches.find((b) => b.id === value)?.name ?? text(value);
+    return text(value) || "—";
+  };
+
+  // ---------------------------------------------------------------- list
+  const visible = records.filter(
+    (r) => !query || JSON.stringify(r).toLowerCase().includes(query.toLowerCase()),
+  );
+  const hasLines = slug === "supplier-maps" || slug === "boms";
+  const columns: Column<MasterRecord>[] = [
+    ...def.cols.map((key): Column<MasterRecord> => ({
+      key,
+      header:
+        key === "id"
+          ? slug === "branches"
+            ? "Branch Code"
+            : "Code"
+          : key === "branch"
+            ? "Branch"
+            : key === "type" && slug === "item-characteristics"
+              ? "Item Category"
+              : key === "itemCode"
+                ? "Item Code"
+                : key === "itemName"
+                  ? "Item Name"
+                  : (def.fields.find((f) => f.key === key)?.label ?? key),
+      sort: (r) => text(r[key]),
+      render: (r) => {
+        if (key === "contractEnd") {
+          const days = daysUntil(text(r.contractEnd));
+          return (
+            <span
+              className={cn(
+                days !== null &&
+                  days <= 30 &&
+                  (days < 0 ? "text-destructive font-semibold" : "text-warning font-semibold"),
+              )}
+            >
+              {cellText(key, r[key])}
+            </span>
+          );
+        }
+        return (
+          <span className={key === "id" || key === "itemCode" ? "font-medium tabular-nums" : undefined}>
+            {cellText(key, r[key])}
+          </span>
+        );
+      },
+    })),
+    ...(hasLines
+      ? [
+          {
+            key: "lines",
+            header: slug === "boms" ? "Components" : "Mapped Items",
+            align: "right" as const,
+            render: (r: MasterRecord) => (
+              <span className="tabular-nums">{Array.isArray(r.lines) ? r.lines.length : 0}</span>
+            ),
+          },
+        ]
+      : []),
+    ...(slug === "item-characteristics"
+      ? [
+          {
+            key: "specs",
+            header: "Characteristics",
+            align: "right" as const,
+            render: (r: MasterRecord) => (
+              <span className="tabular-nums">
+                {Array.isArray(r.specifications) ? r.specifications.length : 0}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    {
+      key: "status",
+      header: "Status",
+      render: (r) => <StatusPill status={r.active === false ? "Inactive" : "Active"} />,
+    },
+    {
+      key: "action",
+      header: "Action",
+      render: (r) => (
+        <ActionIcons
+          className="justify-start"
+          label={`${def.title} ${r.id}`}
+          onView={() => open(r, "view")}
+          onEdit={canEdit ? () => open(r, "edit") : undefined}
+          onDelete={canDelete && slug !== "companies" ? () => setDeleting(r) : undefined}
+        />
+      ),
+    },
+  ];
+
+  const expiring =
+    slug === "customers"
+      ? records
+          .map((c) => ({ c, days: daysUntil(text(c.contractEnd)) }))
+          .filter((x): x is { c: MasterRecord; days: number } => x.days !== null && x.days <= 30)
+          .sort((a, b) => a.days - b.days)
+      : [];
+
+  // ---------------------------------------------------------------- form state
+  function open(record: MasterRecord | null, mode: "view" | "edit" = "edit") {
+    const values: Record<string, string> = {};
+    for (const field of def.fields)
+      values[field.key] = text(
+        record?.[field.key] ??
+          (field.type === "india"
+            ? "India"
+            : field.key === "accountType"
+              ? "Current"
+              : field.key === "paymentType"
+                ? "Credit / Delayed Payment"
+                : field.type.startsWith("choice:")
+                  ? field.type.slice(7).split("|")[0]
+                  : ""),
+      );
+    if (slug === "branches") values.company = lookups.company?.name ?? "";
+    setError(null);
+    setDraft({
+      id: record?.id ?? null,
+      mode: record ? mode : "edit",
+      values,
+      active: record ? record.active !== false : true,
+      lines: structuredClone((record?.lines as (SupplierLine | BomLine)[] | undefined) ?? []),
+      specs: structuredClone((record?.specifications as SpecRow[] | undefined) ?? []),
+      schedules: structuredClone((record?.maintenanceSchedules as ScheduleRow[] | undefined) ?? []),
+      components: structuredClone((record?.components as ComponentRow[] | undefined) ?? []),
+      deps: structuredClone((record?.sectionDependencies as DependencyRow[] | undefined) ?? []),
+    });
+  }
+
+  const readOnly = draft ? draft.mode === "view" || (draft.id ? !canEdit : !canCreate) : true;
+  const setValue = (key: string, value: string) =>
+    setDraft((d) => {
+      if (!d) return d;
+      const values = { ...d.values, [key]: value };
+      if (slug === "companies" && key === "yearType") {
+        if (value === "Calendar Year") Object.assign(values, { startMonth: "1", startDay: "1" });
+        if (value === "Financial Year") Object.assign(values, { startMonth: "4", startDay: "1" });
+      }
+      if (slug === "boms" && key === "type") values.parent = "";
+      return { ...d, values };
+    });
+  const patch = (next: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...next } : d));
+
+  function save() {
+    if (!draft) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await saveMasterAction({
+        slug,
+        id: draft.id,
+        active: draft.active,
+        values: draft.values,
+        lines: hasLines ? (draft.lines as unknown as Record<string, unknown>[]) : undefined,
+        specifications:
+          slug === "item-characteristics"
+            ? (draft.specs as unknown as Record<string, unknown>[])
+            : undefined,
+        maintenanceSchedules:
+          slug === "machines"
+            ? (draft.schedules as unknown as Record<string, unknown>[])
+            : undefined,
+        components:
+          slug === "machines"
+            ? (draft.components as unknown as Record<string, unknown>[])
+            : undefined,
+        sectionDependencies:
+          slug === "machines" ? (draft.deps as unknown as Record<string, unknown>[]) : undefined,
+      });
+      if (!result.success) {
+        const message =
+          result.errors.find((e) => e.field === "root")?.message ??
+          result.errors[0]?.message ??
+          result.message;
+        setError(message);
+        toast.error(message);
+        return;
+      }
+      toast.success(`Saved ${def.title} ${result.data.id} successfully`);
+      setDraft(null);
+      router.refresh();
+    });
+  }
+
+  function confirmDelete() {
+    if (!deleting) return;
+    const target = deleting;
+    startTransition(async () => {
+      const result = await deleteMasterAction({ slug, id: target.id });
+      if (!result.success) {
+        toast.error(result.errors.find((e) => e.field === "root")?.message ?? result.message);
+        return;
+      }
+      toast.success(`Deleted ${def.title} ${target.id}`);
+      setDeleting(null);
+      router.refresh();
+    });
+  }
+
+  // ---------------------------------------------------------------- list screen
+  const singleCompany = slug === "companies" && records.length > 0;
+  const listView = (
+    <div className="space-y-5">
+      <PageTitle
+        title={def.title}
+        description="Read-only master list · Open a record to view or edit"
+        actions={
+          canCreate && !singleCompany ? (
+            <Button onClick={() => open(null)}>
+              <PlusIcon className="size-4" aria-hidden="true" />
+              Add New
+            </Button>
+          ) : undefined
+        }
+      />
+      <Notice>{def.note}</Notice>
+      {slug === "customers" ? (
+        <Notice tone={expiring.some((x) => x.days < 0) ? "warning" : "info"}>
+          <strong>Customer contract alerts</strong> — contracts ending within 30 days or already
+          expired.
+          {expiring.length ? (
+            <ul className="mt-1 list-disc pl-5">
+              {expiring.map(({ c, days }) => (
+                <li key={c.id}>
+                  {text(c.name)} — {text(c.contractEnd)} (
+                  {days < 0 ? "Expired" : days === 0 ? "Expires today" : `${days} days remaining`})
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span> None at the moment.</span>
+          )}
+        </Notice>
+      ) : null}
+      <Card className="space-y-3 p-3 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SearchBox value={query} onChange={setQuery} placeholder="Search list…" />
+          <span className="text-muted-foreground text-xs">{visible.length} records</span>
+        </div>
+        <DataGrid
+          rows={visible}
+          columns={columns}
+          rowKey={(r) => r.id}
+          resetKey={query}
+          onRowClick={(r) => open(r, "view")}
+          empty="No records found."
+        />
+      </Card>
+      {deleting ? (
+        <Modal
+          open
+          onOpenChange={(isOpen) => {
+            if (!isOpen && !pending) setDeleting(null);
+          }}
+          size="sm"
+          title={`Delete ${def.title} ${deleting.id}?`}
+          description="This permanently removes the record. It cannot be undone."
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setDeleting(null)} disabled={pending}>
+                Cancel
+              </Button>
+              <Button variant="destructive" onClick={confirmDelete} disabled={pending}>
+                {pending ? "Deleting…" : "Delete"}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm">
+            <strong>
+              {text(deleting.name) ||
+                cellText(
+                  slug === "boms" ? "parent" : "item",
+                  deleting.parent ?? deleting.item ?? deleting.supplier,
+                )}
+            </strong>{" "}
+            will be deleted. If other records still use it, the delete is refused — set it to
+            Inactive instead.
+          </p>
+        </Modal>
+      ) : null}
+    </div>
+  );
+  if (!draft) return listView;
+
+  // ---------------------------------------------------------------- create / edit popup
+  const v = draft.values;
+  const isFg = v.type === "Finished Goods";
+  const hidden = (key: string) =>
+    (slug === "items" && ["family", "fer", "mrp"].includes(key) && !isFg) ||
+    (slug === "suppliers" &&
+      key === "creditDays" &&
+      v.paymentType !== "Credit / Delayed Payment") ||
+    (slug === "suppliers" && key === "advancePercent" && v.paymentType !== "Advance Payment");
+  const active = <T extends { active: boolean }>(rows: T[], keep: string, key: (r: T) => string) =>
+    rows.filter((r) => r.active || key(r) === keep);
+
+  function control(field: MasterField): ReactNode {
+    const value = v[field.key] ?? "";
+    const set = (next: string) => setValue(field.key, next);
+    const t = field.type;
+    if (t === "singlecompany")
+      return <Input value={lookups.company?.name ?? "No company configured"} readOnly disabled />;
+    if (t === "india") return <Input value="India" readOnly disabled />;
+    if (t === "textarea")
+      return <Textarea value={value} disabled={readOnly} onChange={(e) => set(e.target.value)} />;
+    if (t === "pincode")
+      return (
+        <Input
+          value={value}
+          disabled={readOnly}
+          inputMode="numeric"
+          maxLength={6}
+          placeholder="6-digit PIN Code"
+          onChange={(e) => set(e.target.value.replace(/\D/g, ""))}
+        />
+      );
+    if (t === "indianStates")
+      return (
+        <SearchSelect
+          value={value}
+          disabled={readOnly}
+          options={INDIAN_STATES.map((s) => ({ value: s, label: s }))}
+          onChange={set}
+          placeholder="Select State / UT…"
+          ariaLabel={field.label}
+        />
+      );
+    if (t === "months") {
+      const locked = readOnly || (slug === "companies" && v.yearType !== "Custom Year");
+      return (
+        <SelectBox value={value} disabled={locked} onChange={(e) => set(e.target.value)}>
+          {MONTHS.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </SelectBox>
+      );
+    }
+    if (t.startsWith("choice:"))
+      return (
+        <SelectBox value={value} disabled={readOnly} onChange={(e) => set(e.target.value)}>
+          {t
+            .slice(7)
+            .split("|")
+            .map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+        </SelectBox>
+      );
+    let options: SearchOption[] | null = null;
+    if (t === "ref:suppliers")
+      options = active(lookups.suppliers, value, (r) => r.id).map((s) => ({
+        value: s.id,
+        label: `${s.id} · ${s.name}`,
+      }));
+    if (t === "cat:item-categories")
+      options = active(lookups.itemCategories, value, (r) => r.name).map((c) => ({
+        value: c.name,
+        label: c.name,
+      }));
+    if (t === "cat:product-categories")
+      options = active(lookups.productCategories, value, (r) => r.name).map((c) => ({
+        value: c.name,
+        label: c.name,
+      }));
+    if (t === "symbols")
+      options = active(lookups.uoms, value, (r) => r.symbol).map((u) => ({
+        value: u.symbol,
+        label: `${u.name} (${u.symbol})`,
+      }));
+    if (t === "specitem") {
+      // Items whose category carries specifications, not already mapped in another record.
+      const mapped = new Set(records.filter((r) => r.id !== draft?.id).map((r) => String(r.item)));
+      options = lookups.items
+        .filter((i) => (SPEC_APPLICABLE as readonly string[]).includes(i.type))
+        .filter((i) => i.id === value || (i.active && !mapped.has(i.id)))
+        .map((i) => ({ value: i.id, label: i.name }));
+    }
+    if (t === "bomparent")
+      options = lookups.items
+        .filter((i) => i.type === v.type && (i.active || i.id === value))
+        .map((i) => ({ value: i.id, label: i.name }));
+    if (options)
+      return (
+        <SearchSelect
+          value={value}
+          disabled={readOnly}
+          options={options}
+          onChange={set}
+          ariaLabel={field.label}
+        />
+      );
+    const dayLocked =
+      slug === "companies" && field.key === "startDay" && v.yearType !== "Custom Year";
+    return (
+      <Input
+        type={t === "number" ? "number" : t === "email" ? "email" : t === "date" ? "date" : "text"}
+        min={t === "number" ? 0 : undefined}
+        step={t === "number" ? "any" : undefined}
+        value={value}
+        disabled={readOnly || dayLocked}
+        onChange={(e) => set(e.target.value)}
+      />
+    );
+  }
+
+  const label = (field: MasterField) =>
+    slug === "boms" && field.key === "parent"
+      ? v.type === "Finished Goods"
+        ? "Product"
+        : "Semi-Finished Item"
+      : field.label;
+  const bomUnit = slug === "boms" ? lookups.items.find((i) => i.id === v.parent)?.uom : undefined;
+
+  return (
+    <>
+      {listView}
+      <Modal
+        open
+        onOpenChange={(isOpen) => {
+          if (!isOpen && !pending) setDraft(null);
+        }}
+        size="xl"
+        title={`${draft.id ? (readOnly ? "View" : "Edit") : "Create"} ${def.title}${draft.id ? ` · ${draft.id}` : ""}`}
+        description="Master codes are generated by the ERP when you save."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setDraft(null)} disabled={pending}>
+              {readOnly ? "Close" : "Cancel"}
+            </Button>
+            {draft.mode === "view" && draft.id && canEdit ? (
+              <Button onClick={() => setDraft((d) => (d ? { ...d, mode: "edit" } : d))}>
+                Edit
+              </Button>
+            ) : null}
+            {!readOnly ? (
+              <Button onClick={save} disabled={pending}>
+                {pending ? "Saving…" : "Save Master"}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        <div className="space-y-6">
+          {error ? <Notice tone="destructive">{error}</Notice> : null}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label={slug === "branches" ? "Branch Code" : "Master Code"} hint="Read-only">
+              <Input value={draft.id ?? "Auto-generated upon save"} readOnly disabled />
+            </Field>
+            {def.fields.map((field) =>
+              hidden(field.key) ? null : (
+                <div
+                  key={field.key}
+                  className={cn(field.type === "textarea" && "sm:col-span-2 lg:col-span-3")}
+                >
+                  {slug === "suppliers" &&
+                  (field.key === "corpAddress1" || field.key === "factoryAddress1") ? (
+                    <h3 className="border-border mb-3 border-t pt-4 text-sm font-semibold">
+                      {field.key === "corpAddress1" ? "Corporate Address" : "Factory Address"}
+                    </h3>
+                  ) : null}
+                  <Field
+                    label={label(field)}
+                    required={
+                      field.required ||
+                      (slug === "items" && field.key === "family" && isFg) ||
+                      (slug === "suppliers" &&
+                        (field.key === "creditDays" || field.key === "advancePercent"))
+                    }
+                    hint={
+                      field.key === "qty" && slug === "boms"
+                        ? `BOM Quantity UOM: ${bomUnit ?? "select an item"}`
+                        : field.type === "singlecompany"
+                          ? "Automatically assigned; one company for all branches"
+                          : undefined
+                    }
+                  >
+                    {control(field)}
+                  </Field>
+                </div>
+              ),
+            )}
+            <Field label="Status">
+              <SelectBox
+                value={draft.active ? "true" : "false"}
+                disabled={readOnly || slug === "companies"}
+                onChange={(e) => patch({ active: e.target.value === "true" })}
+              >
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+              </SelectBox>
+            </Field>
+          </div>
+
+          {slug === "item-characteristics" ? (
+            <ItemSpecs draft={draft} lookups={lookups} readOnly={readOnly} patch={patch} />
+          ) : null}
+          {slug === "supplier-maps" ? (
+            <SupplierLines draft={draft} lookups={lookups} readOnly={readOnly} patch={patch} />
+          ) : null}
+          {slug === "boms" ? (
+            <BomLines draft={draft} lookups={lookups} readOnly={readOnly} patch={patch} />
+          ) : null}
+          {slug === "machines" ? (
+            <EquipmentTabs draft={draft} lookups={lookups} readOnly={readOnly} patch={patch} />
+          ) : null}
+          {slug === "items" && draft.id && itemCharacteristics?.[draft.id] ? (
+            <MappedCharacteristics mapping={itemCharacteristics[draft.id]!} />
+          ) : null}
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- child sections
+
+interface ChildProps {
+  draft: Draft;
+  lookups: MasterLookups;
+  readOnly: boolean;
+  patch: (next: Partial<Draft>) => void;
+}
+
+function SubHead({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
+  return (
+    <div className="border-border flex flex-wrap items-end justify-between gap-2 border-t pt-5">
+      <div>
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {hint ? <p className="text-muted-foreground text-xs">{hint}</p> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** Child table with an automatic S.No. column. */
+function Table({
+  head: columns,
+  children,
+  empty,
+}: {
+  head: string[];
+  children: ReactNode[];
+  empty: string;
+}) {
+  const head = ["S.No.", ...columns];
+  const rows = Children.toArray(children)
+    .filter(isValidElement)
+    .map((row, i) => {
+      const tr = row as ReactElement<{ children?: ReactNode }>;
+      return cloneElement(
+        tr,
+        undefined,
+        <td key="sn" className="text-muted-foreground px-3 py-2 tabular-nums">
+          {i + 1}
+        </td>,
+        ...Children.toArray(tr.props.children),
+      );
+    });
+  return (
+    <div className="border-border overflow-x-auto rounded-lg border">
+      <table className="w-full min-w-[640px] text-sm">
+        <thead className="table-head-color text-left text-xs uppercase">
+          <tr>
+            {head.map((h) => (
+              <th key={h} className="px-3 py-2 font-semibold">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-border divide-y">
+          {rows.length ? (
+            rows
+          ) : (
+            <tr>
+              <td colSpan={head.length} className="text-muted-foreground px-3 py-3 text-sm">
+                {empty}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const cellInput =
+  "border-input bg-surface h-9 w-full min-w-24 rounded-md border px-2 text-sm disabled:opacity-70";
+
+/** Read-only view of an item's characteristics; they are maintained in Item Characteristics Mapping. */
+function MappedCharacteristics({
+  mapping,
+}: {
+  mapping: { mappingId: string; specifications: SpecRow[] };
+}) {
+  return (
+    <section className="space-y-3">
+      <SubHead
+        title="Characteristics"
+        hint={`From Item Characteristics Mapping ${mapping.mappingId}. Read-only here.`}
+        action={
+          <Link
+            href={`${masterHref("item-characteristics")}`}
+            className="text-primary text-xs font-medium hover:underline"
+          >
+            Edit in Item Characteristics Mapping →
+          </Link>
+        }
+      />
+      <Table head={["Characteristic", "Standard"]} empty="No characteristics mapped.">
+        {mapping.specifications.map((r) => (
+          <tr key={r.characteristicId}>
+            <td className="w-[40%] px-3 py-2 font-medium">{r.characteristic}</td>
+            <td className="px-3 py-2 whitespace-pre-wrap">{r.standard}</td>
+          </tr>
+        ))}
+      </Table>
+    </section>
+  );
+}
+
+function ItemSpecs({ draft, lookups, readOnly, patch }: ChildProps) {
+  const specs = draft.specs;
+  const update = (i: number, next: Partial<SpecRow>) =>
+    patch({ specs: specs.map((r, j) => (j === i ? { ...r, ...next } : r)) });
+  return (
+    <section className="space-y-3">
+      <SubHead
+        title="Characteristics"
+        hint="Characteristic = Master dropdown · Standard = item-specific value. GRN Incoming QC later shows these as read-only and Quality enters the Observation."
+        action={
+          !readOnly ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                patch({
+                  specs: [...specs, { characteristicId: "", characteristic: "", standard: "" }],
+                })
+              }
+            >
+              <PlusIcon className="size-4" aria-hidden="true" />
+              Map Characteristic
+            </Button>
+          ) : null
+        }
+      />
+      <Table
+        head={["Characteristic (Master) *", "Standard (Item-specific) *", ""]}
+        empty="No characteristics mapped yet. Click Map Characteristic to select from the master."
+      >
+        {specs.map((r, i) => (
+          <tr key={i}>
+            <td className="w-[38%] px-3 py-2">
+              <SearchSelect
+                value={r.characteristicId}
+                disabled={readOnly}
+                ariaLabel={`Characteristic ${i + 1}`}
+                options={lookups.characteristics
+                  .filter((c) => c.active || c.id === r.characteristicId)
+                  .map((c) => ({ value: c.id, label: c.name }))}
+                onChange={(id) =>
+                  update(i, {
+                    characteristicId: id,
+                    characteristic: lookups.characteristics.find((c) => c.id === id)?.name ?? "",
+                  })
+                }
+              />
+            </td>
+            <td className="px-3 py-2">
+              <Textarea
+                aria-label={`Standard ${i + 1}`}
+                value={r.standard}
+                disabled={readOnly}
+                placeholder="e.g., 0.9800 – 0.9900"
+                className="min-h-14"
+                onChange={(e) => update(i, { standard: e.target.value })}
+              />
+            </td>
+            <td className="px-3 py-2">
+              {!readOnly ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => patch({ specs: specs.filter((_, j) => j !== i) })}
+                >
+                  Remove
+                </Button>
+              ) : null}
+            </td>
+          </tr>
+        ))}
+      </Table>
+      <p className="text-muted-foreground text-xs">
+        Need a new characteristic? Create it in Masters › Characteristics Master, then return here.
+        Standards are never stored in the Characteristics Master.
+      </p>
+    </section>
+  );
+}
+
+function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
+  const lines = draft.lines as SupplierLine[];
+  const [entry, setEntry] = useState({ item: "", lead: "", price: "", effectiveFrom: "" });
+  const [historyFor, setHistoryFor] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const choices = lookups.items.filter((i) => i.active && !lines.some((l) => l.item === i.id));
+  const item = (id: string) => lookups.items.find((i) => i.id === id);
+  const update = (i: number, next: Partial<SupplierLine>) =>
+    patch({ lines: lines.map((l, j) => (j === i ? { ...l, ...next } : l)) });
+  function add() {
+    if (!entry.item) return setErr("Select an item.");
+    if (entry.lead === "" || !Number.isInteger(Number(entry.lead)) || Number(entry.lead) < 0)
+      return setErr("Enter a valid lead time in whole days.");
+    if ((entry.price !== "") !== (entry.effectiveFrom !== ""))
+      return setErr("Enter the price and its Effective From date together.");
+    setErr(null);
+    patch({ lines: [...lines, { ...entry, priceHistory: [] }] });
+    setEntry({ item: "", lead: "", price: "", effectiveFrom: "" });
+  }
+  const history = historyFor !== null ? lines[historyFor] : null;
+  return (
+    <section className="space-y-3">
+      <SubHead
+        title="Supplier Items, Lead Times & Prices"
+        hint="Editable child table · price history kept per supplier-item"
+      />
+      {!readOnly ? (
+        <div className="grid items-end gap-3 md:grid-cols-[minmax(240px,2.5fr)_repeat(3,minmax(120px,1fr))_auto]">
+          <Field label="Item" required>
+            <SearchSelect
+              value={entry.item}
+              options={choices.map((i) => ({ value: i.id, label: i.name }))}
+              onChange={(v) => setEntry((e) => ({ ...e, item: v }))}
+              ariaLabel="Item"
+            />
+          </Field>
+          <Field label="Lead Time (Days)" required>
+            <Input
+              type="number"
+              min={0}
+              step={1}
+              value={entry.lead}
+              onChange={(e) => setEntry((x) => ({ ...x, lead: e.target.value }))}
+            />
+          </Field>
+          <Field label="Unit Price (₹)">
+            <Input
+              type="number"
+              min={0}
+              step="0.01"
+              value={entry.price}
+              onChange={(e) => setEntry((x) => ({ ...x, price: e.target.value }))}
+            />
+          </Field>
+          <Field label="Effective From">
+            <Input
+              type="date"
+              value={entry.effectiveFrom}
+              onChange={(e) => setEntry((x) => ({ ...x, effectiveFrom: e.target.value }))}
+            />
+          </Field>
+          <Button variant="outline" onClick={add}>
+            <PlusIcon className="size-4" aria-hidden="true" />
+            Add Item
+          </Button>
+        </div>
+      ) : null}
+      {err ? <p className="text-destructive text-xs">{err}</p> : null}
+      <Table
+        head={[
+          "Item Code",
+          "Item Name",
+          "UOM",
+          "Lead Time (Days)",
+          "Unit Price (₹)",
+          "Effective From",
+          "Price History",
+          "",
+        ]}
+        empty="No supplier items added yet."
+      >
+        {lines.map((l, i) => (
+          <tr key={l.item}>
+            <td className="px-3 py-2 tabular-nums">{l.item}</td>
+            <td className="px-3 py-2">{item(l.item)?.name ?? "—"}</td>
+            <td className="px-3 py-2">{item(l.item)?.uom ?? "—"}</td>
+            <td className="px-3 py-2">
+              <input
+                aria-label="Lead time days"
+                className={cellInput}
+                type="number"
+                min={0}
+                step={1}
+                value={l.lead}
+                disabled={readOnly}
+                onChange={(e) => update(i, { lead: e.target.value })}
+              />
+            </td>
+            <td className="px-3 py-2">
+              <input
+                aria-label="Unit price"
+                className={cellInput}
+                type="number"
+                min={0}
+                step="0.01"
+                value={l.price}
+                disabled={readOnly}
+                onChange={(e) => update(i, { price: e.target.value })}
+              />
+            </td>
+            <td className="px-3 py-2">
+              <input
+                aria-label="Effective from"
+                className={cn(cellInput, "min-w-36")}
+                type="date"
+                value={l.effectiveFrom}
+                disabled={readOnly}
+                onChange={(e) => update(i, { effectiveFrom: e.target.value })}
+              />
+            </td>
+            <td className="px-3 py-2">
+              <Button variant="ghost" size="sm" onClick={() => setHistoryFor(i)}>
+                View ({l.priceHistory?.length ?? 0})
+              </Button>
+            </td>
+            <td className="px-3 py-2">
+              {!readOnly ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => patch({ lines: lines.filter((_, j) => j !== i) })}
+                >
+                  Remove
+                </Button>
+              ) : null}
+            </td>
+          </tr>
+        ))}
+      </Table>
+      <p className="text-muted-foreground text-xs">
+        Changing a saved price with a later Effective From date keeps the previous price in history.
+        GST-inclusive/exclusive treatment needs confirmation.
+      </p>
+      {history ? (
+        <div className="space-y-2">
+          <Notice>
+            <strong>Price History · {item(history.item)?.name ?? history.item}</strong>
+          </Notice>
+          <Table
+            head={["Unit Price (₹)", "Effective From", "Effective To"]}
+            empty="No prior price changes."
+          >
+            {(history.priceHistory ?? []).map((h, i) => (
+              <tr key={i}>
+                <td className="px-3 py-2 tabular-nums">{h.price}</td>
+                <td className="px-3 py-2">{h.effectiveFrom}</td>
+                <td className="px-3 py-2">{h.effectiveTo || "—"}</td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
+  const lines = draft.lines as BomLine[];
+  const [entry, setEntry] = useState({ type: "", item: "", qty: "" });
+  const [err, setErr] = useState<string | null>(null);
+  const item = (id: string) => lookups.items.find((i) => i.id === id);
+  const choices = lookups.items.filter(
+    (i) => i.active && i.type === entry.type && !lines.some((l) => l.item === i.id),
+  );
+  function add() {
+    if (!entry.type) return setErr("Select Component Item Type.");
+    if (!entry.item) return setErr("Select an item.");
+    if (!(Number(entry.qty) > 0)) return setErr("Enter a quantity greater than zero.");
+    if (entry.item === draft.values.parent)
+      return setErr("Circular BOM: the product cannot be its own component.");
+    setErr(null);
+    patch({ lines: [...lines, { item: entry.item, qty: entry.qty }] });
+    setEntry({ type: entry.type, item: "", qty: "" });
+  }
+  return (
+    <section className="space-y-3">
+      <SubHead
+        title="BOM Components"
+        hint="Item UOM populated automatically. A Finished Goods BOM may include a Semi-Finished Item (its own BOM is maintained separately). Saving a BOM does not move stock."
+      />
+      {!readOnly ? (
+        <div className="grid items-end gap-3 md:grid-cols-[minmax(150px,1fr)_minmax(260px,3fr)_minmax(100px,0.8fr)_minmax(80px,0.6fr)_auto]">
+          <Field label="Component Item Type">
+            <SelectBox
+              value={entry.type}
+              onChange={(e) => setEntry({ type: e.target.value, item: "", qty: entry.qty })}
+            >
+              <option value="">Select Item Type…</option>
+              {lookups.itemCategories
+                .filter((c) => c.active)
+                .map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+            </SelectBox>
+          </Field>
+          <Field label="Component Item">
+            <SearchSelect
+              value={entry.item}
+              disabled={!entry.type}
+              placeholder={entry.type ? "Type to search or select…" : "Select item type first…"}
+              options={choices.map((i) => ({ value: i.id, label: i.name }))}
+              onChange={(v) => setEntry((e) => ({ ...e, item: v }))}
+              ariaLabel="Component item"
+            />
+          </Field>
+          <Field label="Quantity">
+            <Input
+              type="number"
+              min="0.000001"
+              step="any"
+              value={entry.qty}
+              onChange={(e) => setEntry((x) => ({ ...x, qty: e.target.value }))}
+            />
+          </Field>
+          <Field label="UOM">
+            <Input value={item(entry.item)?.uom ?? ""} placeholder="Auto" readOnly disabled />
+          </Field>
+          <Button variant="outline" onClick={add}>
+            <PlusIcon className="size-4" aria-hidden="true" />
+            Add Component
+          </Button>
+        </div>
+      ) : null}
+      {err ? <p className="text-destructive text-xs">{err}</p> : null}
+      <Table
+        head={["Item Type", "Item Code", "Material / Item Description", "Quantity", "UOM", ""]}
+        empty="Add component items to this BOM."
+      >
+        {lines.map((l, i) => (
+          <tr key={l.item}>
+            <td className="px-3 py-2">{item(l.item)?.type ?? "—"}</td>
+            <td className="px-3 py-2 tabular-nums">{l.item}</td>
+            <td className="px-3 py-2">{item(l.item)?.name ?? "—"}</td>
+            <td className="px-3 py-2">
+              <input
+                aria-label="Component quantity"
+                className={cn(cellInput, "max-w-28")}
+                type="number"
+                min="0.000001"
+                step="any"
+                value={l.qty}
+                disabled={readOnly}
+                onChange={(e) =>
+                  patch({
+                    lines: lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)),
+                  })
+                }
+              />
+            </td>
+            <td className="px-3 py-2">{item(l.item)?.uom ?? "—"}</td>
+            <td className="px-3 py-2">
+              {!readOnly ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => patch({ lines: lines.filter((_, j) => j !== i) })}
+                >
+                  Remove
+                </Button>
+              ) : null}
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </section>
+  );
+}
+
+function EquipmentTabs({ draft, lookups, readOnly, patch }: ChildProps) {
+  const [tab, setTab] = useState<EquipTab>("Equipment Details");
+  const set = <K extends "schedules" | "components" | "deps">(key: K, rows: Draft[K]) =>
+    patch({ [key]: rows } as Partial<Draft>);
+  const edit = <K extends "schedules" | "components" | "deps">(
+    key: K,
+    i: number,
+    next: Partial<Draft[K][number]>,
+  ) =>
+    set(
+      key,
+      (draft[key] as Draft[K][number][]).map((r, j) =>
+        j === i ? { ...r, ...next } : r,
+      ) as Draft[K],
+    );
+  const remove = <K extends "schedules" | "components" | "deps">(key: K, i: number) =>
+    set(key, (draft[key] as Draft[K][number][]).filter((_, j) => j !== i) as Draft[K]);
+  const del = (key: "schedules" | "components" | "deps", i: number) =>
+    !readOnly ? (
+      <Button variant="ghost" size="sm" onClick={() => remove(key, i)}>
+        Remove
+      </Button>
+    ) : null;
+  const addBtn = (labelText: string, onClick: () => void) =>
+    !readOnly ? (
+      <Button variant="outline" size="sm" onClick={onClick}>
+        <PlusIcon className="size-4" aria-hidden="true" />
+        {labelText}
+      </Button>
+    ) : null;
+  const spares = lookups.items.filter(
+    (i) => i.active && ["Spare Parts", "Packing Material", "Raw Material"].includes(i.type),
+  );
+
+  return (
+    <section className="border-border space-y-3 border-t pt-4">
+      <Tabs tabs={EQUIP_TABS} value={tab} onChange={setTab} />
+      {tab === "Equipment Details" ? (
+        <p className="text-muted-foreground text-sm">
+          Equipment identity and classification are entered above. Equipment is linked to your
+          branch automatically; no branch field is needed.
+        </p>
+      ) : null}
+      {tab === "Maintenance Schedules" ? (
+        <>
+          <SubHead
+            title="Preventive Maintenance Schedules"
+            hint="What maintenance is due and how often. Maintenance execution is recorded in a separate transaction."
+            action={addBtn("Add Schedule", () =>
+              set("schedules", [
+                ...draft.schedules,
+                { activity: "", frequency: "Monthly", interval: "", notes: "" },
+              ]),
+            )}
+          />
+          <Table
+            head={["Maintenance Activity", "Frequency", "Interval (Days)", "Notes", ""]}
+            empty="No schedules yet."
+          >
+            {draft.schedules.map((r, i) => (
+              <tr key={i}>
+                <td className="px-3 py-2">
+                  <input
+                    className={cellInput}
+                    aria-label="Maintenance activity"
+                    placeholder="e.g. Check motor"
+                    value={r.activity}
+                    disabled={readOnly}
+                    onChange={(e) => edit("schedules", i, { activity: e.target.value })}
+                  />
+                </td>
+                <td className="px-3 py-2">
+                  <select
+                    className={cellInput}
+                    aria-label="Frequency"
+                    value={r.frequency}
+                    disabled={readOnly}
+                    onChange={(e) => edit("schedules", i, { frequency: e.target.value })}
+                  >
+                    {["Daily", "Weekly", "Monthly", "Quarterly", "Custom"].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </td>
+                <td className="px-3 py-2">
+                  <input
+                    className={cellInput}
+                    aria-label="Interval days"
+                    type="number"
+                    min={1}
+                    step={1}
+                    placeholder="Days"
+                    value={r.interval}
+                    disabled={readOnly}
+                    onChange={(e) => edit("schedules", i, { interval: e.target.value })}
+                  />
+                </td>
+                <td className="px-3 py-2">
+                  <input
+                    className={cellInput}
+                    aria-label="Notes"
+                    value={r.notes}
+                    disabled={readOnly}
+                    onChange={(e) => edit("schedules", i, { notes: e.target.value })}
+                  />
+                </td>
+                <td className="px-3 py-2">{del("schedules", i)}</td>
+              </tr>
+            ))}
+          </Table>
+        </>
+      ) : null}
+      {tab === "Components" ? (
+        <>
+          <SubHead
+            title="Equipment Components / Spares"
+            hint="Select spare / component items from the Item Master. Replacement history belongs to maintenance transactions."
+            action={addBtn("Add Component", () =>
+              set("components", [...draft.components, { itemId: "", qty: "1", notes: "" }]),
+            )}
+          />
+          <Table
+            head={["Item / Spare Part", "Quantity (Reference)", "Notes", ""]}
+            empty="No components yet."
+          >
+            {draft.components.map((r, i) => (
+              <tr key={i}>
+                <td className="w-1/2 px-3 py-2">
+                  <SearchSelect
+                    value={r.itemId}
+                    disabled={readOnly}
+                    ariaLabel="Spare / component"
+                    options={spares
+                      .filter((s) => s.active || s.id === r.itemId)
+                      .map((s) => ({ value: s.id, label: s.name }))}
+                    onChange={(v) => edit("components", i, { itemId: v })}
+                  />
+                </td>
+                <td className="px-3 py-2">
+                  <input
+                    className={cellInput}
+                    aria-label="Quantity"
+                    type="number"
+                    min="0.000001"
+                    step="any"
+                    value={r.qty}
+                    disabled={readOnly}
+                    onChange={(e) => edit("components", i, { qty: e.target.value })}
+                  />
+                </td>
+                <td className="px-3 py-2">
+                  <input
+                    className={cellInput}
+                    aria-label="Notes"
+                    value={r.notes}
+                    disabled={readOnly}
+                    onChange={(e) => edit("components", i, { notes: e.target.value })}
+                  />
+                </td>
+                <td className="px-3 py-2">{del("components", i)}</td>
+              </tr>
+            ))}
+          </Table>
+        </>
+      ) : null}
+      {tab === "Section Dependencies" ? (
+        <>
+          <SubHead
+            title="Section Dependencies"
+            hint="Linked production sections or other equipment, as reference information. Dependency control rules still need stakeholder validation."
+            action={addBtn("Add Dependency", () =>
+              set("deps", [
+                ...draft.deps,
+                { dependencyType: "Production Section", reference: "", notes: "" },
+              ]),
+            )}
+          />
+          <Table
+            head={["Dependency Type", "Section / Equipment Reference", "Notes", ""]}
+            empty="No dependencies yet."
+          >
+            {draft.deps.map((r, i) => (
+              <tr key={i}>
+                <td className="px-3 py-2">
+                  <select
+                    className={cellInput}
+                    aria-label="Dependency type"
+                    value={r.dependencyType}
+                    disabled={readOnly}
+                    onChange={(e) => edit("deps", i, { dependencyType: e.target.value })}
+                  >
+                    {["Production Section", "Equipment"].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </td>
+                <td className="px-3 py-2">
+                  <input
+                    className={cellInput}
+                    aria-label="Reference"
+                    placeholder="Section / machine name"
+                    value={r.reference}
+                    disabled={readOnly}
+                    onChange={(e) => edit("deps", i, { reference: e.target.value })}
+                  />
+                </td>
+                <td className="px-3 py-2">
+                  <input
+                    className={cellInput}
+                    aria-label="Notes"
+                    value={r.notes}
+                    disabled={readOnly}
+                    onChange={(e) => edit("deps", i, { notes: e.target.value })}
+                  />
+                </td>
+                <td className="px-3 py-2">{del("deps", i)}</td>
+              </tr>
+            ))}
+          </Table>
+        </>
+      ) : null}
+    </section>
+  );
+}

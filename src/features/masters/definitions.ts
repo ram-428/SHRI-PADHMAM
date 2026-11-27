@@ -1,0 +1,352 @@
+/**
+ * Master data definitions, taken from the "Shri Padhmam ERP – Masters v13"
+ * stakeholder prototype. Shared by the server (validation, storage) and the UI
+ * (forms, lists, menu), so a field is defined once.
+ */
+
+export const MASTER_SLUGS = [
+  "companies",
+  "branches",
+  "number-settings",
+  "uoms",
+  "suppliers",
+  "item-categories",
+  "characteristics",
+  "items",
+  "item-characteristics",
+  "supplier-maps",
+  "customers",
+  "product-categories",
+  "boms",
+  "machines",
+] as const;
+
+export type MasterSlug = (typeof MASTER_SLUGS)[number];
+
+/**
+ * Field control types:
+ * - choice:A|B   fixed list        - ref:<slug>   pick a record by code
+ * - cat:<slug>   pick a record by name (categories)
+ * - symbols      UOM symbol        - bomparent    FG / semi-finished item for a BOM
+ * - specitem     item whose category carries characteristic specifications
+ * - indianStates, months, pincode (6-digit), india (fixed "India"), singlecompany (read-only)
+ */
+export type FieldType = "text" | "email" | "number" | "date" | "textarea" | "pincode" | "india" | "indianStates" | "months" | "symbols" | "bomparent" | "specitem" | "singlecompany" | `choice:${string}` | `ref:${MasterSlug}` | `cat:${MasterSlug}`;
+
+export interface MasterField {
+  readonly key: string;
+  readonly label: string;
+  readonly type: FieldType;
+  readonly required?: boolean;
+}
+
+export interface MasterDef {
+  readonly slug: MasterSlug;
+  readonly title: string;
+  /** Code prefix: ITM → ITM0001. Branches use SP → SP3. */
+  readonly prefix: string;
+  readonly fields: readonly MasterField[];
+  /** Columns shown in the list (keys of fields, plus "id" for the code). */
+  readonly cols: readonly string[];
+  readonly note: string;
+}
+
+const f = (key: string, label: string, type: FieldType = "text", required = false): MasterField => ({ key, label, type, required });
+
+const address = (prefix: string, title: string, required: boolean): MasterField[] => [
+  f(`${prefix}Address1`, `${title}Address – Line 1`, "text", required),
+  f(`${prefix}Address2`, `${title}Address – Line 2`),
+  f(`${prefix}City`, `${title}City / Town`, "text", required),
+  f(`${prefix}District`, `${title}District`),
+  f(`${prefix}State`, `${title}State / Union Territory`, "indianStates", required),
+  f(`${prefix}Pincode`, `${title}PIN Code`, "pincode", required),
+  f(`${prefix}Country`, `${title}Country`, "india"),
+];
+
+export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
+  companies: {
+    slug: "companies",
+    title: "Company Master",
+    prefix: "COM",
+    fields: [
+      f("name", "Company Name", "text", true),
+      f("gst", "GST Number"),
+      f("address1", "Registered Address Line 1", "text", true),
+      f("address2", "Registered Address Line 2"),
+      f("city", "City / Town", "text", true),
+      f("district", "District"),
+      f("state", "State / Union Territory", "indianStates", true),
+      f("pincode", "PIN Code", "pincode", true),
+      f("country", "Country", "india", true),
+      f("yearType", "Numbering Year Type", "choice:Calendar Year|Financial Year|Custom Year", true),
+      f("startMonth", "Numbering Year Start Month", "months", true),
+      f("startDay", "Numbering Year Start Day", "number", true),
+      f("yearLabel", "Year Shown in Document Number", "choice:Starting Year|Ending Year", true),
+    ],
+    cols: ["id", "name", "gst", "yearType"],
+    note: "One Company Master for all branches (the same record as Settings › Company Details). Enter the registered address in Indian format. Numbering year-end is configured here; bank details remain at Branch level.",
+  },
+  branches: {
+    slug: "branches",
+    title: "Branch Master",
+    prefix: "SP",
+    fields: [
+      f("name", "Branch Name", "text", true),
+      f("company", "Company", "singlecompany", true),
+      f("address1", "Address Line 1", "text", true),
+      f("address2", "Address Line 2"),
+      f("city", "City / Town", "text", true),
+      f("district", "District"),
+      f("state", "State / Union Territory", "indianStates", true),
+      f("pincode", "PIN Code", "pincode", true),
+      f("country", "Country", "india", true),
+      f("gst", "Branch GST Number"),
+      f("bankName", "Bank Name"),
+      f("bankBranch", "Bank Branch"),
+      f("holder", "Account Holder"),
+      f("account", "Account Number"),
+      f("ifsc", "IFSC Code"),
+      f("accountType", "Account Type", "choice:Current|Savings"),
+    ],
+    cols: ["id", "name", "city", "bankName"],
+    note: "All branches belong to the single Company Master record. New branch codes SP1, SP2, SP3… are auto-assigned. These are the same branches users are assigned to; the head office, your own branch and branches with active users cannot be deactivated.",
+  },
+  "number-settings": {
+    slug: "number-settings",
+    title: "Document Numbering · Starting Sequence",
+    prefix: "NUM",
+    fields: [f("startSerial", "Starting Sequence", "number", true)],
+    cols: [],
+    note: "Company, active branch, transaction type, abbreviation and numbering year are derived automatically. Only Starting Sequence is editable.",
+  },
+  uoms: {
+    slug: "uoms",
+    title: "Unit of Measure Master",
+    prefix: "UOM",
+    fields: [f("name", "UOM Name", "text", true), f("symbol", "UOM Symbol", "text", true)],
+    cols: ["id", "name", "symbol"],
+    note: "UOM codes are automatic. No Base UOM Label, alternate UOM or conversion factors.",
+  },
+  suppliers: {
+    slug: "suppliers",
+    title: "Supplier Master",
+    prefix: "SUP",
+    fields: [
+      f("name", "Supplier Name", "text", true),
+      f("gst", "GST Number"),
+      f("primaryName", "Contact Person Name", "text", true),
+      f("primaryPhone", "Contact Number", "text", true),
+      f("primaryEmail", "Email Address", "email", true),
+      f("secondaryName", "Secondary Contact Person"),
+      f("secondaryPhone", "Secondary Contact Number"),
+      f("secondaryEmail", "Secondary Contact Email", "email"),
+      f("paymentType", "Payment Terms", "choice:Credit / Delayed Payment|Advance Payment", true),
+      f("creditDays", "Credit Period (Days)", "number"),
+      f("advancePercent", "Advance Payment (%)", "number"),
+      ...address("corp", "Corporate ", true),
+      ...address("factory", "Factory ", true),
+    ],
+    cols: ["id", "name", "primaryName", "paymentType"],
+    note: "Supplier contact details and payment terms are maintained here. Corporate Address and Factory Address are recorded separately using the Indian address format.",
+  },
+  "item-categories": {
+    slug: "item-categories",
+    title: "Item Category Master",
+    prefix: "IC",
+    fields: [f("name", "Item Category Name", "text", true)],
+    cols: ["id", "name"],
+    note: "Classification for Raw Material, Packing Material, Bulk Chemical, Semi-Finished Goods, Finished Goods and Spares.",
+  },
+  characteristics: {
+    slug: "characteristics",
+    title: "Characteristics Master",
+    prefix: "CH",
+    fields: [f("name", "Characteristic Name", "text", true)],
+    cols: ["id", "name"],
+    note: "Maintain reusable characteristic names here. Standards belong only to the respective Item Master Specifications mapping.",
+  },
+  items: {
+    slug: "items",
+    title: "Item Master",
+    prefix: "ITM",
+    fields: [
+      f("type", "Item Category", "cat:item-categories", true),
+      f("name", "Item Name / SAP Description", "text", true),
+      f("family", "Product Category", "cat:product-categories"),
+      f("uom", "UOM", "symbols", true),
+      f("fer", "SAP FER Code"),
+      f("mrp", "MRP", "number"),
+    ],
+    cols: ["id", "name", "type", "family", "uom", "fer"],
+    note: "One master maintains all materials, semi-finished goods and finished products. Finished goods use SAP Desc as Item Name and retain FER Code. No conversion-factor fields. Characteristics and their Standards are maintained in Item Characteristics Mapping.",
+  },
+  "item-characteristics": {
+    slug: "item-characteristics",
+    title: "Item Characteristics Mapping",
+    prefix: "ICM",
+    fields: [f("item", "Item", "specitem", true)],
+    // itemCode / itemName / type are filled in from the Item Master when listing.
+    cols: ["id", "itemName", "itemCode", "type"],
+    note: "Map reusable Characteristics (from Characteristics Master) to an item and enter the item-specific Standard. One mapping per item, for Raw Material, Packing Material, Bulk Chemical and Finished Goods. GRN Incoming QC later shows these Standards as read-only and Quality enters the Observation.",
+  },
+  "supplier-maps": {
+    slug: "supplier-maps",
+    title: "Supplier–Item Mapping",
+    prefix: "SIM",
+    fields: [f("supplier", "Supplier", "ref:suppliers", true)],
+    cols: ["id", "supplier"],
+    note: "One supplier header can contain many item rows, each with its own lead time and dated purchase price. Historical supplier-item prices are retained. The same item can be mapped to multiple suppliers.",
+  },
+  customers: {
+    slug: "customers",
+    title: "Customer Master",
+    prefix: "CUS",
+    fields: [
+      f("name", "Company Name", "text", true),
+      f("contact", "Contact Person Name", "text", true),
+      f("phone", "Contact Number"),
+      f("email", "Email Address", "email"),
+      f("gst", "GST Number"),
+      f("billing", "Billing Address", "textarea"),
+      f("shipping", "Shipping Address", "textarea"),
+      f("contractStart", "Contract Valid From", "date", true),
+      f("contractEnd", "Contract Valid Until", "date", true),
+    ],
+    cols: ["id", "name", "contact", "phone", "contractEnd"],
+    note: "The Customer Indent dropdown selects customer Company Name. Contract validity dates are mandatory and contracts expiring within 30 days are highlighted.",
+  },
+  "product-categories": {
+    slug: "product-categories",
+    title: "Product Category Master",
+    prefix: "PC",
+    fields: [f("name", "Product Family", "text", true)],
+    cols: ["id", "name"],
+    note: "Product families include Floor Cleaner, Glass Cleaner, Kitchen Cleaner and Toilet Cleaner. Used only for finished goods.",
+  },
+  boms: {
+    slug: "boms",
+    title: "BOM Master",
+    prefix: "BOM",
+    fields: [f("type", "Item Type", "choice:Finished Goods|Semi-Finished Goods", true), f("parent", "Product / Semi-Finished Item", "bomparent", true), f("qty", "BOM Quantity", "number", true)],
+    cols: ["id", "type", "parent", "qty"],
+    note: "Auto BOM code. One BOM per selected Product or Semi-Finished Item; component UOM is fetched from Item Master. Circular dependencies are blocked.",
+  },
+  machines: {
+    slug: "machines",
+    title: "Machine / Equipment Master",
+    prefix: "EQ",
+    fields: [
+      f("name", "Equipment Name", "text", true),
+      f("category", "Equipment Category", "choice:Mixer|Filling Machine|Packing Machine|Utility Equipment|Other", true),
+      f("equipmentType", "Equipment Type", "choice:Production Equipment|Support Equipment|Utility Equipment"),
+      f("description", "Equipment Description / Notes", "textarea"),
+    ],
+    cols: ["id", "name", "category", "equipmentType", "branch"],
+    note: "Equipment belongs to the branch selected in the header; the list shows that branch's equipment. Maintenance Schedules, Components and Section Dependencies are configurable; actual breakdowns and maintenance execution remain separate transactions.",
+  },
+};
+
+/** Masters menu, grouped as in the prototype. */
+export const MASTER_GROUPS: readonly (readonly [string, readonly MasterSlug[]])[] = [
+  ["Organization & Administration", ["companies", "branches", "number-settings", "uoms"]],
+  ["Purchasing & Inventory", ["suppliers", "item-categories", "characteristics", "items", "item-characteristics", "supplier-maps"]],
+  ["Customers & Product Families", ["customers", "product-categories"]],
+  ["Manufacturing & Stores", ["boms", "machines"]],
+];
+
+export const masterHref = (slug: MasterSlug) => `/master/${slug}`;
+export const isMasterSlug = (value: string): value is MasterSlug => (MASTER_SLUGS as readonly string[]).includes(value);
+
+export const INDIAN_STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands", "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"] as const;
+
+/** Predefined ERP transaction types for document numbering. */
+export const ERP_DOCUMENTS: readonly (readonly [string, string])[] = [
+  ["PO", "Procurement · Purchase Order"],
+  ["PI", "Procurement · Purchase Indent"],
+  ["GR", "Inventory · Goods Receipt Note"],
+  ["QI", "Quality · QC Inspection Request"],
+  ["OQ", "Quality · AOQ Inspection Request"],
+  ["CI", "Sales Planning · Customer Indent"],
+  ["DC", "Dispatch · Delivery Challan"],
+];
+
+/** Item categories whose items carry characteristic specifications. */
+export const SPEC_APPLICABLE = ["Raw Material", "Packing Material", "Bulk Chemical", "Finished Goods"] as const;
+
+export type Cell = string | number | boolean | null | undefined;
+export interface SpecRow {
+  characteristicId: string;
+  characteristic: string;
+  standard: string;
+}
+export interface PriceHistory {
+  price: string;
+  effectiveFrom: string;
+  effectiveTo: string;
+}
+export interface SupplierLine {
+  item: string;
+  lead: string;
+  price: string;
+  effectiveFrom: string;
+  priceHistory: PriceHistory[];
+}
+export interface BomLine {
+  item: string;
+  qty: string;
+}
+export interface ScheduleRow {
+  activity: string;
+  frequency: string;
+  interval: string;
+  notes: string;
+}
+export interface ComponentRow {
+  itemId: string;
+  qty: string;
+  notes: string;
+}
+export interface DependencyRow {
+  dependencyType: string;
+  reference: string;
+  notes: string;
+}
+
+/** A master record as exchanged with the UI. `id` is the master code (ITM0001, SP1…). */
+export interface MasterRecord {
+  id: string;
+  active: boolean;
+  [field: string]: unknown;
+}
+
+/** Small lists every master form may need for dropdowns. */
+export interface MasterLookups {
+  company: { id: string; name: string } | null;
+  branches: { id: string; name: string; active: boolean }[];
+  uoms: { id: string; name: string; symbol: string; active: boolean }[];
+  itemCategories: { id: string; name: string; active: boolean }[];
+  productCategories: { id: string; name: string; active: boolean }[];
+  characteristics: { id: string; name: string; active: boolean }[];
+  items: { id: string; name: string; type: string; uom: string; active: boolean }[];
+  suppliers: { id: string; name: string; active: boolean }[];
+}
+
+/** Context for screens bound to the signed-in user's branch (numbering, equipment). */
+export interface MasterContext {
+  branchCode: string;
+  branchName: string;
+  companyName: string;
+  numberingYear: string;
+}
+
+/** Two-digit numbering year from the company's numbering-year settings. */
+export function numberingYear(cfg: Readonly<Record<string, unknown>>, now = new Date()): string {
+  const type = String(cfg.yearType ?? "Financial Year");
+  const month = type === "Calendar Year" ? 1 : type === "Financial Year" ? 4 : Number(cfg.startMonth || 1);
+  const day = type === "Custom Year" ? Number(cfg.startDay || 1) : 1;
+  let year = now.getFullYear();
+  if (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day)) year -= 1;
+  if (type === "Calendar Year") year = now.getFullYear();
+  if (cfg.yearLabel === "Ending Year" && type !== "Calendar Year") year += 1;
+  return String(year).slice(-2);
+}

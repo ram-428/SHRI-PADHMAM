@@ -60,6 +60,7 @@ const GROUP_ICONS: Readonly<Record<PermissionGroupId, NavIconName>> = {
   dashboard: "dashboard",
   administration: "administration",
   customer_management: "customer-management",
+  masters: "masters",
   settings: "settings",
 };
 
@@ -70,6 +71,7 @@ const MODULE_ICONS: Readonly<Record<PermissionModule, NavIconName>> = {
   role_permissions: "permissions",
   branches: "branches",
   customers: "customers",
+  masters: "masters",
   settings: "general-settings",
   company_details: "company-details",
   profile: "profile",

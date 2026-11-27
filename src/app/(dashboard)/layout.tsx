@@ -1,5 +1,3 @@
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
 import { AppHeader } from "@/components/layout/app-header";
@@ -8,13 +6,14 @@ import { PageContainer } from "@/components/layout/page-container";
 import { PermissionsProvider } from "@/components/providers/permissions-provider";
 import { LoadingState } from "@/components/shared/loading-state";
 import { Card } from "@/components/ui/card";
-import { publicEnv } from "@/config/public-env";
-import { SESSION_COOKIE_NAME } from "@/constants/auth";
 import { NAVIGATION } from "@/constants/navigation";
-import { ROUTES } from "@/constants/routes";
 import { toPermissionSnapshot } from "@/lib/authorization";
-import { StoreBoot } from "@/features/mfg/store-boot";
-import { MOCK_ACTOR, MOCK_BRANCHES } from "@/mocks/data";
+import { StoreBoot } from "@/features/erp/store-boot";
+import { getSelectedBranch, selectableBranches } from "@/server/branch-context";
+import { requirePageActor } from "@/server/page-auth";
+import { loadErpSnapshot } from "@/server/services/erp";
+import { getErpMasterOptions } from "@/server/services/masters";
+import { getCompanyBrand } from "@/server/services/settings";
 
 function PageFallback() {
   return (
@@ -26,35 +25,18 @@ function PageFallback() {
   );
 }
 
-/** The app shell. Dashboard pages are only rendered after sign-in. */
+/** The app shell. Every request re-checks the session against the database. */
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  const cookieStore = await cookies();
-  if (!cookieStore.get(SESSION_COOKIE_NAME)?.value) {
-    redirect(ROUTES.LOGIN);
-  }
-
-  const actor = MOCK_ACTOR;
-  const companyName = publicEnv.NEXT_PUBLIC_APP_NAME;
+  const actor = await requirePageActor();
+  const [brand, branches, selected, erp, masterOptions] = await Promise.all([getCompanyBrand(), selectableBranches(actor), getSelectedBranch(actor), loadErpSnapshot(), getErpMasterOptions()]);
 
   return (
     <PermissionsProvider value={toPermissionSnapshot(actor)}>
-      <StoreBoot />
+      <StoreBoot erp={erp} branch={selected.name} branches={branches.map((b) => b.name)} masterOptions={masterOptions} />
       <NavigationProgress />
       <div className="app-canvas flex min-h-dvh">
         <div className="flex min-w-0 flex-1 flex-col">
-          <AppHeader
-            user={actor.user}
-            navItems={NAVIGATION}
-            companyName={companyName}
-            logoUrl={null}
-            branches={MOCK_BRANCHES.map((b) => ({
-              publicId: b.publicId,
-              code: b.code,
-              name: b.name,
-              city: b.city,
-              active: b.status === "ACTIVE",
-            }))}
-          />
+          <AppHeader user={actor.user} navItems={NAVIGATION} companyName={brand.name ?? "Shri Padhmam"} logoUrl={brand.logoUrl} branches={branches} selectedBranchPublicId={selected.publicId} />
           <main id="main-content" className="flex-1">
             <Suspense fallback={<PageFallback />}>{children}</Suspense>
           </main>

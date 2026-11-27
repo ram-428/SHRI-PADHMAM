@@ -1,0 +1,207 @@
+"use client";
+
+import { ChevronDownIcon } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+
+import { cn } from "@/lib/utils";
+
+export interface SearchOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+interface SearchSelectProps {
+  value: string;
+  options: readonly SearchOption[];
+  onChange: (value: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  ariaLabel?: string;
+  id?: string;
+}
+
+/**
+ * Searchable single-select: type any part of a name, SAP description, FER or
+ * code to filter, then pick with the mouse or arrow keys + Enter.
+ */
+export function SearchSelect({
+  value,
+  options,
+  onChange,
+  placeholder = "Type to search or select…",
+  disabled,
+  ariaLabel,
+  id,
+}: SearchSelectProps) {
+  const current = options.find((o) => o.value === value)?.label ?? "";
+  const [query, setQuery] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(0);
+  const listId = useId();
+  const wrapper = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [place, setPlace] = useState<{ host: HTMLElement; style: CSSProperties } | null>(null);
+
+  const indexOfValue = (list: readonly SearchOption[]) => {
+    const index = list.findIndex((option) => option.value === value);
+    return index >= 0 ? index : 0;
+  };
+
+  /**
+   * The list is drawn outside any scrolling container (a popup's form body would
+   * otherwise cut it off). Inside a dialog it is placed in the dialog itself so it
+   * stays clickable; it opens upwards when there is not enough room below.
+   */
+  useLayoutEffect(() => {
+    if (!open || disabled) return;
+    const position = () => {
+      const el = input.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const dialog = el.closest<HTMLElement>('[role="dialog"]');
+      const below = window.innerHeight - r.bottom;
+      const up = below < 240 && r.top > below;
+      const maxHeight = Math.max(120, Math.min(260, (up ? r.top : below) - 12));
+      const base = dialog ? dialog.getBoundingClientRect() : { top: 0, left: 0 };
+      const style: CSSProperties = {
+        position: dialog ? "absolute" : "fixed",
+        left: r.left - base.left,
+        width: r.width,
+        maxHeight,
+        ...(up
+          ? { top: r.top - base.top - 4, transform: "translateY(-100%)" }
+          : { top: r.bottom - base.top + 4 }),
+      };
+      setPlace({ host: dialog ?? document.body, style });
+    };
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [open, disabled]);
+
+  useEffect(() => {
+    if (!open) return;
+    optionRefs.current[highlight]?.scrollIntoView?.({ block: "nearest" });
+  }, [open, highlight, place]);
+
+  const shown = useMemo(() => {
+    const q = (query ?? "").toLocaleLowerCase().trim();
+    return options
+      .filter((o) => `${o.label} ${o.value}`.toLocaleLowerCase().includes(q))
+      .slice(0, 150);
+  }, [options, query]);
+
+  const close = () => {
+    setOpen(false);
+    setQuery(null);
+  };
+  const choose = (next: string) => {
+    onChange(next);
+    close();
+  };
+
+  return (
+    <div
+      ref={wrapper}
+      className="relative w-full min-w-0"
+      onBlur={(e) => {
+        if (!wrapper.current?.contains(e.relatedTarget as Node | null)) close();
+      }}
+    >
+      <input
+        ref={input}
+        id={id}
+        type="text"
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        autoComplete="off"
+        disabled={disabled}
+        placeholder={placeholder}
+        value={query ?? current}
+        onMouseDown={() => {
+          // Focus alone must not open the list: the edit dialog focuses the first
+          // field, which would pop Item Category open as soon as Edit is clicked.
+          if (disabled || open) return;
+          setHighlight(indexOfValue(shown));
+          setOpen(true);
+        }}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setHighlight(0);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") return close();
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            if (!open) {
+              setHighlight(indexOfValue(shown));
+              setOpen(true);
+              return;
+            }
+            if (shown.length)
+              setHighlight(
+                (h) => (h + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length,
+              );
+          }
+          if (e.key === "Enter" && open) {
+            e.preventDefault();
+            const pick = shown[highlight];
+            if (pick) choose(pick.value);
+          }
+        }}
+        className="border-input bg-surface text-foreground hover:border-ring/40 focus-visible:border-ring focus-visible:ring-ring/25 disabled:bg-muted flex h-10 w-full rounded-lg border py-1 pr-9 pl-3 text-sm shadow-xs transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70"
+      />
+      <ChevronDownIcon
+        className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
+        aria-hidden="true"
+      />
+      {open && !disabled && place
+        ? createPortal(
+            <div
+              id={listId}
+              role="listbox"
+              style={place.style}
+              onMouseDown={(e) => e.preventDefault()}
+              className="border-border bg-surface z-[100] overflow-auto rounded-lg border shadow-lg"
+            >
+              {shown.length === 0 ? (
+                <p className="text-muted-foreground px-3 py-2.5 text-xs">No matching records</p>
+              ) : (
+                shown.map((o, i) => (
+                  <button
+                    key={o.value}
+                    ref={(node) => {
+                      optionRefs.current[i] = node;
+                    }}
+                    type="button"
+                    role="option"
+                    aria-selected={o.value === value}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => choose(o.value)}
+                    className={cn(
+                      "block w-full px-3 py-2 text-left text-sm break-words",
+                      i === highlight && "bg-primary/10",
+                      o.value === value && "font-semibold",
+                    )}
+                  >
+                    {o.label}
+                  </button>
+                ))
+              )}
+            </div>,
+            place.host,
+          )
+        : null}
+    </div>
+  );
+}

@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createUserAction, updateUserAction } from "@/features/users/actions";
-import { SUCCESS_MESSAGES } from "@/constants/messages";
+import { SUCCESS_MESSAGES, USER_MESSAGES } from "@/constants/messages";
 import {
   PHONE_DIGIT_COUNT,
   enterPlaceholder,
@@ -192,9 +192,11 @@ export function UserFormDialog({
 
     const created = result.data as CreateUserResult;
     onSuccess(
-      created.mailDelivered === false && created.temporaryPassword
-        ? SUCCESS_MESSAGES.USER_WELCOME_LOCAL
-        : SUCCESS_MESSAGES.USER_WELCOME_SENT,
+      created.mailDelivered
+        ? SUCCESS_MESSAGES.USER_WELCOME_SENT
+        : created.mailConfigured
+          ? USER_MESSAGES.WELCOME_EMAIL_FAILED
+          : SUCCESS_MESSAGES.USER_WELCOME_LOCAL,
       created.temporaryPassword
         ? {
             email: created.email,
@@ -220,7 +222,7 @@ export function UserFormDialog({
         mode === "create"
           ? "A temporary password is generated and emailed with the sign-in link. It expires in 1 day. The person must change it on first sign-in."
           : mode === "edit"
-            ? "Password is not edited here. Use Send password reset from the user list."
+          ? "The person signs in with this email address. A one-time password is emailed to them and expires in 1 day. They must choose their own password on first sign-in."
             : undefined
       }
       size="lg"
@@ -268,7 +270,7 @@ export function UserFormDialog({
               label="Employee code"
               required
               error={errors.employeeCode?.message}
-              hint="Used as the username at sign-in."
+              hint="Staff reference only. Sign-in uses the email address."
             >
               <Input
                 id="employeeCode"

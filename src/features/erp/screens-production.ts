@@ -1,6 +1,6 @@
 import { batchCount, batchMaterial, cartons, effectiveOutput, fillUnits, pendingQc, requiredBulkKg, requiredHours, requiredShifts, unconsumed } from "./calcs";
-import { ACTIVITY, BATCHES, DOC, ITEMS, MACHINES, SKUS, calc, date, dt, inh, n, qty, ref, sel, status, txt, month } from "./helpers";
-import type { RefSpec, Row, Screen } from "./types";
+import { ACTIVITY, DOC, calc, date, dt, inh, n, qty, ref, sel, status, txt, month, pick } from "./helpers";
+import type { RefSpec, Screen } from "./types";
 
 const MONTHLY_REF: RefSpec = {
   screen: "monthly-plan",
@@ -26,12 +26,6 @@ const DAILY_REF: RefSpec = {
   describe: ["date", "sku", "batch"],
   unique: "daily",
 };
-const WEEK_PERIODS = ["31 Oct – 06 Nov", "07 Nov – 13 Nov", "14 Nov – 20 Nov", "21 Nov – 27 Nov"];
-
-/** One row per week of a Monthly Plan, numbered from `first`. */
-const weekRows = (plan: string, customer: string, sku: string, monthly: number, weeks: number[], priority: string, first: number, status: string): Row[] =>
-  weeks.map((qty, i) => ({ no: `SPD-WPP-${String(first + i).padStart(3, "0")}`, plan, customer, sku, month: "Nov 2026", monthly, week: `Week ${i + 1}`, qty, priority, period: WEEK_PERIODS[i]!, status }));
-
 const WO_STATUS = ["Planned", "In Progress", "Completed", "Closed"] as const;
 const QC_DECISION = ["Pending QC", "Approved", "Hold", "Rejected"] as const;
 
@@ -48,8 +42,8 @@ export const PRODUCTION_SCREENS: Screen[] = [
         cols: [
           txt("no", "Plan Number", true),
           month("month", "Planning Month", true),
-          sel("customer", "Customer", ["CUS-001 Lakshmi Retail Pvt Ltd", "CUS-002 Sri Murugan Traders", "CUS-003 Coastal Supermart"]),
-          sel("sku", "Product / SKU", SKUS, true),
+          pick("customer", "Customer", "customers"),
+          pick("sku", "Product / SKU", "skus", true),
           qty("confirmed", "Confirmed Demand", "PCS"),
           qty("backlog", "Backlog", "PCS"),
           qty("fg", "Available FG", "PCS"),
@@ -57,11 +51,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
           qty("planned", "Planned Quantity", "PCS", true),
           status("status", DOC),
         ],
-        rows: [
-          { no: "SPD-MPP-001", month: "Nov 2026", customer: "CUS-001 Lakshmi Retail Pvt Ltd", sku: "SKU-001 Detergent Powder 25 g Sachet", confirmed: 10000, backlog: 2000, fg: 1500, net: 10500, planned: 10500, status: "Confirmed" },
-          { no: "SPD-MPP-002", month: "Nov 2026", customer: "CUS-002 Sri Murugan Traders", sku: "SKU-002 Floor Cleaner 500 ML", confirmed: 5500, backlog: 0, fg: 800, net: 4700, planned: 4800, status: "Confirmed" },
-          { no: "SPD-MPP-003", month: "Nov 2026", customer: "CUS-003 Coastal Supermart", sku: "SKU-003 Floor Cleaner 2 L", confirmed: 3000, backlog: 500, fg: 4000, net: 0, planned: 0, status: "Draft" },
-        ],
+        rows: [],
       },
     ],
     rules: ["The net production requirement is reused from Module 2 — never recalculated with a second backlog deduction."],
@@ -88,16 +78,13 @@ export const PRODUCTION_SCREENS: Screen[] = [
           txt("period", "Schedule Period (Sat–Fri)"),
           status("status", DOC),
         ],
-        rows: [
-          ...weekRows("SPD-MPP-001", "CUS-001 Lakshmi Retail Pvt Ltd", "SKU-001 Detergent Powder 25 g Sachet", 10500, [3000, 2500, 3000, 2000], "High", 1, "Confirmed"),
-          ...weekRows("SPD-MPP-002", "CUS-002 Sri Murugan Traders", "SKU-002 Floor Cleaner 500 ML", 4800, [1200, 1200, 1200, 1000], "Medium", 5, "Confirmed"),
-        ],
+        rows: [],
       },
       {
         label: "Plan Revision History",
         readOnly: true,
         cols: [txt("plan", "Plan"), qty("original", "Original Quantity"), qty("revised", "Revised Quantity"), calc("diff", "Difference", (r) => n(r, "revised") - n(r, "original")), date("date", "Revision Date"), txt("by", "Revised By"), txt("reason", "Revision Reason")],
-        rows: [{ plan: "SPD-MPP-001 · Week 2", original: 3000, revised: 2500, date: "2026-11-04", by: "Demo Planner", reason: "Packing material shortage (outer carton)" }],
+        rows: [],
       },
     ],
     rules: ["Weeks of one Monthly Plan can never add up to more than the plan quantity; one row per plan and week.", "A confirmed week is changed only as a revision with a reason; the change history is kept."],
@@ -129,34 +116,27 @@ export const PRODUCTION_SCREENS: Screen[] = [
           qty("shift", "Shift Hours"),
           calc("shifts", "Estimated Shifts", (r) => requiredShifts(requiredHours(n(r, "planned"), n(r, "rate"), n(r, "eff")), n(r, "shift"))),
           calc("effective", "Effective Output / hr", (r) => Math.round(effectiveOutput(n(r, "rate"), n(r, "eff")))),
-          sel("filler", "Filling Machine", MACHINES),
-          sel("batch", "Batch Number", BATCHES),
+          pick("filler", "Filling Machine", "machines"),
+          txt("batch", "Batch Number"),
           status("status", DOC),
         ],
-        rows: [
-          { no: "SPD-DPP-001", week: "SPD-WPP-005", weekNo: "Week 1", month: "Nov 2026", plan: "SPD-MPP-002", customer: "CUS-002 Sri Murugan Traders", sku: "SKU-002 Floor Cleaner 500 ML", weekQty: 1200, date: "2026-11-03", planned: 795, rate: 900, eff: 85, shift: 8, filler: "MC-003 Filling Machine A", batch: "BATCH-001", status: "Confirmed" },
-          { no: "SPD-DPP-002", week: "SPD-WPP-005", weekNo: "Week 1", month: "Nov 2026", plan: "SPD-MPP-002", customer: "CUS-002 Sri Murugan Traders", sku: "SKU-002 Floor Cleaner 500 ML", weekQty: 1200, date: "2026-11-04", planned: 405, rate: 900, eff: 85, shift: 8, filler: "MC-003 Filling Machine A", batch: "BATCH-002", status: "Confirmed" },
-          { no: "SPD-DPP-003", week: "SPD-WPP-002", weekNo: "Week 2", month: "Nov 2026", plan: "SPD-MPP-001", customer: "CUS-001 Lakshmi Retail Pvt Ltd", sku: "SKU-001 Detergent Powder 25 g Sachet", weekQty: 2500, date: "2026-11-09", planned: 2500, rate: 1200, eff: 85, shift: 8, filler: "MC-003 Filling Machine A", batch: "BATCH-003", status: "Draft" },
-        ],
+        rows: [],
       },
       {
         label: "Batch Details",
         cols: [
-          sel("batch", "Batch Number", BATCHES, true),
+          txt("batch", "Batch Number", true),
           date("date", "Production Date"),
-          sel("sku", "Product / SKU", SKUS),
+          pick("sku", "Product / SKU", "skus"),
           qty("target", "Target Finished Quantity", "PCS", true),
           qty("fillG", "Actual Fill Weight", "g"),
           calc("bulk", "Required Bulk (KG)", (r) => Number(requiredBulkKg(n(r, "target"), n(r, "fillG")).toFixed(1))),
           qty("vessel", "Mixer / Vessel Capacity", "KG"),
           calc("count", "Batches Required", (r) => batchCount(requiredBulkKg(n(r, "target"), n(r, "fillG")), n(r, "vessel"))),
-          sel("mixer", "Mixer / Blender", MACHINES),
-          sel("filler", "Filling Machine(s)", MACHINES),
+          pick("mixer", "Mixer / Blender", "machines"),
+          pick("filler", "Filling Machine(s)", "machines"),
         ],
-        rows: [
-          { batch: "BATCH-001", date: "2026-11-03", sku: "SKU-002 Floor Cleaner 500 ML", target: 795, fillG: 503, vessel: 400, mixer: "MC-001 Blender 1", filler: "MC-003 Filling Machine A" },
-          { batch: "BATCH-002", date: "2026-11-04", sku: "SKU-002 Floor Cleaner 500 ML", target: 405, fillG: 503, vessel: 400, mixer: "MC-001 Blender 1", filler: "MC-003 Filling Machine A" },
-        ],
+        rows: [],
       },
     ],
     rules: ["Daily quantities of one Weekly Plan can never add up to more than the week's quantity.", "Only confirmed daily plans can be turned into Work Orders."],
@@ -184,10 +164,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
           calc("remaining", "Remaining Quantity", (r) => Math.max(0, n(r, "planned") - n(r, "actual"))),
           status("status", WO_STATUS),
         ],
-        rows: [
-          { no: "SPD-WO-001", daily: "SPD-DPP-001", plan: "SPD-MPP-002", date: "2026-11-03", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", planned: 795, machine: "MC-003 Filling Machine A", actual: 790, status: "In Progress" },
-          { no: "SPD-WO-002", daily: "SPD-DPP-002", plan: "SPD-MPP-002", date: "2026-11-04", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-002", planned: 405, machine: "MC-003 Filling Machine A", actual: 0, status: "Planned" },
-        ],
+        rows: [],
       },
     ],
     rules: ["One Work Order per confirmed Daily Production Plan line."],
@@ -205,9 +182,9 @@ export const PRODUCTION_SCREENS: Screen[] = [
         cols: [
           txt("no", "Material Request Number", true),
           date("date", "Request Date", true),
-          sel("batch", "Work Order / Batch", BATCHES, true),
+          txt("batch", "Work Order / Batch", true),
           sel("activity", "Production Activity", ACTIVITY, true),
-          sel("material", "Material", ITEMS, true),
+          pick("material", "Material", "materials", true),
           sel("cls", "Classification", ["Raw", "Packing"]),
           qty("batchQty", "Planned Batch Quantity", "KG"),
           qty("pct", "Formula Proportion %"),
@@ -216,11 +193,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
           qty("requested", "Request Quantity", undefined, true),
           status("status", DOC),
         ],
-        rows: [
-          { no: "SPD-MR-0031", date: "2026-11-04", batch: "BATCH-001", activity: "Blending", material: "RM-001 Surfactant Base", cls: "Raw", batchQty: 400, pct: 40, available: 180, requested: 160, status: "Approved" },
-          { no: "SPD-MR-0031", date: "2026-11-04", batch: "BATCH-001", activity: "Blending", material: "RM-002 Soda Ash", cls: "Raw", batchQty: 400, pct: 30, available: 400, requested: 120, status: "Approved" },
-          { no: "SPD-MR-0032", date: "2026-11-04", batch: "BATCH-001", activity: "Filling", material: "PM-006 Bottle 500 ML", cls: "Packing", batchQty: 795, pct: 100, available: 15000, requested: 795, status: "Submitted" },
-        ],
+        rows: [],
       },
     ],
   },
@@ -235,11 +208,11 @@ export const PRODUCTION_SCREENS: Screen[] = [
         prefix: "SPD-BMR",
         cols: [
           txt("no", "BMR Number", true),
-          sel("batch", "Manufacturing Batch", BATCHES, true),
+          txt("batch", "Manufacturing Batch", true),
           date("date", "Manufacturing Date", true),
-          sel("sku", "Product / SKU", SKUS),
+          pick("sku", "Product / SKU", "skus"),
           qty("planned", "Planned Batch Quantity", "KG"),
-          sel("mixer", "Mixer / Blender", MACHINES),
+          pick("mixer", "Mixer / Blender", "machines"),
           txt("start", "Mixing Start"),
           txt("end", "Mixing End"),
           qty("consumed", "Total Material Consumed", "KG"),
@@ -248,13 +221,13 @@ export const PRODUCTION_SCREENS: Screen[] = [
           txt("lossReason", "Loss / Difference Reason"),
           txt("chemist", "Manufacturing Chemist"),
         ],
-        rows: [{ no: "SPD-BMR-001", batch: "BATCH-001", date: "2026-11-03", sku: "SKU-002 Floor Cleaner 500 ML", planned: 400, mixer: "MC-001 Blender 1", start: "09:00", end: "10:30", consumed: 399, bulk: 395, lossReason: "Vessel wall residue", chemist: "Chemist A" }],
+        rows: [],
       },
       {
         label: "Consumption Details",
         cols: [
-          sel("batch", "Batch", BATCHES),
-          sel("material", "Raw Material", ITEMS, true),
+          txt("batch", "Batch"),
+          pick("material", "Raw Material", "materials", true),
           qty("bom", "BOM Quantity", "KG"),
           qty("issued", "Issued Quantity", "KG"),
           qty("consumed", "Actual Consumed", "KG", true),
@@ -262,11 +235,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
           txt("grn", "GRN Number"),
           txt("lot", "Supplier Lot"),
         ],
-        rows: [
-          { batch: "BATCH-001", material: "RM-001 Surfactant Base", bom: 160, issued: 160, consumed: 160, grn: "SPD-GRN-0018", lot: "LOT-A77" },
-          { batch: "BATCH-001", material: "RM-002 Soda Ash", bom: 120, issued: 120, consumed: 119, grn: "SPD-GRN-0016", lot: "LOT-B12" },
-          { batch: "BATCH-001", material: "RM-003 Fragrance", bom: 80, issued: 80, consumed: 80, grn: "SPD-GRN-0017", lot: "LOT-F03" },
-        ],
+        rows: [],
       },
     ],
     pending: ["OC-01: whether a supervisor must also authorise the BMR.", "OC-02: consumption per supplier lot vs per material with lot allocations.", "OC-03: loss classifications and tolerance per SKU.", "OC-05: tablet single-screen = role-restricted navigation or device kiosk mode.", "OC-06: split bulk output when mixing spans shifts or days."],
@@ -279,8 +248,8 @@ export const PRODUCTION_SCREENS: Screen[] = [
     tables: [
       {
         label: "Bulk Handover",
-        cols: [txt("wo", "Work Order"), sel("batch", "Batch Number", BATCHES, true), sel("sku", "Product / SKU", SKUS), date("date", "Manufacturing Date"), sel("mixer", "Mixer / Blender", MACHINES), qty("bulk", "Manufactured Bulk (KG)"), txt("bmr", "BMR Reference", true), txt("by", "Submitted By"), date("sub", "Submission Date"), status("status", ["Submitted", "Cleared", "Hold", "Rejected"])],
-        rows: [{ wo: "SPD-WO-001", batch: "BATCH-001", sku: "SKU-002 Floor Cleaner 500 ML", date: "2026-11-03", mixer: "MC-001 Blender 1", bulk: 395, bmr: "SPD-BMR-001", by: "Chemist A", sub: "2026-11-03", status: "Cleared" }],
+        cols: [txt("wo", "Work Order"), txt("batch", "Batch Number", true), pick("sku", "Product / SKU", "skus"), date("date", "Manufacturing Date"), pick("mixer", "Mixer / Blender", "machines"), qty("bulk", "Manufactured Bulk (KG)"), txt("bmr", "BMR Reference", true), txt("by", "Submitted By"), date("sub", "Submission Date"), status("status", ["Submitted", "Cleared", "Hold", "Rejected"])],
+        rows: [],
       },
     ],
   },
@@ -294,7 +263,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
         label: "Execution Tracking",
         readOnly: true,
         cols: [date("date", "Production Date"), txt("wo", "Work Order"), txt("sku", "Product / SKU"), txt("batch", "Batch"), qty("planned", "Planned (KG)"), qty("actual", "Actual Bulk (KG)"), txt("mixer", "Mixer"), txt("dur", "Mixing Duration"), txt("qc", "Bulk QC Reference"), txt("remarks", "Remarks")],
-        rows: [{ date: "2026-11-03", wo: "SPD-WO-001", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", planned: 400, actual: 395, mixer: "MC-001 Blender 1", dur: "1h 30m", qc: "SPD-BQC-001", remarks: "Vessel residue 4 KG" }],
+        rows: [],
       },
     ],
   },
@@ -310,7 +279,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
         cols: [
           txt("no", "Preparation Reference", true),
           txt("wo", "Work Order"),
-          sel("sku", "Product / SKU", SKUS),
+          pick("sku", "Product / SKU", "skus"),
           date("fill", "Planned Filling Date"),
           date("prep", "Preparation Date"),
           qty("reqSleeves", "Required Coded Sleeves"),
@@ -320,7 +289,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
           calc("pending", "Pending Quantity", (r) => Math.max(0, n(r, "reqSleeves") - n(r, "actSleeved") - n(r, "rejected"))),
           txt("team", "Responsible Team"),
         ],
-        rows: [{ no: "SPD-CSP-001", wo: "SPD-WO-001", sku: "SKU-002 Floor Cleaner 500 ML", fill: "2026-11-03", prep: "2026-11-02", reqSleeves: 800, actSleeves: 800, actSleeved: 790, rejected: 5, team: "Sleeving Team" }],
+        rows: [],
       },
     ],
     pending: ["OC-01: exact date sequence between coding, sleeving and filling.", "OC-02: separate item codes/balances for plain, coded and sleeved items vs activity-wise tracking.", "OC-07: which operations are internal vs subcontracted (RDC)."],
@@ -337,9 +306,9 @@ export const PRODUCTION_SCREENS: Screen[] = [
         cols: [
           txt("no", "Filling Reference", true),
           date("date", "Filling Date", true),
-          sel("batch", "Work Order / Batch", BATCHES),
-          sel("sku", "Product / SKU", SKUS),
-          sel("machine", "Filling Machine", MACHINES),
+          txt("batch", "Work Order / Batch"),
+          pick("sku", "Product / SKU", "skus"),
+          pick("machine", "Filling Machine", "machines"),
           txt("operator", "Operator"),
           txt("time", "Start – End"),
           txt("qc", "Bulk QC Clearance"),
@@ -351,7 +320,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
           qty("filled", "Actual Filled Quantity", "PCS", true),
           qty("rejected", "Rejected Filled Quantity", "PCS"),
         ],
-        rows: [{ no: "SPD-FIL-001", date: "2026-11-03", batch: "BATCH-001", sku: "SKU-002 Floor Cleaner 500 ML", machine: "MC-003 Filling Machine A", operator: "Operator 1", time: "11:00 – 17:30", qc: "SPD-BQC-001 (Approved)", bulkAvail: 400, bulkUsed: 395, fillG: 503, filled: 790, rejected: 5 }],
+        rows: [],
       },
     ],
     pending: ["OC-03: allocation of one approved bulk batch among several filling lines.", "OC-04: overfill limits, rejection classifications and per-SKU tolerance (not enforced)."],
@@ -368,8 +337,8 @@ export const PRODUCTION_SCREENS: Screen[] = [
         cols: [
           txt("no", "Packaging Reference", true),
           txt("fill", "Filling Reference", true),
-          sel("sku", "Product / SKU", SKUS),
-          sel("batch", "Manufacturing Batch", BATCHES),
+          pick("sku", "Product / SKU", "skus"),
+          txt("batch", "Manufacturing Batch"),
           qty("filled", "Filled Quantity"),
           qty("samples", "QC-Retained Samples"),
           qty("rejected", "Rejected Units"),
@@ -380,10 +349,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
           qty("material", "Packaging Material Consumed"),
           txt("by", "Supervisor"),
         ],
-        rows: [
-          { no: "SPD-PAK-001", fill: "SPD-FIL-001", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", filled: 600, samples: 3, rejected: 2, perCarton: 12, material: 51, by: "Supervisor 1" },
-          { no: "SPD-PAK-002", fill: "SPD-FIL-001", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", filled: 190, samples: 0, rejected: 0, perCarton: 12, material: 16, by: "Supervisor 1" },
-        ],
+        rows: [],
       },
     ],
     pending: ["OC-06: whether QC-retained samples are deducted from filled quantity before carton calculation.", "Proposed: packing quantity reconciliation panel."],
@@ -396,8 +362,8 @@ export const PRODUCTION_SCREENS: Screen[] = [
     tables: [
       {
         label: "WIP",
-        cols: [sel("sku", "Product / SKU", SKUS), sel("batch", "Source Production Batch", BATCHES), txt("pak", "Source Packaging Reference"), qty("opening", "Opening Loose Quantity", "PCS"), qty("generated", "Newly Generated Loose", "PCS"), qty("used", "WIP Quantity Used", "PCS"), calc("balance", "Balance WIP", (r) => Math.max(0, n(r, "opening") + n(r, "generated") - n(r, "used")), "PCS")],
-        rows: [{ sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", pak: "SPD-PAK-001", opening: 0, generated: 7, used: 0 }, { sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", pak: "SPD-PAK-002", opening: 7, generated: 10, used: 0 }],
+        cols: [pick("sku", "Product / SKU", "skus"), txt("batch", "Source Production Batch"), txt("pak", "Source Packaging Reference"), qty("opening", "Opening Loose Quantity", "PCS"), qty("generated", "Newly Generated Loose", "PCS"), qty("used", "WIP Quantity Used", "PCS"), calc("balance", "Balance WIP", (r) => Math.max(0, n(r, "opening") + n(r, "generated") - n(r, "used")), "PCS")],
+        rows: [],
       },
     ],
     pending: ["OC-05: conditions for combining loose units from different batches and keeping carton source-batch traceability."],
@@ -410,8 +376,8 @@ export const PRODUCTION_SCREENS: Screen[] = [
     tables: [
       {
         label: "Final QC Handover",
-        cols: [date("date", "Production Date"), txt("wo", "Work Order"), sel("sku", "Product / SKU", SKUS), sel("batch", "Batch", BATCHES), qty("filled", "Filling Quantity"), qty("cartons", "Packed Cartons"), qty("loose", "Loose WIP"), qty("rejected", "Rejected"), qty("samples", "QC Samples"), txt("qc", "Final QC Reference"), txt("by", "Submitted By"), status("status", ["Submitted", "Under AQL", "Released"])],
-        rows: [{ date: "2026-11-03", wo: "SPD-WO-001", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", filled: 790, cartons: 65, loose: 10, rejected: 5, samples: 3, qc: "SPD-AQL-001", by: "Supervisor 1", status: "Under AQL" }],
+        cols: [date("date", "Production Date"), txt("wo", "Work Order"), pick("sku", "Product / SKU", "skus"), txt("batch", "Batch"), qty("filled", "Filling Quantity"), qty("cartons", "Packed Cartons"), qty("loose", "Loose WIP"), qty("rejected", "Rejected"), qty("samples", "QC Samples"), txt("qc", "Final QC Reference"), txt("by", "Submitted By"), status("status", ["Submitted", "Under AQL", "Released"])],
+        rows: [],
       },
     ],
   },
@@ -428,8 +394,8 @@ export const PRODUCTION_SCREENS: Screen[] = [
         cols: [
           txt("no", "Bulk QC Number", true),
           date("date", "QC Date", true),
-          sel("batch", "Manufacturing Batch", BATCHES, true),
-          sel("sku", "Product / SKU", SKUS),
+          txt("batch", "Manufacturing Batch", true),
+          pick("sku", "Product / SKU", "skus"),
           qty("bulk", "Manufactured Bulk (KG)"),
           qty("inspected", "Inspection Quantity (KG)"),
           txt("params", "QC Parameters / Observations"),
@@ -439,7 +405,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
           calc("pending", "Pending Disposition", (r) => pendingQc(n(r, "inspected"), n(r, "approved"), 0, n(r, "held"))),
           txt("by", "Inspected By"),
         ],
-        rows: [{ no: "SPD-BQC-001", date: "2026-11-03", batch: "BATCH-001", sku: "SKU-002 Floor Cleaner 500 ML", bulk: 395, inspected: 395, params: "pH, density, appearance recorded", decision: "Approved", approved: 395, held: 0, by: "QC User" }],
+        rows: [],
       },
     ],
     pending: ["OC-01: tests, acceptable ranges and product-wise specifications.", "OC-04: whether partial clearance applies at all three production QC stages."],
@@ -453,8 +419,8 @@ export const PRODUCTION_SCREENS: Screen[] = [
       {
         label: "Online QC",
         prefix: "SPD-OQC",
-        cols: [txt("no", "Online QC Number", true), txt("fill", "Filling Reference", true), sel("batch", "Work Order / Batch", BATCHES), sel("machine", "Filling Machine", MACHINES), dt("time", "Inspection Date / Time"), qty("sample", "Sample Quantity", undefined, true), qty("defects", "Defective Quantity"), txt("findings", "Inspection Results"), txt("by", "Inspected By")],
-        rows: [{ no: "SPD-OQC-001", fill: "SPD-FIL-001", batch: "BATCH-001", machine: "MC-003 Filling Machine A", time: "2026-11-03T13:00", sample: 20, defects: 1, findings: "1 leaking cap", by: "QC User" }],
+        cols: [txt("no", "Online QC Number", true), txt("fill", "Filling Reference", true), txt("batch", "Work Order / Batch"), pick("machine", "Filling Machine", "machines"), dt("time", "Inspection Date / Time"), qty("sample", "Sample Quantity", undefined, true), qty("defects", "Defective Quantity"), txt("findings", "Inspection Results"), txt("by", "Inspected By")],
+        rows: [],
       },
     ],
     pending: ["OC-02: inspection parameters, sampling frequency and the action when an inspection fails."],
@@ -472,8 +438,8 @@ export const PRODUCTION_SCREENS: Screen[] = [
           txt("no", "AQL Reference", true),
           date("date", "Inspection Date", true),
           txt("pak", "Packing / Lot Reference", true),
-          sel("sku", "Product / SKU", SKUS),
-          sel("batch", "Manufacturing Batch", BATCHES),
+          pick("sku", "Product / SKU", "skus"),
+          txt("batch", "Manufacturing Batch"),
           qty("packed", "Packed Quantity"),
           qty("sample", "Sample Quantity"),
           qty("defects", "Defective Quantity"),
@@ -484,10 +450,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
           qty("rejected", "Rejected Quantity"),
           calc("pending", "Pending Disposition", (r) => pendingQc(n(r, "packed"), n(r, "approved"), n(r, "rejected"), n(r, "held"))),
         ],
-        rows: [
-          { no: "SPD-AQL-001", date: "2026-11-04", pak: "SPD-PAK-001/002", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", packed: 790, sample: 32, defects: 0, details: "", decision: "Approved", approved: 780, held: 0, rejected: 10 },
-          { no: "SPD-AQL-002", date: "2026-11-04", pak: "SPD-PAK-009", sku: "SKU-003 Floor Cleaner 2 L", batch: "BATCH-003", packed: 300, sample: 13, defects: 3, details: "Trigger spray / cap mismatch", decision: "Hold", approved: 0, held: 300, rejected: 0 },
-        ],
+        rows: [],
       },
     ],
     pending: ["OC-03: AQL sampling plan, sample size and thresholds.", "OC-05: authorisation and final disposition of held lots.", "OC-07: rework, scrap or return for rejected packed products."],
@@ -501,8 +464,8 @@ export const PRODUCTION_SCREENS: Screen[] = [
       {
         label: "Release Certificates",
         prefix: "SPD-PRC",
-        cols: [txt("no", "Certificate Number", true), date("date", "Certificate Date", true), txt("aql", "Final QC Reference", true), sel("sku", "Product / SKU", SKUS), sel("batch", "Manufacturing Batch", BATCHES), qty("approved", "Approved Quantity"), qty("released", "Released Quantity", undefined, true), calc("check", "Check", (r) => (n(r, "released") > n(r, "approved") ? "Exceeds approved" : "OK")), txt("by", "Approved By"), txt("remarks", "Remarks")],
-        rows: [{ no: "SPD-PRC-002", date: "2026-11-04", aql: "SPD-AQL-001", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", approved: 780, released: 780, by: "QC Head", remarks: "" }],
+        cols: [txt("no", "Certificate Number", true), date("date", "Certificate Date", true), txt("aql", "Final QC Reference", true), pick("sku", "Product / SKU", "skus"), txt("batch", "Manufacturing Batch"), qty("approved", "Approved Quantity"), qty("released", "Released Quantity", undefined, true), calc("check", "Check", (r) => (n(r, "released") > n(r, "approved") ? "Exceeds approved" : "OK")), txt("by", "Approved By"), txt("remarks", "Remarks")],
+        rows: [],
       },
     ],
     pending: ["OC-06: certificate format, signatory and customer-specific content."],
@@ -517,12 +480,7 @@ export const PRODUCTION_SCREENS: Screen[] = [
         label: "QC History",
         readOnly: true,
         cols: [date("date", "Date"), sel("stage", "QC Stage", ["Bulk", "Online", "Final AQL"]), txt("sku", "Product / SKU"), txt("batch", "Batch / Lot"), txt("ref", "Inspection Reference"), qty("inspected", "Inspected"), qty("approved", "Approved"), qty("hold", "Hold"), qty("rejected", "Rejected"), txt("reason", "Defect Reason"), txt("prc", "Release Reference")],
-        rows: [
-          { date: "2026-11-03", stage: "Bulk", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", ref: "SPD-BQC-001", inspected: 395, approved: 395, hold: 0, rejected: 0, reason: "", prc: "" },
-          { date: "2026-11-03", stage: "Online", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", ref: "SPD-OQC-001", inspected: 20, approved: 19, hold: 0, rejected: 1, reason: "Leaking cap", prc: "" },
-          { date: "2026-11-04", stage: "Final AQL", sku: "SKU-002 Floor Cleaner 500 ML", batch: "BATCH-001", ref: "SPD-AQL-001", inspected: 790, approved: 780, hold: 0, rejected: 10, reason: "", prc: "SPD-PRC-002" },
-          { date: "2026-11-04", stage: "Final AQL", sku: "SKU-003 Floor Cleaner 2 L", batch: "BATCH-003", ref: "SPD-AQL-002", inspected: 300, approved: 0, hold: 300, rejected: 0, reason: "Spray / cap mismatch", prc: "" },
-        ],
+        rows: [],
       },
     ],
   },

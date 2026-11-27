@@ -36,15 +36,11 @@ export function SortableColumnHeader({ field, label }: SortableColumnHeaderProps
         })
       }
       aria-label={`Sort by ${label}`}
-      className="group hover:text-primary focus-visible:ring-ring inline-flex items-center gap-1.5 rounded-sm text-xs font-semibold tracking-wide uppercase transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      className="group focus-visible:ring-ring inline-flex items-center gap-1.5 rounded-sm text-xs font-semibold tracking-wide text-inherit uppercase transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:outline-none"
     >
       {label}
       <Icon
-        className={
-          isActive
-            ? "text-primary size-3.5"
-            : "text-foreground/45 group-hover:text-primary size-3.5"
-        }
+        className={isActive ? "size-3.5 opacity-100" : "size-3.5 opacity-70 group-hover:opacity-100"}
         aria-hidden="true"
       />
     </button>
