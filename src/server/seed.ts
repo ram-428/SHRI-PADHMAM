@@ -38,7 +38,12 @@ export async function seedIfEmpty(col: Collections): Promise<void> {
   const adminEmail = (process.env.ADMIN_EMAIL || "admin@shripadhmam.local").trim().toLowerCase();
   let adminPassword = process.env.ADMIN_PASSWORD?.trim();
   if (!adminPassword) {
-    if (process.env.NODE_ENV === "production") throw new Error("ADMIN_PASSWORD must be set for the first start of an empty production database.");
+    // Do not take the live site down. The first account is created on the next
+    // request after ADMIN_EMAIL and ADMIN_PASSWORD are set on the host.
+    if (process.env.NODE_ENV === "production") {
+      console.error("[seed] No users yet. Set ADMIN_EMAIL and ADMIN_PASSWORD in the hosting environment, then redeploy.");
+      return;
+    }
     adminPassword = temporaryPassword();
     console.warn(`\n[seed] Created the first Super Admin.\n[seed]   Sign in with: ${adminEmail}\n[seed]   Temporary password: ${adminPassword}\n[seed] You will be asked to change it. Set ADMIN_EMAIL / ADMIN_PASSWORD in .env.local to choose your own.\n`);
   }
