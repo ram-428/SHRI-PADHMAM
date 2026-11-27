@@ -74,12 +74,12 @@ export type MenuId =
 
 export const MENUS: readonly { id: MenuId; label: string }[] = [
   { id: "masters", label: "Masters" },
-  { id: "mrp", label: "MRP" },
-  { id: "purchase", label: "Purchase" },
-  { id: "inventory", label: "Inventory" },
-  { id: "quality", label: "Quality Control" },
-  { id: "production", label: "Production" },
-  { id: "maintenance", label: "Maintenance" },
-  { id: "delivery", label: "DC" },
-  { id: "reports", label: "Reports" },
+  // { id: "mrp", label: "MRP" },
+  // { id: "purchase", label: "Purchase" },
+  // { id: "inventory", label: "Inventory" },
+  // { id: "quality", label: "Quality Control" },
+  // { id: "production", label: "Production" },
+  // { id: "maintenance", label: "Maintenance" },
+  // { id: "delivery", label: "DC" },
+  // { id: "reports", label: "Reports" },
 ];
