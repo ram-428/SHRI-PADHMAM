@@ -5,7 +5,7 @@ import { ERROR_MESSAGES } from "@/constants/messages";
 import { ROUTES } from "@/constants/routes";
 import { AuthPageHeading } from "@/features/auth/components/auth-page-heading";
 import { ResetPasswordForm } from "@/features/auth/components/reset-password-form";
-import { getPasswordPolicy } from "@/mocks/queries";
+import { getPasswordPolicy } from "@/server/services/settings";
 
 export const metadata: Metadata = { title: "Set a new password" };
 
@@ -18,7 +18,7 @@ export default async function ResetPasswordPage({
 
   const params = await searchParams;
   const raw = params.token;
-  const token = (Array.isArray(raw) ? raw[0] : raw)?.trim() || "demo";
+  const token = (Array.isArray(raw) ? raw[0] : raw)?.trim() || "";
   const passwordPolicy = await getPasswordPolicy();
 
   return (

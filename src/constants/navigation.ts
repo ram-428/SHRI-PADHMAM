@@ -1,5 +1,6 @@
 import { ROUTES } from "@/constants/routes";
 import { MENUS, erpHref, screensFor } from "@/features/erp";
+import { MASTER_DEFS, MASTER_GROUPS, masterHref } from "@/features/masters/definitions";
 
 /**
  * The sidebar is data, not markup. Icons are referenced by name and resolved by
@@ -34,9 +35,6 @@ export type NavIconName =
 
 export const NAV_GROUP_IDS = {
   ADMINISTRATION: "administration",
-  COSTING: "costing",
-  REENGINEERING: "re-engineering",
-  PURCHASE: "purchase-planning",
   MASTERS: "masters",
   SETTINGS: "settings",
 } as const;
@@ -50,6 +48,8 @@ export interface NavLeaf {
   readonly icon: NavIconName;
   /** Extra path prefixes that keep this item highlighted. */
   readonly matchHrefs?: readonly string[];
+  /** Heading shown above this item when it starts a new section of a dropdown. */
+  readonly section?: string;
 }
 
 export interface NavGroup {
@@ -67,7 +67,11 @@ const ERP_GROUPS: NavGroup[] = MENUS.map((menu) => ({
   id: `erp-${menu.id}`,
   label: menu.label,
   icon: "masters",
-  children: screensFor(menu.id).map((screen) => ({ kind: "link", label: screen.title, href: erpHref(screen.slug), icon: "costing-list" })),
+  children:
+    menu.id === "masters"
+      ? // Masters follow the stakeholder prototype (Masters v13), grouped by section.
+        MASTER_GROUPS.flatMap(([section, slugs]) => slugs.map((slug, i): NavLeaf => ({ kind: "link", label: MASTER_DEFS[slug].title, href: masterHref(slug), icon: "costing-list", ...(i === 0 ? { section } : {}) })))
+      : screensFor(menu.id).map((screen) => ({ kind: "link", label: screen.title, href: erpHref(screen.slug), icon: "costing-list" })),
 }));
 
 export const NAVIGATION: readonly NavItem[] = [
@@ -80,7 +84,6 @@ export const NAVIGATION: readonly NavItem[] = [
     icon: "administration",
     children: [
       { kind: "link", label: "Users", href: ROUTES.USERS, icon: "users" },
-      { kind: "link", label: "Branches", href: ROUTES.BRANCHES, icon: "branches" },
       { kind: "link", label: "Roles", href: ROUTES.ROLES, icon: "roles" },
       { kind: "link", label: "Role Permissions", href: ROUTES.ROLE_PERMISSIONS, icon: "permissions" },
     ],

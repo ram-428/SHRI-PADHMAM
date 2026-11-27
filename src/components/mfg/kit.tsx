@@ -1,8 +1,24 @@
 "use client";
 
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, InfoIcon, SearchIcon, XIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  InfoIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react";
 import Link from "next/link";
-import { Children, cloneElement, isValidElement, useMemo, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,12 +26,34 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { enterPlaceholder, selectPlaceholder } from "@/lib/form-fields";
 import { cn } from "@/lib/utils";
 
-const NO_PLACEHOLDER_TYPES = new Set(["date", "datetime-local", "time", "file", "checkbox", "radio", "hidden"]);
+const NO_PLACEHOLDER_TYPES = new Set([
+  "date",
+  "datetime-local",
+  "time",
+  "file",
+  "checkbox",
+  "radio",
+  "hidden",
+]);
 
 function hasBlankOption(children: ReactNode): boolean {
   return Children.toArray(children).some((child) => {
@@ -27,7 +65,13 @@ function hasBlankOption(children: ReactNode): boolean {
 }
 
 function controlKind(type: unknown): "text" | "select" | null {
-  if (type === "input" || type === "textarea" || type === Input || type === Textarea || type === NumberInput) {
+  if (
+    type === "input" ||
+    type === "textarea" ||
+    type === Input ||
+    type === Textarea ||
+    type === NumberInput
+  ) {
     return "text";
   }
   if (type === "select" || type === SelectBox) {
@@ -91,7 +135,11 @@ export function Field({
         {label}
       </Label>
       {withPlaceholder(children, label)}
-      {error ? <p className="text-destructive text-xs">{error}</p> : hint ? <p className="text-muted-foreground text-[11px]">{hint}</p> : null}
+      {error ? (
+        <p className="text-destructive text-xs">{error}</p>
+      ) : hint ? (
+        <p className="text-muted-foreground text-[11px]">{hint}</p>
+      ) : null}
     </div>
   );
 }
@@ -282,7 +330,13 @@ export function StatCard({
   );
 }
 
-export function Notice({ children, tone = "info" }: { children: ReactNode; tone?: "info" | "warning" | "destructive" }) {
+export function Notice({
+  children,
+  tone = "info",
+}: {
+  children: ReactNode;
+  tone?: "info" | "warning" | "destructive";
+}) {
   return (
     <div
       role="note"
@@ -300,7 +354,11 @@ export function Notice({ children, tone = "info" }: { children: ReactNode; tone?
 }
 
 export function Illustrative({ children = "Illustrative" }: { children?: ReactNode }) {
-  return <Badge variant="outline" className="border-dashed text-[10px] uppercase">{children}</Badge>;
+  return (
+    <Badge variant="outline" className="border-dashed text-[10px] uppercase">
+      {children}
+    </Badge>
+  );
 }
 
 /* --------------------------------------------------------------- structure */
@@ -333,11 +391,18 @@ export function Section({
           aria-expanded={open}
         >
           {collapsible ? (
-            <ChevronDownIcon className={cn("text-muted-foreground size-4 shrink-0 transition-transform", !open && "-rotate-90")} />
+            <ChevronDownIcon
+              className={cn(
+                "text-muted-foreground size-4 shrink-0 transition-transform",
+                !open && "-rotate-90",
+              )}
+            />
           ) : null}
           <span className="min-w-0">
             <span className="block truncate text-sm font-semibold">{title}</span>
-            {subtitle ? <span className="text-muted-foreground block truncate text-xs">{subtitle}</span> : null}
+            {subtitle ? (
+              <span className="text-muted-foreground block truncate text-xs">{subtitle}</span>
+            ) : null}
           </span>
         </button>
         {right ? <div className="flex shrink-0 items-center gap-2">{right}</div> : null}
@@ -347,7 +412,15 @@ export function Section({
   );
 }
 
-export function Grid({ cols = 4, children, className }: { cols?: 2 | 3 | 4 | 5; children: ReactNode; className?: string }) {
+export function Grid({
+  cols = 4,
+  children,
+  className,
+}: {
+  cols?: 2 | 3 | 4 | 5;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <div
       className={cn(
@@ -364,9 +437,20 @@ export function Grid({ cols = 4, children, className }: { cols?: 2 | 3 | 4 | 5; 
   );
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: readonly T[]; value: T; onChange: (v: T) => void }) {
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: readonly T[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
   return (
-    <div role="tablist" className="border-border flex gap-0.5 overflow-x-auto overflow-y-hidden border-b">
+    <div
+      role="tablist"
+      className="border-border flex gap-0.5 overflow-x-auto overflow-y-hidden border-b"
+    >
       {tabs.map((tab) => (
         <button
           key={tab}
@@ -376,7 +460,9 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: readon
           onClick={() => onChange(tab)}
           className={cn(
             "-mb-px shrink-0 border-b-2 px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors",
-            tab === value ? "border-primary text-primary" : "text-muted-foreground hover:text-foreground border-transparent",
+            tab === value
+              ? "border-primary text-primary"
+              : "text-muted-foreground hover:text-foreground border-transparent",
           )}
         >
           {tab}
@@ -401,13 +487,18 @@ export function PageTitle({
     <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 space-y-1">
         {back ? (
-          <Link href={back.href} className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs">
+          <Link
+            href={back.href}
+            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+          >
             <ChevronLeftIcon className="size-3.5" />
             {back.label}
           </Link>
         ) : null}
         <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
-        {description ? <p className="text-muted-foreground max-w-3xl text-sm">{description}</p> : null}
+        {description ? (
+          <p className="text-muted-foreground max-w-3xl text-sm">{description}</p>
+        ) : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
@@ -447,7 +538,11 @@ export function Drawer({
         <div className="border-border flex items-start justify-between gap-3 border-b px-5 py-4">
           <div className="min-w-0">
             <SheetTitle className="truncate text-base font-semibold">{title}</SheetTitle>
-            {description ? <SheetDescription className="text-muted-foreground text-xs">{description}</SheetDescription> : null}
+            {description ? (
+              <SheetDescription className="text-muted-foreground text-xs">
+                {description}
+              </SheetDescription>
+            ) : null}
           </div>
           <SheetClose asChild>
             <Button variant="ghost" size="icon" aria-label="Close">
@@ -456,7 +551,11 @@ export function Drawer({
           </SheetClose>
         </div>
         <div className="flex-1 space-y-4 overflow-y-auto p-5">{children}</div>
-        {footer ? <div className="border-border flex flex-wrap justify-end gap-2 border-t px-5 py-3">{footer}</div> : null}
+        {footer ? (
+          <div className="border-border flex flex-wrap justify-end gap-2 border-t px-5 py-3">
+            {footer}
+          </div>
+        ) : null}
       </SheetContent>
     </Sheet>
   );
@@ -478,7 +577,7 @@ export function Modal({
   description?: string;
   children: ReactNode;
   footer?: ReactNode;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -563,7 +662,11 @@ export function DataGrid<T>({
   const pages = Math.max(1, Math.ceil(sorted.length / size));
   const current = Math.min(page, pages);
   const slice = sorted.slice((current - 1) * size, current * size);
-  const visible = columns.filter((c) => !c.hidden);
+  // Every grid gets an S.No. column; grids that already define one (key "sn") keep theirs.
+  const serial: Column<T> = { key: "sn", header: "S.No.", render: (_row, index) => index + 1 };
+  const visible = [...(columns.some((c) => c.key === "sn") ? [] : [serial]), ...columns].filter(
+    (c) => !c.hidden,
+  );
 
   return (
     <div className="space-y-3">
@@ -576,13 +679,22 @@ export function DataGrid<T>({
                   key={c.key}
                   scope="col"
                   style={c.width ? { minWidth: c.width } : undefined}
-                  className={cn("border-border border-b px-3 py-2.5 font-semibold whitespace-nowrap", c.align === "right" ? "text-right" : "text-left")}
+                  className={cn(
+                    "border-border border-b px-3 py-2.5 font-semibold whitespace-nowrap",
+                    c.align === "right" ? "text-right" : "text-left",
+                  )}
                 >
                   {c.sort ? (
                     <button
                       type="button"
                       className="inline-flex items-center gap-1 hover:opacity-80"
-                      onClick={() => setSort((s) => (s?.key === c.key ? { key: c.key, dir: s.dir === 1 ? -1 : 1 } : { key: c.key, dir: 1 }))}
+                      onClick={() =>
+                        setSort((s) =>
+                          s?.key === c.key
+                            ? { key: c.key, dir: s.dir === 1 ? -1 : 1 }
+                            : { key: c.key, dir: 1 },
+                        )
+                      }
                     >
                       {c.header}
                       <span aria-hidden="true" className="text-[10px]">
@@ -608,12 +720,19 @@ export function DataGrid<T>({
                 <tr
                   key={rowKey(row)}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={cn("border-border hover:bg-muted/40 border-b last:border-0", onRowClick && "cursor-pointer")}
+                  className={cn(
+                    "border-border hover:bg-muted/40 border-b last:border-0",
+                    onRowClick && "cursor-pointer",
+                  )}
                 >
                   {visible.map((c) => (
                     <td
                       key={c.key}
-                      className={cn(dense ? "px-3 py-1.5" : "px-3 py-2.5", "align-middle tabular-nums", c.align === "right" ? "text-right" : "text-left")}
+                      className={cn(
+                        dense ? "px-3 py-1.5" : "px-3 py-2.5",
+                        "align-middle tabular-nums",
+                        c.align === "right" ? "text-right" : "text-left",
+                      )}
                     >
                       {c.render(row, (current - 1) * size + i)}
                     </td>
@@ -626,7 +745,9 @@ export function DataGrid<T>({
       </div>
       <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
         <span>
-          {sorted.length === 0 ? "0 records" : `Showing ${(current - 1) * size + 1}–${Math.min(current * size, sorted.length)} of ${sorted.length}`}
+          {sorted.length === 0
+            ? "0 records"
+            : `Showing ${(current - 1) * size + 1}–${Math.min(current * size, sorted.length)} of ${sorted.length}`}
         </span>
         <div className="flex items-center gap-2">
           <SelectBox
@@ -644,13 +765,25 @@ export function DataGrid<T>({
               </option>
             ))}
           </SelectBox>
-          <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)} aria-label="Previous page">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={current <= 1}
+            onClick={() => setPage(current - 1)}
+            aria-label="Previous page"
+          >
             <ChevronLeftIcon />
           </Button>
           <span className="tabular-nums">
             {current} / {pages}
           </span>
-          <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => setPage(current + 1)} aria-label="Next page">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={current >= pages}
+            onClick={() => setPage(current + 1)}
+            aria-label="Next page"
+          >
             <ChevronRightIcon />
           </Button>
         </div>
@@ -660,27 +793,53 @@ export function DataGrid<T>({
 }
 
 /** Compact table for in-workspace editable/readonly tables (no paging). */
-export function MiniTable({ head, children, footer }: { head: { label: string; align?: "right" }[]; children: ReactNode; footer?: ReactNode }) {
+export function MiniTable({
+  head,
+  children,
+  footer,
+}: {
+  head: { label: string; align?: "right" }[];
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
   return (
     <div className="border-border overflow-x-auto rounded-lg border">
       <table className="w-full min-w-max border-collapse text-sm">
         <thead className="bg-primary text-primary-foreground text-xs">
           <tr>
             {head.map((h) => (
-              <th key={h.label} className={cn("border-border border-b px-3 py-2 font-semibold whitespace-nowrap", h.align === "right" ? "text-right" : "text-left")}>
+              <th
+                key={h.label}
+                className={cn(
+                  "border-border border-b px-3 py-2 font-semibold whitespace-nowrap",
+                  h.align === "right" ? "text-right" : "text-left",
+                )}
+              >
                 {h.label}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="[&_td]:px-3 [&_td]:py-2 [&_td]:align-middle [&_tr]:border-b [&_tr]:last:border-0">{children}</tbody>
-        {footer ? <tfoot className="bg-muted/40 font-semibold [&_td]:px-3 [&_td]:py-2">{footer}</tfoot> : null}
+        <tbody className="[&_td]:px-3 [&_td]:py-2 [&_td]:align-middle [&_tr]:border-b [&_tr]:last:border-0">
+          {children}
+        </tbody>
+        {footer ? (
+          <tfoot className="bg-muted/40 font-semibold [&_td]:px-3 [&_td]:py-2">{footer}</tfoot>
+        ) : null}
       </table>
     </div>
   );
 }
 
-export function FilterBar({ children, onReset, action }: { children: ReactNode; onReset: () => void; action?: ReactNode }) {
+export function FilterBar({
+  children,
+  onReset,
+  action,
+}: {
+  children: ReactNode;
+  onReset: () => void;
+  action?: ReactNode;
+}) {
   return (
     <Card className="p-2 sm:p-3">
       <div className="flex flex-wrap items-end gap-2">
@@ -694,16 +853,41 @@ export function FilterBar({ children, onReset, action }: { children: ReactNode; 
   );
 }
 
-export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+export function SearchBox({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
   return (
-    <div className="relative min-w-48 max-w-xs flex-1">
-      <SearchIcon className="text-muted-foreground absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" aria-hidden="true" />
-      <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="h-8 rounded-md pl-8 text-xs" aria-label={placeholder} />
+    <div className="relative max-w-xs min-w-48 flex-1">
+      <SearchIcon
+        className="text-muted-foreground absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
+        aria-hidden="true"
+      />
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="h-8 rounded-md pl-8 text-xs"
+        aria-label={placeholder}
+      />
     </div>
   );
 }
 
-export function FilterField({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+export function FilterField({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <div
       className={cn(
@@ -717,21 +901,52 @@ export function FilterField({ label, children, className }: { label: string; chi
   );
 }
 
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
 
 /** Month + year picker. The value is text such as "Nov 2026" (empty when unset). */
-export function MonthYearPicker({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+export function MonthYearPicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
   const [m = "", y = ""] = value.split(" ");
   const monthValue = MONTH_NAMES.includes(m as (typeof MONTH_NAMES)[number]) ? m : "";
   const thisYear = new Date().getFullYear();
   const years = Array.from({ length: 9 }, (_, i) => String(thisYear - 2 + i));
   if (/^\d{4}$/.test(y) && !years.includes(y)) years.push(y);
   years.sort();
-  const emit = (nextMonth: string, nextYear: string) => onChange(nextMonth || nextYear ? `${nextMonth || MONTH_NAMES[new Date().getMonth()]} ${nextYear || thisYear}` : "");
+  const emit = (nextMonth: string, nextYear: string) =>
+    onChange(
+      nextMonth || nextYear
+        ? `${nextMonth || MONTH_NAMES[new Date().getMonth()]} ${nextYear || thisYear}`
+        : "",
+    );
 
   return (
     <div className="grid grid-cols-2 gap-2">
-      <SelectBox value={monthValue} disabled={disabled} aria-label="Month" onChange={(e) => emit(e.target.value, y)}>
+      <SelectBox
+        value={monthValue}
+        disabled={disabled}
+        aria-label="Month"
+        onChange={(e) => emit(e.target.value, y)}
+      >
         <option value="">Month</option>
         {MONTH_NAMES.map((name) => (
           <option key={name} value={name}>
@@ -739,7 +954,12 @@ export function MonthYearPicker({ value, onChange, disabled }: { value: string; 
           </option>
         ))}
       </SelectBox>
-      <SelectBox value={/^\d{4}$/.test(y) ? y : ""} disabled={disabled} aria-label="Year" onChange={(e) => emit(monthValue, e.target.value)}>
+      <SelectBox
+        value={/^\d{4}$/.test(y) ? y : ""}
+        disabled={disabled}
+        aria-label="Year"
+        onChange={(e) => emit(monthValue, e.target.value)}
+      >
         <option value="">Year</option>
         {years.map((year) => (
           <option key={year} value={year}>
@@ -751,4 +971,5 @@ export function MonthYearPicker({ value, onChange, disabled }: { value: string; 
   );
 }
 
-export const currentMonthLabel = () => `${MONTH_NAMES[new Date().getMonth()]} ${new Date().getFullYear()}`;
+export const currentMonthLabel = () =>
+  `${MONTH_NAMES[new Date().getMonth()]} ${new Date().getFullYear()}`;

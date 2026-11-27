@@ -1,12 +1,17 @@
 export type Cell = string | number;
 export type Row = Record<string, Cell>;
 
+/** Masters that ERP dropdowns can read from. */
+export type MasterSource = "materials" | "skus" | "customers" | "suppliers" | "machines" | "uoms";
+
 export interface Col {
   readonly key: string;
   readonly label: string;
   /** calc = derived and read-only; status renders as a pill. */
   readonly type?: "text" | "number" | "date" | "month" | "ref" | "datetime" | "select" | "status" | "calc" | "longtext";
   readonly options?: readonly string[];
+  /** Options come from a Master (Item, Customer, Supplier, Machine) instead of a fixed list. */
+  readonly source?: MasterSource;
   readonly calc?: (row: Row) => Cell;
   readonly unit?: string;
   readonly required?: boolean;

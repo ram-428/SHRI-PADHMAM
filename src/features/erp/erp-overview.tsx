@@ -1,10 +1,15 @@
-import { AlertTriangleIcon, ClipboardListIcon, FactoryIcon, TruckIcon, type LucideIcon } from "lucide-react";
+import { AlertTriangleIcon, Building2Icon, ClipboardListIcon, FactoryIcon, ShieldCheckIcon, TruckIcon, UsersIcon, type LucideIcon } from "lucide-react";
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 import { completionPct, freeStock, pendingSupply, shortage } from "./calcs";
-import { DEMAND_ROWS } from "./screens-planning";
+import { ROUTES } from "@/constants/routes";
+import type { AdminSummary } from "@/server/services/dashboard";
+
+import { n } from "./helpers";
 import { ALL_SCREENS, overviewFigures } from "./index";
+import type { Row } from "./types";
 
 const fmt = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 1 });
 const short = (name: string) => name.replace(/^[A-Z]+-\d+\s+/, "");
@@ -42,14 +47,27 @@ function Panel({ title, subtitle, children }: { title: string; subtitle?: string
   );
 }
 
-export function ErpOverview() {
-  const f = overviewFigures();
+const text = (v: unknown) => String(v ?? "");
+
+interface ErpOverviewProps {
+  /** Branch selected in the header; all figures are for this branch. */
+  branchName: string;
+  /** Rows of Demand Tracking, the MRP requirement grid and Stock Overview (saved data when available). */
+  demandRows: readonly Row[];
+  mrpRows: readonly Row[];
+  stockRows: readonly Row[];
+  /** Live administration figures; null when the user cannot see administration. */
+  admin: AdminSummary | null;
+}
+
+export function ErpOverview({ branchName, demandRows, mrpRows, stockRows, admin }: ErpOverviewProps) {
+  const f = overviewFigures({ demand: demandRows, mrp: mrpRows, stock: stockRows });
 
   return (
     <div className="space-y-6">
       <section className="from-brand-from to-brand-to relative overflow-hidden rounded-2xl bg-gradient-to-r px-6 py-7 text-white shadow-sm sm:px-8">
         <div className="relative z-10 max-w-2xl space-y-1.5">
-          <p className="text-xs font-medium tracking-widest text-white/70 uppercase">Management overview</p>
+          <p className="text-xs font-medium tracking-widest text-white/70 uppercase">Management overview · {branchName}</p>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Manufacturing Operations</h1>
           <p className="text-sm text-white/80">Demand, materials, production and dispatch at a glance. Operational quantities only — no financial values.</p>
         </div>
@@ -80,17 +98,19 @@ export function ErpOverview() {
         <div className="lg:col-span-3">
           <Panel title="Delivery progress" subtitle="Delivered against customer demand">
             <ul className="space-y-5">
-              {DEMAND_ROWS.map((r) => {
-                const pct = completionPct(r.delivered, r.revised);
+              {demandRows.map((r) => {
+                const delivered = n(r, "delivered");
+                const revised = n(r, "revised");
+                const pct = completionPct(delivered, revised);
                 return (
-                  <li key={r.customer + r.sku}>
+                  <li key={text(r.customer) + text(r.sku)}>
                     <div className="flex items-baseline justify-between gap-3 text-sm">
                       <span className="min-w-0 truncate">
-                        <span className="font-medium">{short(r.customer)}</span>
-                        <span className="text-muted-foreground"> · {short(r.sku)}</span>
+                        <span className="font-medium">{short(text(r.customer))}</span>
+                        <span className="text-muted-foreground"> · {short(text(r.sku))}</span>
                       </span>
                       <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                        {fmt(r.delivered)} / {fmt(r.revised)} · {pendingSupply(r.revised, r.delivered) > 0 ? `${fmt(pendingSupply(r.revised, r.delivered))} pending` : "complete"}
+                        {fmt(delivered)} / {fmt(revised)} · {pendingSupply(revised, delivered) > 0 ? `${fmt(pendingSupply(revised, delivered))} pending` : "complete"}
                       </span>
                     </div>
                     <div className="bg-muted mt-2 h-2 overflow-hidden rounded-full" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
@@ -110,10 +130,10 @@ export function ErpOverview() {
             ) : (
               <ul className="divide-border divide-y text-sm">
                 {f.shortages.map((r) => (
-                  <li key={r.code} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                    <span className="min-w-0 truncate">{r.name}</span>
+                  <li key={text(r.code)} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                    <span className="min-w-0 truncate">{text(r.name)}</span>
                     <span className="text-destructive shrink-0 font-medium tabular-nums">
-                      −{fmt(shortage(r.required, freeStock(r.approved, r.reserved)))} {r.uom}
+                      −{fmt(shortage(n(r, "required"), freeStock(n(r, "approved"), n(r, "reserved"))))} {text(r.uom)}
                     </span>
                   </li>
                 ))}
@@ -126,10 +146,10 @@ export function ErpOverview() {
             ) : (
               <ul className="divide-border divide-y text-sm">
                 {f.lowStock.map((r) => (
-                  <li key={r.code} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                    <span className="min-w-0 truncate">{r.name}</span>
+                  <li key={text(r.code)} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                    <span className="min-w-0 truncate">{text(r.name)}</span>
                     <span className="text-warning shrink-0 font-medium tabular-nums">
-                      {fmt(freeStock(r.approved, r.reserved))} / {fmt(r.min)} {r.uom}
+                      {fmt(freeStock(n(r, "approved"), n(r, "reserved")))} / {fmt(n(r, "min"))} {text(r.uom)}
                     </span>
                   </li>
                 ))}
@@ -138,6 +158,55 @@ export function ErpOverview() {
           </Panel>
         </div>
       </div>
+      {admin ? (
+        <div className="grid gap-6 lg:grid-cols-5">
+          <div className="space-y-4 lg:col-span-2">
+            <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+              <Kpi label="Users" value={String(admin.users.active)} hint={`in ${branchName} · ${admin.users.inactive} inactive`} icon={UsersIcon} />
+              <Kpi label="Roles" value={String(admin.roles.active)} hint={`${admin.roles.inactive} inactive`} icon={ShieldCheckIcon} />
+              <Kpi label="Branches" value={String(admin.branches.active)} hint={`${admin.branches.inactive} inactive`} icon={Building2Icon} />
+            </div>
+            <Panel title="Active users by branch">
+              {admin.usersByBranch.length === 0 ? (
+                <p className="text-muted-foreground text-sm">No active users.</p>
+              ) : (
+                <ul className="divide-border divide-y text-sm">
+                  {admin.usersByBranch.map((b) => (
+                    <li key={b.key} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                      <span className="min-w-0 truncate">{b.label}</span>
+                      <span className="shrink-0 font-medium tabular-nums">{b.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          </div>
+          <div className="lg:col-span-3">
+            <Panel title="Recent administration activity" subtitle="From the audit log">
+              {admin.activity.length === 0 ? (
+                <p className="text-muted-foreground text-sm">No activity yet.</p>
+              ) : (
+                <ul className="divide-border divide-y text-sm">
+                  {admin.activity.map((a) => (
+                    <li key={a.key} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                      <span className="min-w-0">
+                        <span className="font-medium">{a.summary ?? `${a.actionLabel} ${a.entityType}`}</span>
+                        <span className="text-muted-foreground block text-xs">{a.actorName ?? "System"}</span>
+                      </span>
+                      <time className="text-muted-foreground shrink-0 text-xs tabular-nums" dateTime={a.createdAt}>
+                        {new Date(a.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Link href={ROUTES.USERS} className="text-primary mt-3 inline-block text-xs font-medium hover:underline">
+                Manage users →
+              </Link>
+            </Panel>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

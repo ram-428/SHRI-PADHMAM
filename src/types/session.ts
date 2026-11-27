@@ -30,10 +30,10 @@ export interface SessionUser {
  * the client.
  */
 export interface ActorContext {
-  /** Internal primary key, used for audit attribution and foreign keys. */
-  readonly userId: number;
-  readonly roleId: number;
-  readonly branchId: number;
+  /** Public ids of the user, role and branch (records reference each other by public id). */
+  readonly userId: string;
+  readonly roleId: string;
+  readonly branchId: string;
   readonly user: SessionUser;
   readonly permissions: ReadonlySet<PermissionKey>;
   readonly ipAddress: string | null;

@@ -2,6 +2,9 @@
 
 import { BuildingIcon, CheckIcon, ChevronDownIcon, SettingsIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
+import { toast } from "sonner";
 
 import {
   DropdownMenu,
@@ -12,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ROUTES } from "@/constants/routes";
+import { selectBranchAction } from "@/features/branches/actions";
 import { cn } from "@/lib/utils";
 import { useBranchStore } from "@/stores/branch-store";
 
@@ -31,6 +35,22 @@ interface BranchMenuProps {
 export function BranchMenu({ branches, currentPublicId }: BranchMenuProps) {
   const selectedName = useBranchStore((s) => s.branch);
   const setBranch = useBranchStore((s) => s.setBranch);
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  /** Switch branch: screens update at once, then the server reloads branch-specific lists. */
+  const choose = (b: BranchMenuItem) => {
+    const previous = selectedName;
+    setBranch(b.name);
+    startTransition(async () => {
+      const result = await selectBranchAction({ publicId: b.publicId });
+      if (!result.success) {
+        setBranch(previous);
+        toast.error(result.message);
+        return;
+      }
+      router.refresh();
+    });
+  };
   const selected =
     branches.find((b) => b.name === selectedName) ??
     branches.find((b) => b.publicId === currentPublicId) ??
@@ -71,7 +91,7 @@ export function BranchMenu({ branches, currentPublicId }: BranchMenuProps) {
               <DropdownMenuItem
                 key={b.publicId}
                 disabled={!b.active}
-                onSelect={() => setBranch(b.name)}
+                onSelect={() => choose(b)}
                 className="gap-3 py-2"
               >
                 <span

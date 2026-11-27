@@ -3,15 +3,16 @@ import type { Metadata } from "next";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/shared/page-header";
 import { ProfileWorkspace } from "@/features/profile/components/profile-workspace";
-import { MOCK_ACTOR } from "@/mocks/data";
+import { requirePageActor } from "@/server/page-auth";
 
 export const metadata: Metadata = { title: "My profile" };
 
-export default function ProfilePage() {
+export default async function ProfilePage() {
+  const actor = await requirePageActor();
   return (
     <PageContainer>
       <PageHeader title="My profile" description="Your account details and assignments." />
-      <ProfileWorkspace user={MOCK_ACTOR.user} />
+      <ProfileWorkspace user={actor.user} />
     </PageContainer>
   );
 }

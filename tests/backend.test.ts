@@ -1,0 +1,371 @@
+// @vitest-environment node
+import { MongoMemoryServer } from "mongodb-memory-server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { saveMasterAction as SaveMasterAction } from "@/features/masters/actions";
+
+/**
+ * End-to-end tests of the MongoDB backend: real server actions and services
+ * against an in-memory MongoDB. Only Next's request cookies/headers are faked.
+ */
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
+    set: (name: string, value: string, options?: { maxAge?: number }) => {
+      if (options?.maxAge === 0 || value === "") jar.delete(name);
+      else jar.set(name, value);
+    },
+  }),
+  headers: async () => new Headers({ "x-forwarded-for": "10.0.0.1" }),
+}));
+
+let mongo: MongoMemoryServer;
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  process.env.MONGODB_URI = mongo.getUri();
+  process.env.MONGODB_DB = "erp_test";
+  process.env.ADMIN_EMAIL = "admin@test.local";
+  process.env.ADMIN_PASSWORD = "Admin#Pass2026";
+}, 120_000);
+
+afterAll(async () => {
+  const { resetDbForTests } = await import("@/server/db");
+  await resetDbForTests();
+  await mongo?.stop();
+});
+
+beforeEach(() => jar.clear());
+
+async function signInAs(email: string, password: string) {
+  const { signInAction } = await import("@/features/auth/actions");
+  return signInAction({ email, password });
+}
+
+describe("authentication", () => {
+  it("seeds the first Super Admin and signs in with a database session", async () => {
+    const result = await signInAs("admin@test.local", "Admin#Pass2026");
+    expect(result.success).toBe(true);
+    expect(jar.size).toBe(1);
+    const { getActor } = await import("@/server/session");
+    const actor = await getActor();
+    expect(actor?.user.role.isSuperAdmin).toBe(true);
+    expect(actor?.user.branch.name).toBe("Head Office");
+  });
+
+  it("rejects a wrong password and locks the account after repeated failures", async () => {
+    for (let i = 0; i < 5; i += 1) expect((await signInAs("admin@test.local", "wrong")).success).toBe(false);
+    const locked = await signInAs("admin@test.local", "Admin#Pass2026");
+    expect(locked.success).toBe(false);
+    const { db } = await import("@/server/db");
+    await (await db()).users.updateOne({ email: "admin@test.local" }, { $set: { lockedUntil: null, failedLoginCount: 0 } });
+  });
+
+  it("signing out removes the session", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { signOutAction } = await import("@/features/auth/actions");
+    await signOutAction({});
+    const { getActor } = await import("@/server/session");
+    expect(await getActor()).toBeNull();
+  });
+});
+
+describe("administration", () => {
+  it("creates a user with a temporary password and enforces permissions", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { getAssignmentOptions } = await import("@/server/services/users");
+    const options = await getAssignmentOptions();
+    const employee = options.roles.find((r) => r.slug === "employee")!;
+    const { createUserAction } = await import("@/features/users/actions");
+    const created = await createUserAction({ employeeCode: "EMP9001", firstName: "Asha", lastName: "R", email: "asha@test.local", phone: "", joinDate: "", branchPublicId: options.branches[0]!.publicId, rolePublicId: employee.publicId });
+    expect(created.success).toBe(true);
+    if (!created.success) return;
+    expect(created.data.mustChangePassword).toBe(true);
+
+    const duplicate = await createUserAction({ employeeCode: "EMP9002", firstName: "Asha", lastName: "R", email: "asha@test.local", phone: "", joinDate: "", branchPublicId: options.branches[0]!.publicId, rolePublicId: employee.publicId });
+    expect(duplicate.success).toBe(false);
+
+    jar.clear();
+    const login = await signInAs("asha@test.local", created.data.temporaryPassword!);
+    expect(login.success && login.data.mustChangePassword).toBe(true);
+    const forbidden = await createUserAction({ employeeCode: "EMP9003", firstName: "X", lastName: "Y", email: "x@test.local", phone: "", joinDate: "", branchPublicId: options.branches[0]!.publicId, rolePublicId: employee.publicId });
+    expect(forbidden.success ? null : forbidden.code).toBe("FORBIDDEN");
+  });
+
+  it("saves role permissions and blocks editing the Super Admin grants", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { getMatrix } = await import("@/server/services/roles");
+    const matrix = await getMatrix();
+    const viewer = matrix.roles.find((r) => r.slug === "viewer")!;
+    const superAdmin = matrix.roles.find((r) => r.isSuperAdmin)!;
+    const { saveRolePermissionsAction } = await import("@/features/role-permissions/actions");
+    const saved = await saveRolePermissionsAction({ rolePublicId: viewer.publicId, keys: ["users:view", "not:real"] });
+    expect(saved.success && saved.data.grantedKeys).toEqual(["users:view"]);
+    expect((await saveRolePermissionsAction({ rolePublicId: superAdmin.publicId, keys: [] })).success).toBe(false);
+  });
+
+  it("never lets the user form create a second Super Admin", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const options = await (await import("@/server/services/users")).getAssignmentOptions();
+    const superRole = options.roles.find((r) => r.isSuperAdmin)!;
+    const { createUserAction } = await import("@/features/users/actions");
+    const result = await createUserAction({ employeeCode: "EMP9100", firstName: "Second", lastName: "Admin", email: "second@test.local", phone: "", joinDate: "", branchPublicId: options.branches[0]!.publicId, rolePublicId: superRole.publicId });
+    expect(result.success).toBe(false);
+  });
+
+  it("keeps at least one Super Admin and stops self-deactivation", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { getActor } = await import("@/server/session");
+    const me = (await getActor())!;
+    const { deactivateUserAction } = await import("@/features/users/actions");
+    expect((await deactivateUserAction({ publicId: me.user.publicId })).success).toBe(false);
+  });
+});
+
+describe("settings", () => {
+  it("updates company details and the password policy", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { updateOrganizationSettingsAction, updatePasswordPolicyAction } = await import("@/features/settings/actions");
+    const r = await updateOrganizationSettingsAction({ name: "Shri Padhmam Test", legalName: "", code: "SPT", email: "", phone: "", taxId: "", addressLine: "", city: "Hosur", state: "", postalCode: "", country: "India" });
+    expect(r.success).toBe(true);
+    const { getOrganizationSettings, getPasswordPolicy } = await import("@/server/services/settings");
+    expect((await getOrganizationSettings()).city).toBe("Hosur");
+    const { PASSWORD_POLICY_IDS } = await import("@/constants/password-policy");
+    expect((await updatePasswordPolicyAction({ policy: PASSWORD_POLICY_IDS[0] })).success).toBe(true);
+    expect((await getPasswordPolicy()).policy).toBe(PASSWORD_POLICY_IDS[0]);
+  });
+});
+
+describe("ERP transaction tables", () => {
+  it("saves a table, rejects a save based on stale data, and keeps history", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { saveErpTableAction } = await import("@/features/erp/actions");
+    const row = { no: "SPD-IND-001", customer: "CUS0001 Sample Customer A" };
+    const first = await saveErpTableAction({ key: "indents:0", rows: [row], baseVersion: 0, historyEntry: { id: "SPD-IND-001", entry: "Created" } });
+    expect(first.success && first.data.version).toBe(1);
+    const stale = await saveErpTableAction({ key: "indents:0", rows: [], baseVersion: 0, historyEntry: null });
+    expect(stale.success ? null : stale.code).toBe("CONFLICT");
+    const { loadErpSnapshot } = await import("@/server/services/erp");
+    const snap = await loadErpSnapshot();
+    expect(snap["indents:0"]?.rows).toEqual([row]);
+    expect(snap["indents:0"]?.history["SPD-IND-001"]?.[0]).toMatch(/^Created · System Administrator/);
+  });
+
+  it("refuses tables that do not exist", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { saveErpTableAction } = await import("@/features/erp/actions");
+    expect((await saveErpTableAction({ key: "uom:0", rows: [], baseVersion: 0, historyEntry: null })).success).toBe(false);
+  });
+});
+
+describe("masters (prototype v13)", () => {
+  type Save = Parameters<typeof SaveMasterAction>[0];
+  async function save(input: Partial<Save> & Pick<Save, "slug" | "values">) {
+    const { saveMasterAction } = await import("@/features/masters/actions");
+    return saveMasterAction({ id: null, active: true, ...input });
+  }
+  const errorOf = (r: { success: boolean; errors?: readonly { message: string }[] }) => (r.success ? null : r.errors?.[0]?.message);
+
+  it("loads the prototype sample data once", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { listMaster } = await import("@/server/services/masters");
+    expect((await listMaster("items")).length).toBe(37);
+    expect((await listMaster("boms")).map((b) => b.id)).toEqual(["BOM0001", "BOM0002"]);
+    // Characteristics live in Item Characteristics Mapping, not on the item.
+    const fragrance = (await listMaster("items")).find((i) => i.id === "ITM0029")!;
+    expect(fragrance.specifications).toBeUndefined();
+    const mapping = (await listMaster("item-characteristics")).find((m) => m.item === "ITM0029")!;
+    expect(mapping.id).toBe("ICM0001");
+    expect(mapping.type).toBe("Raw Material");
+    expect([mapping.itemCode, mapping.itemName]).toEqual(["ITM0029", "Floral Fragrance"]);
+    expect((mapping.specifications as unknown[]).length).toBe(4);
+  });
+
+  it("enforces the item rules", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const ok = await save({ slug: "items", values: { type: "Raw Material", name: "Soda Ash", uom: "kg" } });
+    expect(ok.success && ok.data.id).toBe("ITM0038");
+    expect(errorOf(await save({ slug: "items", values: { type: "Finished Goods", name: "FG without family", uom: "Case" } }))).toBe("Choose Product Category for Finished Goods.");
+    expect(errorOf(await save({ slug: "items", values: { type: "Finished Goods", name: "Dup FER", uom: "Case", family: "Floor Cleaner", fer: "413438" } }))).toBe("SAP FER Code already exists.");
+    // An item with a characteristics mapping cannot move to a category without specifications.
+    expect(errorOf(await save({ slug: "items", id: "ITM0029", values: { type: "Spare Parts", name: "Floral Fragrance", uom: "kg" } }))).toMatch(/Item Characteristics Mapping/);
+  });
+
+  it("maps characteristics to an item in Item Characteristics Mapping", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const ok = await save({ slug: "item-characteristics", values: { item: "ITM0038" }, specifications: [{ characteristicId: "CH0005", standard: "10.5 – 11.5" }] });
+    expect(ok.success && ok.data.id).toBe("ICM0002");
+    expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0038" }, specifications: [{ characteristicId: "CH0001", standard: "a" }] }))).toMatch(/already has a characteristics mapping/);
+    expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0028" }, specifications: [{ characteristicId: "CH0001", standard: "a" }, { characteristicId: "CH0001", standard: "b" }] }))).toBe("The same Characteristic cannot be mapped twice to one item.");
+    expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0037" }, specifications: [{ characteristicId: "CH0001", standard: "a" }] }))).toMatch(/apply only to/);
+    expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0028" }, specifications: [{ characteristicId: "CH0001", standard: "" }] }))).toMatch(/enter its Standard/);
+    expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0028" }, specifications: [] }))).toBe("Map at least one Characteristic.");
+  });
+
+  it("blocks deactivating a characteristic that is mapped, and renames it in the mappings", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    expect(errorOf(await save({ slug: "characteristics", id: "CH0001", active: false, values: { name: "APPEARANCE COLOUR" } }))).toMatch(/mapped to an item/);
+    expect((await save({ slug: "characteristics", id: "CH0002", values: { name: "ODOUR" } })).success).toBe(true);
+    const { listMaster } = await import("@/server/services/masters");
+    const mapping = (await listMaster("item-characteristics")).find((m) => m.item === "ITM0029")!;
+    expect((mapping.specifications as { characteristic: string }[]).map((s) => s.characteristic)).toContain("ODOUR");
+  });
+
+  it("deletes an unused master record and refuses records still in use", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { deleteMasterAction } = await import("@/features/masters/actions");
+    const errorOfDelete = async (slug: Parameters<typeof deleteMasterAction>[0]["slug"], id: string) => {
+      const r = await deleteMasterAction({ slug, id });
+      return r.success ? null : (r.errors[0]?.message ?? r.message);
+    };
+    expect(await errorOfDelete("items", "ITM0027")).toMatch(/used in a BOM/);
+    expect(await errorOfDelete("items", "ITM0028")).toMatch(/BOM|Supplier/);
+    expect(await errorOfDelete("suppliers", "SUP0001")).toMatch(/Supplier–Item Mapping/);
+    expect(await errorOfDelete("uoms", "UOM0001")).toMatch(/Items use this UOM/);
+    expect(await errorOfDelete("characteristics", "CH0001")).toMatch(/mapped to an item/);
+    expect(await errorOfDelete("companies", "SPM")).toMatch(/cannot be deleted/);
+    expect(await errorOfDelete("branches", "HO")).toBeTruthy();
+
+    // ITM0037 (Machine Drive Belt) is not used anywhere, and CH0006 (PURITY) is not mapped.
+    expect(await errorOfDelete("items", "ITM0037")).toBeNull();
+    expect(await errorOfDelete("characteristics", "CH0006")).toBeNull();
+    const { listMaster } = await import("@/server/services/masters");
+    expect((await listMaster("items")).some((i) => i.id === "ITM0037")).toBe(false);
+    expect(await errorOfDelete("items", "ITM0037")).toBeTruthy(); // already gone
+  });
+
+  it("moves characteristics still stored on an item into a mapping", async () => {
+    const { db } = await import("@/server/db");
+    const { moveItemSpecsToMappings } = await import("@/server/masters-seed");
+    const col = await db();
+    await col.master("items").updateOne({ id: "ITM0031" }, { $set: { specifications: [{ characteristicId: "CH0001", characteristic: "APPEARANCE COLOUR", standard: "Clear" }] } });
+    await moveItemSpecsToMappings(col);
+    expect((await col.master("items").findOne({ id: "ITM0031" }))?.specifications).toBeUndefined();
+    expect((await col.master("item-characteristics").findOne({ item: "ITM0031" }))?.specifications).toHaveLength(1);
+  });
+
+  it("blocks circular BOMs and a second active BOM for the same item", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    // BOM0001: ITM0014 uses ITM0027. Making ITM0027 use ITM0014 closes a loop.
+    expect(errorOf(await save({ slug: "boms", id: "BOM0002", values: { type: "Semi-Finished Goods", parent: "ITM0027", qty: "500" }, lines: [{ item: "ITM0014", qty: "1" }] }))).toMatch(/Circular BOM dependency/);
+    expect(errorOf(await save({ slug: "boms", values: { type: "Finished Goods", parent: "ITM0014", qty: "1" }, lines: [{ item: "ITM0031", qty: "1" }] }))).toMatch(/active BOM already exists/);
+  });
+
+  it("keeps supplier price history when a price changes", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const line = (price: string, effectiveFrom: string) => ({ slug: "supplier-maps" as const, id: "SIM0001", values: { supplier: "SUP0001" }, lines: [{ item: "ITM0028", lead: "7", price, effectiveFrom }] });
+    expect((await save(line("50", "2026-01-01"))).success).toBe(true);
+    expect(errorOf(await save(line("55", "2025-12-01")))).toMatch(/later than the previous date/);
+    expect((await save(line("55", "2026-06-01"))).success).toBe(true);
+    const { listMaster } = await import("@/server/services/masters");
+    const map = (await listMaster("supplier-maps")).find((m) => m.id === "SIM0001")!;
+    expect((map.lines as { priceHistory: unknown[] }[])[0]!.priceHistory).toEqual([{ price: "50", effectiveFrom: "2026-01-01", effectiveTo: "2026-06-01" }]);
+  });
+
+  it("Company and Branch masters write the same records as Settings and user assignment", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const company = { name: "Shri Padhmam Mfg", gst: "33AAA", address1: "SIPCOT", city: "Hosur", state: "Tamil Nadu", pincode: "635126", yearType: "Financial Year", startMonth: "4", startDay: "1", yearLabel: "Starting Year" };
+    expect(errorOf(await save({ slug: "companies", id: "SPT", values: { ...company, pincode: "12" } }))).toMatch(/6-digit/);
+    expect((await save({ slug: "companies", id: "SPT", values: company })).success).toBe(true);
+    const { getOrganizationSettings } = await import("@/server/services/settings");
+    expect((await getOrganizationSettings()).postalCode).toBe("635126");
+
+    const branch = { name: "Puducherry Unit", address1: "Main Rd", city: "Puducherry", state: "Puducherry", pincode: "605001", accountType: "Current", ifsc: "sbin0000123" };
+    const created = await save({ slug: "branches", values: branch });
+    expect(created.success && created.data.id).toMatch(/^SP\d+$/);
+    const { getAssignmentOptions } = await import("@/server/services/users");
+    expect((await getAssignmentOptions()).branches.some((b) => b.name === "Puducherry Unit")).toBe(true);
+    expect(errorOf(await save({ slug: "branches", id: "HO", active: false, values: { ...branch, name: "Head Office" } }))).toBeTruthy();
+  });
+
+  it("saves a document numbering starting sequence for the user's branch", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { saveNumberingAction } = await import("@/features/masters/actions");
+    expect((await saveNumberingAction({ document: "PO", startSerial: "00025" })).success).toBe(true);
+    expect((await saveNumberingAction({ document: "XX", startSerial: "1" })).success).toBe(false);
+    const { getActor } = await import("@/server/session");
+    const { listNumbering } = await import("@/server/services/masters");
+    expect((await listNumbering((await getActor())!)).find((r) => r.document === "PO")?.startSerial).toBe("25");
+  });
+});
+
+describe("header branch selection", () => {
+  it("switches the branch for all screens and filters users by it", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { getActor } = await import("@/server/session");
+    const { getSelectedBranch, selectableBranches } = await import("@/server/branch-context");
+    const { selectBranchAction } = await import("@/features/branches/actions");
+    const { listUsers } = await import("@/server/services/users");
+    const actor = (await getActor())!;
+
+    expect((await getSelectedBranch(actor)).code).toBe("HO"); // defaults to the user's own branch
+    const other = (await selectableBranches(actor)).find((b) => b.code !== "HO")!;
+    expect((await selectBranchAction({ publicId: other.publicId })).success).toBe(true);
+    expect((await getSelectedBranch(actor)).publicId).toBe(other.publicId);
+    expect((await listUsers({}, other.publicId)).items.every((u) => u.branch.publicId === other.publicId)).toBe(true);
+
+    const home = await listUsers({}, actor.user.branch.publicId);
+    expect(home.items.some((u) => u.email === "admin@test.local")).toBe(true);
+    expect(home.items.every((u) => u.branch.code === "HO")).toBe(true);
+    await selectBranchAction({ publicId: actor.user.branch.publicId });
+  });
+
+  it("falls back to the user's own branch when the chosen one is deactivated", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { getActor } = await import("@/server/session");
+    const { getSelectedBranch, selectableBranches } = await import("@/server/branch-context");
+    const { selectBranchAction } = await import("@/features/branches/actions");
+    const { db } = await import("@/server/db");
+    const actor = (await getActor())!;
+    const other = (await selectableBranches(actor)).find((b) => b.code !== "HO")!;
+    await selectBranchAction({ publicId: other.publicId });
+    await (await db()).branches.updateOne({ publicId: other.publicId }, { $set: { status: "INACTIVE" } });
+    expect((await getSelectedBranch(actor)).code).toBe("HO");
+    expect((await selectBranchAction({ publicId: other.publicId })).success).toBe(false);
+    await (await db()).branches.updateOne({ publicId: other.publicId }, { $set: { status: "ACTIVE" } });
+  });
+
+  it("users without branch access stay in their own branch", async () => {
+    const { canSwitchBranch } = await import("@/server/branch-context");
+    const base = { userId: "u", roleId: "r", branchId: "b", ipAddress: null, user: { publicId: "u", employeeCode: "E1", firstName: "A", lastName: "B", email: "a@b.c", avatarUrl: null, status: "ACTIVE" as const, branch: { publicId: "b", code: "HO", name: "Head Office" } } };
+    expect(canSwitchBranch({ ...base, permissions: new Set(), user: { ...base.user, role: { publicId: "r", slug: "employee", name: "Employee", isSuperAdmin: false } } })).toBe(false);
+    expect(canSwitchBranch({ ...base, permissions: new Set(["branches:view" as const]), user: { ...base.user, role: { publicId: "r", slug: "manager", name: "Manager", isSuperAdmin: false } } })).toBe(true);
+  });
+});
+
+describe("superadmin script", () => {
+  it("allows only one Super Admin: refuses a second, removes, then creates one that can sign in", async () => {
+    const { spawnSync } = await import("node:child_process");
+    const run = (...a: string[]) => spawnSync("node", ["scripts/superadmin.mjs", ...a], { env: process.env, encoding: "utf8" });
+
+    const refused = run("create", "--email", "owner@test.local", "--password", "Owner#Pass2026");
+    expect(refused.status).toBe(1);
+    expect(refused.stdout).toContain("A Super Admin already exists");
+    expect(refused.stdout).toContain("admin@test.local");
+
+    expect(run("remove", "--yes").status).toBe(0);
+    expect((await signInAs("admin@test.local", "Admin#Pass2026")).success).toBe(false);
+
+    expect(run("create", "--email", "owner@test.local", "--password", "Owner#Pass2026").status).toBe(0);
+    expect(run("list").stdout).toContain("Super Admin: owner@test.local");
+    jar.clear();
+    const login = await signInAs("owner@test.local", "Owner#Pass2026");
+    expect(login.success && login.data.mustChangePassword).toBe(false);
+    const { getActor } = await import("@/server/session");
+    expect((await getActor())?.user.role.isSuperAdmin).toBe(true);
+  }, 60_000);
+});
+
+describe("dashboard", () => {
+  it("summarises users, roles, branches and recent audit activity", async () => {
+    const { getAdminSummary } = await import("@/server/services/dashboard");
+    const summary = await getAdminSummary();
+    expect(summary.users.total).toBeGreaterThanOrEqual(2);
+    expect(summary.branches.total).toBeGreaterThanOrEqual(1);
+    expect(summary.activity.length).toBeGreaterThan(0);
+    const times = summary.activity.map((a) => a.createdAt);
+    expect([...times].sort().reverse()).toEqual(times); // newest first
+    expect(summary.activity.some((a) => a.summary?.includes("Starting sequence"))).toBe(true);
+  });
+});

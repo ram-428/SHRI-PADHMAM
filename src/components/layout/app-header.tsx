@@ -20,9 +20,11 @@ interface AppHeaderProps {
   companyName: string;
   logoUrl?: string | null;
   branches: readonly BranchMenuItem[];
+  /** Branch currently selected (header choice or the user's own). */
+  selectedBranchPublicId: string;
 }
 
-export function AppHeader({ user, navItems, companyName, logoUrl, branches }: AppHeaderProps) {
+export function AppHeader({ user, navItems, companyName, logoUrl, branches, selectedBranchPublicId }: AppHeaderProps) {
   const [, startTransition] = useTransition();
   const handleSignOut = () => {
     startTransition(async () => {
@@ -69,7 +71,7 @@ export function AppHeader({ user, navItems, companyName, logoUrl, branches }: Ap
         <div className="min-w-0 flex-1 lg:hidden" />
 
         <div className="flex shrink-0 items-center gap-2">
-          <BranchMenu branches={branches} currentPublicId={user.branch.publicId} />
+          <BranchMenu branches={branches} currentPublicId={selectedBranchPublicId} />
           <ThemeToggle className="text-[color:var(--hdr-fg)] hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)]" />
           <NotificationBell className="text-[color:var(--hdr-fg)] hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)]" />
           <UserMenu user={user} onSignOut={handleSignOut} />

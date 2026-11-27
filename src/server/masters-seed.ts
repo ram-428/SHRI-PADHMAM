@@ -1,0 +1,168 @@
+import type { Collections } from "./db";
+import type { MasterDoc } from "./models";
+
+/**
+ * Sample master data from the "Masters v13" stakeholder prototype. Loaded once
+ * (the organization document remembers it), so records you delete later are
+ * not re-created on restart. Branches and the company already exist and are kept.
+ */
+
+const ITEMS: [string, string, string, string, string, string, string][] = [
+  // id, name, type, family, uom, fer, mrp
+  ["ITM0001", "MM FC Lmn R260 1000ml/12IN", "Finished Goods", "Floor Cleaner", "Case", "413438", "260"],
+  ["ITM0002", "MM FC Flrl R260 1000ml/12IN", "Finished Goods", "Floor Cleaner", "Case", "413439", "260"],
+  ["ITM0003", "MM FC Lvndr R260 1000ml/12IN", "Finished Goods", "Floor Cleaner", "Case", "413440", "260"],
+  ["ITM0004", "MM FC Lmn R260 1000 + 500ml Free/8 IN", "Finished Goods", "Floor Cleaner", "Case", "413441", "260"],
+  ["ITM0005", "MM FC Flrl R260 1000 + 500ml Free/8 IN", "Finished Goods", "Floor Cleaner", "Case", "413442", "260"],
+  ["ITM0006", "MM FC Lvndr R260 1000 + 500ml Free/8 IN", "Finished Goods", "Floor Cleaner", "Case", "413443", "260"],
+  ["ITM0007", "MM FC Lmn R111 OFF R399 2L/6IN", "Finished Goods", "Floor Cleaner", "Case", "413449", "399"],
+  ["ITM0008", "MM FC Flrl R111 OFF R399 2L/6IN", "Finished Goods", "Floor Cleaner", "Case", "413447", "399"],
+  ["ITM0009", "MM FC Lvndr R111 OFF R399 2L/6IN", "Finished Goods", "Floor Cleaner", "Case", "413448", "399"],
+  ["ITM0010", "MM FC Lmn 1.5L+500ml R383 2L/6 IN", "Finished Goods", "Floor Cleaner", "Case", "413445", "383"],
+  ["ITM0011", "MM FC Flrl 1.5L+500ml R383 2L/6 IN", "Finished Goods", "Floor Cleaner", "Case", "413446", "383"],
+  ["ITM0012", "MM FC Lvndr 1.5L+500ml R383 2L/6 IN", "Finished Goods", "Floor Cleaner", "Case", "413444", "383"],
+  ["ITM0013", "MM FC Lmn R13 OFF R116 500ML/24IN", "Finished Goods", "Floor Cleaner", "Case", "413389", "116"],
+  ["ITM0014", "MM FC Flrl R13 OFF R116 500ml/24IN", "Finished Goods", "Floor Cleaner", "Case", "413388", "116"],
+  ["ITM0015", "MM FC Lvndr R13 OFF R116 500ml/24IN", "Finished Goods", "Floor Cleaner", "Case", "413437", "116"],
+  ["ITM0016", "MM GC Rs6Off Trigger R72 250ml/24 IN", "Finished Goods", "Glass Cleaner", "Case", "391730", "72"],
+  ["ITM0017", "MM GC R10 OFF Trgr R110 500ml/24 IN", "Finished Goods", "Glass Cleaner", "Case", "410097", "110"],
+  ["ITM0018", "MM KC Trgr R99 200ml/48IN", "Finished Goods", "Kitchen Cleaner", "Case", "391724", "99"],
+  ["ITM0019", "MM KC Refill R175 425ml/24IN", "Finished Goods", "Kitchen Cleaner", "Case", "406512", "175"],
+  ["ITM0020", "MM KC Trgr R249 450ml/24IN", "Finished Goods", "Kitchen Cleaner", "Case", "406513", "249"],
+  ["ITM0021", "MM KC 450ml+425ml Pouch R395/12 IN", "Finished Goods", "Kitchen Cleaner", "Case", "406514", "395"],
+  ["ITM0022", "MM TC R46OFF R199 1000ml/12IN", "Finished Goods", "Toilet Cleaner", "Case", "415107", "199"],
+  ["ITM0023", "MM TC R188 800ml+200ml/12IN", "Finished Goods", "Toilet Cleaner", "Case", "393430", "188"],
+  ["ITM0024", "MM TC New Btl R26OFF R89 500ml/24IN", "Finished Goods", "Toilet Cleaner", "Case", "415106", "89"],
+  ["ITM0025", "MM TC New Btl R10OFF R105 500ml/24IN", "Finished Goods", "Toilet Cleaner", "Case", "415108", "105"],
+  ["ITM0026", "MM TC R245 1000+500ml Free/8IN", "Finished Goods", "Toilet Cleaner", "Case", "415928", "245"],
+  ["ITM0027", "Floor Cleaner Floral Bulk", "Semi-Finished Goods", "", "kg", "", ""],
+  ["ITM0028", "Caustic Soda", "Raw Material", "", "kg", "", ""],
+  ["ITM0029", "Floral Fragrance", "Raw Material", "", "kg", "", ""],
+  ["ITM0030", "Treated Water", "Raw Material", "", "L", "", ""],
+  ["ITM0031", "MM FC 500 ml Container", "Packing Material", "", "No", "", ""],
+  ["ITM0032", "MM FC Common Waded Cap", "Packing Material", "", "No", "", ""],
+  ["ITM0033", "MM FC 500 ml Shrink Sleeves Floral", "Packing Material", "", "No", "", ""],
+  ["ITM0034", "MM FC 500 ml Shipper", "Packing Material", "", "No", "", ""],
+  ["ITM0035", "“Brillon” Printed BOPP Tape", "Packing Material", "", "Meter", "", ""],
+  ["ITM0036", "Bar Code Sticker", "Packing Material", "", "No", "", ""],
+  ["ITM0037", "Machine Drive Belt", "Spare Parts", "", "No", "", ""],
+];
+
+const CHARACTERISTICS = ["APPEARANCE COLOUR", "ODOR", "SPECIFIC GRAVITY @25°C", "REFRACTIVE INDEX @20°C", "pH VALUE", "PURITY"];
+
+const code = (prefix: string, n: number) => `${prefix}${String(n).padStart(4, "0")}`;
+
+export async function seedMastersOnce(col: Collections): Promise<void> {
+  const org = await col.organization.findOne({});
+  if (!org || org.mastersSeeded) return;
+  const now = new Date();
+  const stamp = { active: true, createdAt: now, updatedAt: now };
+  const put = async (slug: string, docs: Record<string, unknown>[]) => {
+    const target = col.master(slug);
+    await target.createIndex({ id: 1 }, { unique: true });
+    if ((await target.estimatedDocumentCount()) === 0 && docs.length) await target.insertMany(docs.map((d) => ({ ...stamp, ...d }) as MasterDoc));
+  };
+
+  await put("uoms", [
+    ["Kilogram", "kg"],
+    ["Litre", "L"],
+    ["Number", "No"],
+    ["Case", "Case"],
+    ["Metre", "Meter"],
+  ].map(([name, symbol], i) => ({ id: code("UOM", i + 1), name, symbol })));
+  await put("item-categories", ["Raw Material", "Packing Material", "Bulk Chemical", "Semi-Finished Goods", "Finished Goods", "Spare Parts"].map((name, i) => ({ id: code("IC", i + 1), name })));
+  await put("product-categories", ["Floor Cleaner", "Glass Cleaner", "Kitchen Cleaner", "Toilet Cleaner"].map((name, i) => ({ id: code("PC", i + 1), name })));
+  await put("characteristics", CHARACTERISTICS.map((name, i) => ({ id: code("CH", i + 1), name })));
+
+  const fragranceSpecs = [
+    ["CH0001", "APPEARANCE COLOUR", "Colorless to Pale yellow"],
+    ["CH0002", "ODOR", "Agrestic, citrus-like herbaceous"],
+    ["CH0003", "SPECIFIC GRAVITY @25°C", "0.9800 – 0.9900"],
+    ["CH0004", "REFRACTIVE INDEX @20°C", "1.4531 – 1.4631"],
+  ].map(([characteristicId, characteristic, standard]) => ({ characteristicId, characteristic, standard }));
+  await put("items", ITEMS.map(([id, name, type, family, uom, fer, mrp]) => ({ id, name, type, family, uom, fer, mrp })));
+  await put("item-characteristics", [{ id: "ICM0001", item: "ITM0029", specifications: fragranceSpecs }]);
+
+  await put("suppliers", [
+    {
+      id: "SUP0001",
+      name: "Demo Chemical Supplier",
+      gst: "",
+      primaryName: "Demo Contact",
+      primaryPhone: "",
+      primaryEmail: "",
+      secondaryName: "",
+      secondaryPhone: "",
+      secondaryEmail: "",
+      paymentType: "Credit / Delayed Payment",
+      creditDays: "45",
+      advancePercent: "",
+      corpCountry: "India",
+      factoryCountry: "India",
+    },
+  ]);
+  await put("supplier-maps", [
+    {
+      id: "SIM0001",
+      supplier: "SUP0001",
+      lines: [
+        { item: "ITM0028", lead: "7", price: "", effectiveFrom: "", priceHistory: [] },
+        { item: "ITM0029", lead: "15", price: "", effectiveFrom: "", priceHistory: [] },
+      ],
+    },
+  ]);
+  await put("customers", [{ id: "CUS0001", name: "Sample Customer A", contact: "Ramesh Kumar", phone: "", email: "", gst: "", billing: "", shipping: "", contractStart: "", contractEnd: "" }]);
+  await put("boms", [
+    {
+      id: "BOM0001",
+      type: "Finished Goods",
+      parent: "ITM0014",
+      qty: "1",
+      lines: [
+        ["ITM0027", "12"],
+        ["ITM0031", "24"],
+        ["ITM0032", "24"],
+        ["ITM0033", "24"],
+        ["ITM0034", "1"],
+        ["ITM0035", "1.24"],
+        ["ITM0036", "1"],
+      ].map(([item, qty]) => ({ item, qty })),
+    },
+    { id: "BOM0002", type: "Semi-Finished Goods", parent: "ITM0027", qty: "500", lines: [["ITM0028", "25"], ["ITM0029", "5"], ["ITM0030", "470"]].map(([item, qty]) => ({ item, qty })) },
+  ]);
+  const headOffice = await col.branches.findOne({ isHeadOffice: true });
+  await put("machines", [{ id: "EQ0001", name: "Mixer 1", category: "Mixer", equipmentType: "Production Equipment", description: "", branch: headOffice?.code ?? "", maintenanceSchedules: [], components: [], sectionDependencies: [] }]);
+
+  await col.organization.updateOne(
+    {},
+    {
+      $set: {
+        mastersSeeded: true,
+        yearType: org.yearType ?? "Financial Year",
+        startMonth: org.startMonth ?? "4",
+        startDay: org.startDay ?? "1",
+        yearLabel: org.yearLabel ?? "Starting Year",
+      },
+    },
+  );
+}
+
+/**
+ * Characteristics used to be stored on the Item record. They now live in the
+ * Item Characteristics Mapping master: move any left on items (one mapping per
+ * item) and remove them from the item. Safe to run on every start.
+ */
+export async function moveItemSpecsToMappings(col: Collections): Promise<void> {
+  const items = await col.master("items").find({ "specifications.0": { $exists: true } }).toArray();
+  if (!items.length) return;
+  const mappings = col.master("item-characteristics");
+  await mappings.createIndex({ id: 1 }, { unique: true });
+  for (const item of items) {
+    if (!(await mappings.findOne({ item: item.id }))) {
+      const ids = (await mappings.find({}, { projection: { id: 1 } }).toArray()).map((m) => Number(String(m.id).replace(/\D/g, "")) || 0);
+      const now = new Date();
+      await mappings.insertOne({ id: code("ICM", Math.max(0, ...ids) + 1), item: item.id, specifications: item.specifications, active: true, createdAt: now, updatedAt: now } as MasterDoc);
+    }
+    await col.master("items").updateOne({ id: item.id }, { $unset: { specifications: "" } });
+  }
+}

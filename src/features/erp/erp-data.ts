@@ -1,7 +1,6 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { toast } from "sonner";
 
-import { MOCK_BRANCHES } from "@/mocks/data";
 
 import { ALL_SCREENS, getScreen } from "./index";
 import type { Col, Row, Table } from "./types";
@@ -9,12 +8,12 @@ import type { Col, Row, Table } from "./types";
 /** Statuses after which a record is no longer edited in place — changes are recorded as revisions. */
 export const LOCKED_STATUSES = ["Confirmed", "Approved", "Closed"] as const;
 
-export const BRANCH_NAMES = MOCK_BRANCHES.filter((b) => b.status === "ACTIVE").map((b) => b.name);
+/** Branch column added to branch-scoped tables; its options are the active branches from the database. */
 export const BRANCH_COL: Col = {
   key: "branch",
   label: "Branch",
   type: "select",
-  options: BRANCH_NAMES,
+  options: [],
   required: true,
 };
 
@@ -23,65 +22,80 @@ export const idKeyOf = (table: Table) => table.cols[0]?.key ?? "";
 
 const seedCache = new Map<string, Row[]>();
 
-/**
- * Starting rows of a table. Rows that point at a parent take the parent's branch,
- * so a whole chain (demand → plan → week → day → work order) stays in one branch.
- */
+/** Rows a table starts with before anything is saved. Screens ship without sample data, so this is empty. */
 export function seedRows(slug: string, index: number): Row[] {
   const key = tableKey(slug, index);
   const cached = seedCache.get(key);
   if (cached) return cached;
-  const table = getScreen(slug)?.tables[index];
-  if (!table) return [];
-  let rows: Row[] = table.rows.map((r) => ({ ...r }));
-  if (!table.global) {
-    const refCol = table.cols.find((c) => c.type === "ref");
-    const spec = refCol?.ref;
-    const parentTable = spec ? getScreen(spec.screen)?.tables[spec.table ?? 0] : undefined;
-    const parentRows = spec && parentTable ? seedRows(spec.screen, spec.table ?? 0) : [];
-    rows = rows.map((r, i) => {
-      const parent =
-        refCol && parentTable
-          ? parentRows.find((p) => p[idKeyOf(parentTable)] === r[refCol.key])
-          : undefined;
-      return { branch: String(parent?.branch ?? BRANCH_NAMES[i % BRANCH_NAMES.length]), ...r };
-    });
-  }
+  const rows: Row[] = (getScreen(slug)?.tables[index]?.rows ?? []).map((r) => ({ ...r }));
   seedCache.set(key, rows);
   return rows;
 }
 
+interface ErpTableSnapshot {
+  readonly rows: Row[];
+  readonly history: Record<string, string[]>;
+  readonly version: number;
+}
+
 interface ErpState {
-  /** Rows per table once a table has been edited; untouched tables use their seed. */
+  /** Rows per saved table; tables never saved use their built-in starting rows. */
   readonly rows: Record<string, Row[]>;
   /** Change log per table and row id. */
   readonly history: Record<string, Record<string, string[]>>;
-  readonly setRows: (key: string, rows: Row[]) => void;
-  readonly addHistory: (key: string, id: string, entry: string) => void;
+  /** Server version each table was loaded at (for conflict detection). */
+  readonly versions: Record<string, number>;
+  readonly loaded: boolean;
+  /** Replaces the local copy with data loaded from the server. */
+  readonly hydrate: (snapshot: Record<string, ErpTableSnapshot>) => void;
+  /**
+   * Saves a table: updates the screen immediately, then stores it in MongoDB.
+   * Resolves false (and restores the previous rows) when the server rejects it.
+   */
+  readonly commit: (key: string, rows: Row[], historyEntry: { id: string; entry: string } | null) => Promise<boolean>;
 }
 
-/** Demo persistence only (localStorage). Not a backend — data stays in this browser. */
-export const useErpStore = create<ErpState>()(
-  persist(
-    (set) => ({
-      rows: {},
-      history: {},
-      setRows: (key, rows) => set((s) => ({ rows: { ...s.rows, [key]: rows } })),
-      addHistory: (key, id, entry) =>
-        set((s) => ({
-          history: {
-            ...s.history,
-            [key]: { ...s.history[key], [id]: [...(s.history[key]?.[id] ?? []), entry] },
-          },
-        })),
+export const useErpStore = create<ErpState>()((set, get) => ({
+  rows: {},
+  history: {},
+  versions: {},
+  loaded: false,
+  hydrate: (snapshot) =>
+    set({
+      rows: Object.fromEntries(Object.entries(snapshot).filter(([, t]) => t.version > 0 || t.rows.length > 0).map(([k, t]) => [k, t.rows])),
+      history: Object.fromEntries(Object.entries(snapshot).map(([k, t]) => [k, t.history])),
+      versions: Object.fromEntries(Object.entries(snapshot).map(([k, t]) => [k, t.version])),
+      loaded: true,
     }),
-    {
-      name: "src.erp.v1",
-      skipHydration: true,
-      partialize: (s) => ({ rows: s.rows, history: s.history }),
-    },
-  ),
-);
+  commit: async (key, rows, historyEntry) => {
+    const before = get();
+    const previous = before.rows[key];
+    set({ rows: { ...before.rows, [key]: rows } });
+    const { saveErpTableAction, loadErpSnapshotAction } = await import("./actions");
+    const result = await saveErpTableAction({ key, rows: rows as Record<string, string | number>[], baseVersion: before.versions[key] ?? 0, historyEntry });
+    if (result.success) {
+      set((s) => ({
+        rows: { ...s.rows, [key]: result.data.rows },
+        history: { ...s.history, [key]: result.data.history },
+        versions: { ...s.versions, [key]: result.data.version },
+      }));
+      return true;
+    }
+    toast.error(result.message);
+    if (result.code === "CONFLICT") {
+      const latest = await loadErpSnapshotAction({});
+      if (latest.success) get().hydrate(latest.data);
+    } else {
+      set((s) => {
+        const next = { ...s.rows };
+        if (previous) next[key] = previous;
+        else delete next[key];
+        return { rows: next };
+      });
+    }
+    return false;
+  },
+}));
 
 export const rowsOf = (rows: Record<string, Row[]>, slug: string, index: number): Row[] =>
   rows[tableKey(slug, index)] ?? seedRows(slug, index);

@@ -1,16 +1,8 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { AuthPageHeading } from "@/features/auth/components/auth-page-heading";
-import { VerifyTwoFactorForm } from "@/features/two-factor/components/verify-two-factor-form";
-import { MOCK_LOGIN_CHALLENGE } from "@/mocks/data";
+import { ROUTES } from "@/constants/routes";
 
-export const metadata: Metadata = { title: "Verify sign-in" };
-
+/** Two-factor sign-in is not available yet, so there is nothing to verify here. */
 export default function VerifyTwoFactorPage() {
-  return (
-    <div className="space-y-6">
-      <AuthPageHeading title="Verify your sign-in" />
-      <VerifyTwoFactorForm challenge={MOCK_LOGIN_CHALLENGE} />
-    </div>
-  );
+  redirect(ROUTES.LOGIN);
 }

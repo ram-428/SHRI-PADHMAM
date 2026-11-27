@@ -35,6 +35,8 @@ interface DataTableProps<TRow> {
   /** True when a search or filter is applied, which changes the empty copy. */
   isFiltered?: boolean;
   caption?: string;
+  /** Position of the first row in the full result (page offset), for the S.No. column. */
+  startIndex?: number;
 }
 
 /**
@@ -49,6 +51,7 @@ export function DataTable<TRow>({
   emptyState,
   isFiltered = false,
   caption,
+  startIndex = 0,
 }: DataTableProps<TRow>) {
   if (rows.length === 0) {
     return (
@@ -76,6 +79,7 @@ export function DataTable<TRow>({
           {caption ? <caption className="sr-only">{caption}</caption> : null}
           <TableHeader>
             <TableRow className="hover:bg-transparent">
+              <TableHead className="w-14">S.No.</TableHead>
               {columns.map((column) => (
                 <TableHead
                   key={column.id}
@@ -91,8 +95,11 @@ export function DataTable<TRow>({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row) => (
+            {rows.map((row, index) => (
               <TableRow key={getRowId(row)}>
+                <TableCell className="text-muted-foreground tabular-nums">
+                  {startIndex + index + 1}
+                </TableCell>
                 {columns.map((column) => (
                   <TableCell
                     key={column.id}

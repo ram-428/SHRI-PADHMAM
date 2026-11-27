@@ -1,0 +1,172 @@
+import type { PasswordPolicyId } from "@/constants/password-policy";
+import type { AuditAction, BranchType, RecordStatus } from "@/constants/status";
+import type { NotificationType } from "@/constants/notifications";
+
+/**
+ * MongoDB document shapes. Records reference each other by `publicId` (a random
+ * string), so ObjectIds never leave the server and never reach a URL.
+ */
+
+export interface OrganizationDoc {
+  publicId: string;
+  name: string;
+  legalName: string | null;
+  code: string;
+  email: string | null;
+  phone: string | null;
+  taxId: string | null;
+  addressLine: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+  country: string | null;
+  logoFileId: string | null;
+  status: RecordStatus;
+  passwordPolicy: PasswordPolicyId;
+  inactivityDeactivateAfterDays: number | null;
+  /** Company Master extras (Indian address + document-numbering year). */
+  addressLine2?: string | null;
+  district?: string | null;
+  yearType?: string;
+  startMonth?: string;
+  startDay?: string;
+  yearLabel?: string;
+  /** Set once the prototype master data has been loaded. */
+  mastersSeeded?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface BranchDoc {
+  publicId: string;
+  code: string;
+  name: string;
+  type: BranchType;
+  isHeadOffice: boolean;
+  gst: string | null;
+  address: string | null;
+  email: string | null;
+  phone: string | null;
+  city: string | null;
+  state: string | null;
+  /** Branch Master extras: `address` is Address Line 1. */
+  address2?: string | null;
+  district?: string | null;
+  pincode?: string | null;
+  country?: string | null;
+  bankName?: string | null;
+  bankBranch?: string | null;
+  holder?: string | null;
+  account?: string | null;
+  ifsc?: string | null;
+  accountType?: string | null;
+  status: RecordStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface RoleDoc {
+  publicId: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  isSuperAdmin: boolean;
+  status: RecordStatus;
+  permissions: string[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface UserDoc {
+  publicId: string;
+  employeeCode: string;
+  firstName: string;
+  lastName: string;
+  /** Always stored lower-case. */
+  email: string;
+  phone: string | null;
+  joinDate: string | null;
+  passwordHash: string;
+  mustChangePassword: boolean;
+  status: RecordStatus;
+  rolePublicId: string;
+  branchPublicId: string;
+  avatarFileId: string | null;
+  lastLoginAt: Date | null;
+  failedLoginCount: number;
+  lockedUntil: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SessionDoc {
+  /** SHA-256 of the cookie token; the token itself is never stored. */
+  tokenHash: string;
+  userPublicId: string;
+  ipAddress: string | null;
+  createdAt: Date;
+  expiresAt: Date;
+}
+
+export interface PasswordResetDoc {
+  tokenHash: string;
+  userPublicId: string;
+  createdAt: Date;
+  expiresAt: Date;
+  usedAt: Date | null;
+}
+
+export interface AuditLogDoc {
+  action: AuditAction;
+  actorPublicId: string | null;
+  actorName: string | null;
+  actorEmail: string | null;
+  entityType: string;
+  entityPublicId: string | null;
+  summary: string | null;
+  ipAddress: string | null;
+  createdAt: Date;
+}
+
+export interface NotificationDoc {
+  publicId: string;
+  userPublicId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  href: string | null;
+  readAt: Date | null;
+  createdAt: Date;
+}
+
+export type ErpCell = string | number;
+
+/** One ERP screen table (e.g. "monthly-plan:0"): its rows and per-record change log. */
+export interface ErpTableDoc {
+  key: string;
+  rows: Record<string, ErpCell>[];
+  history: Record<string, string[]>;
+  /** Incremented on every save; a save based on an older version is rejected. */
+  version: number;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
+/** Uploaded image (company logo, avatar). Served by /api/files/[id]. */
+export interface FileDoc {
+  publicId: string;
+  contentType: string;
+  data: Buffer;
+  size: number;
+  createdAt: Date;
+}
+
+/** A record in one of the generic master collections (`master_<slug>`). `id` is the master code. */
+export interface MasterDoc {
+  id: string;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  [field: string]: unknown;
+}

@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { useCan } from "@/components/providers/permissions-provider";
 import { Can } from "@/components/shared/can";
+import { ActionIcons } from "@/components/tables/action-icons";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { FilterBar, FilterSelect } from "@/components/tables/filter-bar";
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Pagination } from "@/components/tables/pagination";
@@ -102,9 +104,7 @@ export function UsersWorkspace({
   const [detail, setDetail] = useState<UserDetail | null>(null);
   const [detailPending, setDetailPending] = useState(false);
   const [pending, setPending] = useState<PendingConfirm | null>(null);
-  const [createdCredentials, setCreatedCredentials] = useState<CreatedUserCredentials | null>(
-    null,
-  );
+  const [createdCredentials, setCreatedCredentials] = useState<CreatedUserCredentials | null>(null);
 
   async function openForm(mode: UserFormMode, publicId?: string) {
     setFormMode(mode);
@@ -183,6 +183,8 @@ export function UsersWorkspace({
     router.refresh();
   }
 
+  const canEditUsers = useCan(PERMISSIONS.USERS.EDIT);
+  const canDeleteUsers = useCan(PERMISSIONS.USERS.DELETE);
   const columns = useMemo<DataTableColumn<UserListItem>[]>(
     () => [
       {
@@ -248,52 +250,46 @@ export function UsersWorkspace({
           const canDelete = !isOwn && !privileged && !lastSuperAdmin;
 
           return (
-            <RowActions label={`Actions for ${formatFullName(row.firstName, row.lastName)}`}>
-              <DropdownMenuItem onSelect={() => void openForm("view", row.publicId)}>
-                View
-              </DropdownMenuItem>
-              {!privileged ? (
-                <Can permission={PERMISSIONS.USERS.EDIT}>
-                  <DropdownMenuItem onSelect={() => void openForm("edit", row.publicId)}>
-                    Edit
-                  </DropdownMenuItem>
-                </Can>
+            <ActionIcons
+              label={formatFullName(row.firstName, row.lastName)}
+              onView={() => void openForm("view", row.publicId)}
+              onEdit={
+                !privileged && canEditUsers ? () => void openForm("edit", row.publicId) : undefined
+              }
+              onDelete={
+                canDelete && canDeleteUsers ? () => setPending({ kind: "delete", row }) : undefined
+              }
+            >
+              {!privileged && canEditUsers ? (
+                <RowActions
+                  label={`More actions for ${formatFullName(row.firstName, row.lastName)}`}
+                >
+                  {!privileged && row.status === RECORD_STATUS.ACTIVE ? (
+                    <Can permission={PERMISSIONS.USERS.EDIT}>
+                      <DropdownMenuItem onSelect={() => setPending({ kind: "reset", row })}>
+                        Send password reset
+                      </DropdownMenuItem>
+                    </Can>
+                  ) : null}
+                  <Can permission={PERMISSIONS.USERS.EDIT}>
+                    {row.status === RECORD_STATUS.INACTIVE && !privileged ? (
+                      <DropdownMenuItem onSelect={() => setPending({ kind: "activate", row })}>
+                        Activate
+                      </DropdownMenuItem>
+                    ) : canDeactivate && row.status === RECORD_STATUS.ACTIVE ? (
+                      <DropdownMenuItem onSelect={() => setPending({ kind: "deactivate", row })}>
+                        Deactivate
+                      </DropdownMenuItem>
+                    ) : null}
+                  </Can>
+                </RowActions>
               ) : null}
-              {!privileged && row.status === RECORD_STATUS.ACTIVE ? (
-                <Can permission={PERMISSIONS.USERS.EDIT}>
-                  <DropdownMenuItem onSelect={() => setPending({ kind: "reset", row })}>
-                    Send password reset
-                  </DropdownMenuItem>
-                </Can>
-              ) : null}
-              <Can permission={PERMISSIONS.USERS.EDIT}>
-                {row.status === RECORD_STATUS.INACTIVE && !privileged ? (
-                  <DropdownMenuItem onSelect={() => setPending({ kind: "activate", row })}>
-                    Activate
-                  </DropdownMenuItem>
-                ) : canDeactivate && row.status === RECORD_STATUS.ACTIVE ? (
-                  <DropdownMenuItem onSelect={() => setPending({ kind: "deactivate", row })}>
-                    Deactivate
-                  </DropdownMenuItem>
-                ) : null}
-              </Can>
-              {canDelete ? (
-                <Can permission={PERMISSIONS.USERS.DELETE}>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => setPending({ kind: "delete", row })}
-                  >
-                    Delete
-                  </DropdownMenuItem>
-                </Can>
-              ) : null}
-            </RowActions>
+            </ActionIcons>
           );
         },
       },
     ],
-    [actorIsSuperAdmin, actorUserPublicId, options.superAdminCount],
+    [actorIsSuperAdmin, actorUserPublicId, options.superAdminCount, canEditUsers, canDeleteUsers],
   );
 
   const confirmCopy =
@@ -374,6 +370,7 @@ export function UsersWorkspace({
         <DataTable
           columns={columns}
           rows={items}
+          startIndex={(meta.page - 1) * meta.pageSize}
           getRowId={(row) => row.publicId}
           isFiltered={isFiltered}
           caption="Users"
@@ -449,9 +446,7 @@ export function UsersWorkspace({
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() =>
-                      void copyText(createdCredentials.temporaryPassword, "Password")
-                    }
+                    onClick={() => void copyText(createdCredentials.temporaryPassword, "Password")}
                   >
                     Copy
                   </Button>

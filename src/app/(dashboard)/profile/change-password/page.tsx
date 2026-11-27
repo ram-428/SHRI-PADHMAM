@@ -4,7 +4,7 @@ import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { ChangePasswordForm } from "@/features/auth/components/change-password-form";
-import { getPasswordPolicy } from "@/mocks/queries";
+import { getPasswordPolicy } from "@/server/services/settings";
 
 export const metadata: Metadata = { title: "Change password" };
 

@@ -1,0 +1,106 @@
+import { MongoClient, type Collection, type Db, type Document } from "mongodb";
+
+import type { AuditLogDoc, BranchDoc, ErpTableDoc, FileDoc, MasterDoc, NotificationDoc, OrganizationDoc, PasswordResetDoc, RoleDoc, SessionDoc, UserDoc } from "./models";
+
+/**
+ * One MongoClient per server process. In development Next.js reloads modules on
+ * every edit, so the client is cached on globalThis to avoid opening a new pool
+ * each time.
+ */
+const globalForMongo = globalThis as unknown as { __mongoClient?: Promise<MongoClient>; __mongoReady?: Promise<void> };
+
+function mongoUri(): string {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    throw new Error("MONGODB_URI is not set. Copy .env.example to .env.local and point it at your MongoDB server.");
+  }
+  return uri;
+}
+
+export function dbName(): string {
+  return process.env.MONGODB_DB || "shri_padhmam";
+}
+
+function client(): Promise<MongoClient> {
+  globalForMongo.__mongoClient ??= new MongoClient(mongoUri(), { maxPoolSize: 10 }).connect();
+  return globalForMongo.__mongoClient;
+}
+
+export interface Collections {
+  organization: Collection<OrganizationDoc>;
+  branches: Collection<BranchDoc>;
+  roles: Collection<RoleDoc>;
+  users: Collection<UserDoc>;
+  sessions: Collection<SessionDoc>;
+  passwordResets: Collection<PasswordResetDoc>;
+  auditLogs: Collection<AuditLogDoc>;
+  notifications: Collection<NotificationDoc>;
+  erpTables: Collection<ErpTableDoc>;
+  files: Collection<FileDoc>;
+  /** Generic master collection, e.g. master("items") → "master_items". */
+  master: (slug: string) => Collection<MasterDoc>;
+}
+
+function collections(db: Db): Collections {
+  const c = <T extends Document>(name: string) => db.collection<T>(name);
+  return {
+    organization: c<OrganizationDoc>("organization"),
+    branches: c<BranchDoc>("branches"),
+    roles: c<RoleDoc>("roles"),
+    users: c<UserDoc>("users"),
+    sessions: c<SessionDoc>("sessions"),
+    passwordResets: c<PasswordResetDoc>("password_resets"),
+    auditLogs: c<AuditLogDoc>("audit_logs"),
+    notifications: c<NotificationDoc>("notifications"),
+    erpTables: c<ErpTableDoc>("erp_tables"),
+    files: c<FileDoc>("files"),
+    master: (slug) => c<MasterDoc>(`master_${slug.replace(/-/g, "_")}`),
+  };
+}
+
+async function ensureIndexes(col: Collections): Promise<void> {
+  await Promise.all([
+    col.branches.createIndex({ publicId: 1 }, { unique: true }),
+    col.branches.createIndex({ code: 1 }, { unique: true }),
+    col.roles.createIndex({ publicId: 1 }, { unique: true }),
+    col.roles.createIndex({ slug: 1 }, { unique: true }),
+    col.users.createIndex({ publicId: 1 }, { unique: true }),
+    col.users.createIndex({ email: 1 }, { unique: true }),
+    col.users.createIndex({ employeeCode: 1 }, { unique: true }),
+    col.sessions.createIndex({ tokenHash: 1 }, { unique: true }),
+    col.sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    col.passwordResets.createIndex({ tokenHash: 1 }, { unique: true }),
+    col.passwordResets.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    col.auditLogs.createIndex({ createdAt: -1 }),
+    col.notifications.createIndex({ userPublicId: 1, createdAt: -1 }),
+    col.erpTables.createIndex({ key: 1 }, { unique: true }),
+    col.files.createIndex({ publicId: 1 }, { unique: true }),
+  ]);
+}
+
+/** Typed collections. Indexes and the first-run seed are applied once per process. */
+export async function db(): Promise<Collections> {
+  const mongo = await client();
+  const col = collections(mongo.db(dbName()));
+  globalForMongo.__mongoReady ??= (async () => {
+    await ensureIndexes(col);
+    const { seedIfEmpty } = await import("./seed");
+    await seedIfEmpty(col);
+    const { moveItemSpecsToMappings, seedMastersOnce } = await import("./masters-seed");
+    await seedMastersOnce(col);
+    await moveItemSpecsToMappings(col);
+  })().catch((error: unknown) => {
+    globalForMongo.__mongoReady = undefined;
+    throw error;
+  });
+  await globalForMongo.__mongoReady;
+  return col;
+}
+
+/** Test helper: forget the cached client so a test can point at a fresh database. */
+export async function resetDbForTests(): Promise<void> {
+  const existing = globalForMongo.__mongoClient;
+  globalForMongo.__mongoClient = undefined;
+  globalForMongo.__mongoReady = undefined;
+  if (existing) await (await existing).close();
+}

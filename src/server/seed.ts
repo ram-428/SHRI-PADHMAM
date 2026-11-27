@@ -1,0 +1,104 @@
+import { DEFAULT_PASSWORD_POLICY } from "@/constants/password-policy";
+import { ALL_PERMISSION_KEYS, PERMISSIONS } from "@/constants/permissions";
+
+import { hashPassword, temporaryPassword } from "./crypto";
+import type { Collections } from "./db";
+import type { RoleDoc } from "./models";
+
+const viewKeys = ALL_PERMISSION_KEYS.filter((k) => k.endsWith(":view"));
+const P = PERMISSIONS;
+
+/** Built-in roles and their starting permissions. Admins can change them in Role Permissions. */
+const ROLES: Omit<RoleDoc, "createdAt" | "updatedAt">[] = [
+  { publicId: "role_superadmin", slug: "super_admin", name: "Super Admin", description: "Full access to every module.", isSystem: true, isSuperAdmin: true, status: "ACTIVE", permissions: [...ALL_PERMISSION_KEYS] },
+  { publicId: "role_admin00001", slug: "admin", name: "Admin", description: "Manages users, roles and branches.", isSystem: true, isSuperAdmin: false, status: "ACTIVE", permissions: [...ALL_PERMISSION_KEYS] },
+  {
+    publicId: "role_manager0001",
+    slug: "manager",
+    name: "Manager",
+    description: "Runs day-to-day branch operations.",
+    isSystem: true,
+    isSuperAdmin: false,
+    status: "ACTIVE",
+    permissions: [P.DASHBOARD.VIEW, P.USERS.VIEW, P.BRANCHES.VIEW, P.PROFILE.VIEW, P.PROFILE.EDIT, P.SECURITY.VIEW, P.SECURITY.EDIT, P.COMPANY_DETAILS.VIEW, P.SETTINGS.VIEW],
+  },
+  { publicId: "role_employee001", slug: "employee", name: "Employee", description: "Standard staff access.", isSystem: true, isSuperAdmin: false, status: "ACTIVE", permissions: [P.DASHBOARD.VIEW, P.PROFILE.VIEW, P.PROFILE.EDIT, P.SECURITY.VIEW, P.SECURITY.EDIT, P.SETTINGS.VIEW] },
+  { publicId: "role_viewer00001", slug: "viewer", name: "Viewer", description: "Read-only access.", isSystem: true, isSuperAdmin: false, status: "ACTIVE", permissions: viewKeys },
+];
+
+/**
+ * First-run bootstrap. Runs only when the database has no users: creates the
+ * company record, a Head Office branch, built-in roles and the first Super Admin.
+ */
+export async function seedIfEmpty(col: Collections): Promise<void> {
+  if ((await col.users.estimatedDocumentCount()) > 0) return;
+
+  const now = new Date();
+  const adminEmail = (process.env.ADMIN_EMAIL || "admin@shripadhmam.local").toLowerCase();
+  let adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminPassword) {
+    if (process.env.NODE_ENV === "production") throw new Error("ADMIN_PASSWORD must be set for the first start of an empty production database.");
+    adminPassword = temporaryPassword();
+    console.warn(`\n[seed] Created the first Super Admin.\n[seed]   Sign in with: ${adminEmail}\n[seed]   Temporary password: ${adminPassword}\n[seed] You will be asked to change it. Set ADMIN_EMAIL / ADMIN_PASSWORD in .env.local to choose your own.\n`);
+  }
+
+  // Only the minimum the system needs: a company record (filled in later under Masters › Company Master)
+  // and one Head Office branch for the first user. No sample records.
+  await col.organization.updateOne(
+    {},
+    {
+      $setOnInsert: {
+        publicId: "org_shripadhmam",
+        name: process.env.NEXT_PUBLIC_APP_NAME || "Shri Padhmam Manufacturing",
+        legalName: null,
+        code: "SPM",
+        email: null,
+        phone: null,
+        taxId: null,
+        addressLine: null,
+        city: null,
+        state: null,
+        postalCode: null,
+        country: "India",
+        logoFileId: null,
+        status: "ACTIVE",
+        passwordPolicy: DEFAULT_PASSWORD_POLICY,
+        inactivityDeactivateAfterDays: 90,
+        createdAt: now,
+        updatedAt: now,
+      },
+    },
+    { upsert: true },
+  );
+  await col.branches.updateOne(
+    { isHeadOffice: true },
+    {
+      $setOnInsert: { publicId: "brn_ho000000", code: "HO", name: "Head Office", type: "HEAD_OFFICE", isHeadOffice: true, gst: null, address: null, email: null, phone: null, city: null, state: null, country: "India", status: "ACTIVE", createdAt: now, updatedAt: now },
+    },
+    { upsert: true },
+  );
+
+  for (const role of ROLES) await col.roles.updateOne({ slug: role.slug }, { $setOnInsert: { ...role, createdAt: now, updatedAt: now } }, { upsert: true });
+
+  const headOffice = await col.branches.findOne({ isHeadOffice: true });
+  await col.users.insertOne({
+    publicId: "usr_superadmin01",
+    employeeCode: "EMP0001",
+    firstName: "System",
+    lastName: "Administrator",
+    email: adminEmail,
+    phone: null,
+    joinDate: null,
+    passwordHash: await hashPassword(adminPassword),
+    mustChangePassword: !process.env.ADMIN_PASSWORD,
+    status: "ACTIVE",
+    rolePublicId: "role_superadmin",
+    branchPublicId: headOffice?.publicId ?? "brn_ho000000",
+    avatarFileId: null,
+    lastLoginAt: null,
+    failedLoginCount: 0,
+    lockedUntil: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
