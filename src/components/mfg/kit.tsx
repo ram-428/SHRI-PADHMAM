@@ -672,7 +672,7 @@ export function DataGrid<T>({
     <div className="space-y-3">
       <div className="border-border overflow-x-auto rounded-lg border">
         <table className="w-full min-w-max border-collapse text-sm">
-          <thead className="bg-primary text-primary-foreground text-xs">
+          <thead className="bg-muted/50 text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
             <tr>
               {visible.map((c) => (
                 <th
@@ -721,7 +721,7 @@ export function DataGrid<T>({
                   key={rowKey(row)}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   className={cn(
-                    "border-border hover:bg-muted/40 border-b last:border-0",
+                    "border-border hover:bg-muted/30 border-b transition-colors last:border-0",
                     onRowClick && "cursor-pointer",
                   )}
                 >
@@ -805,7 +805,7 @@ export function MiniTable({
   return (
     <div className="border-border overflow-x-auto rounded-lg border">
       <table className="w-full min-w-max border-collapse text-sm">
-        <thead className="bg-primary text-primary-foreground text-xs">
+        <thead className="bg-muted/50 text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
           <tr>
             {head.map((h) => (
               <th

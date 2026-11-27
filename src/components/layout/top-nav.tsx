@@ -16,8 +16,8 @@ import type { NavGroup, NavItem, NavLeaf } from "@/constants/navigation";
 import { cn } from "@/lib/utils";
 
 const BASE =
-  "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap text-[color:var(--hdr-fg)] transition-colors outline-none hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)] focus-visible:ring-2 focus-visible:ring-white/50";
-const ACTIVE = "bg-sidebar-active text-sidebar-active-foreground hover:bg-sidebar-active";
+  "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-[color:var(--hdr-fg)] transition-colors outline-none hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)] focus-visible:ring-2 focus-visible:ring-ring/40";
+const ACTIVE = "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary font-semibold";
 
 function within(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);

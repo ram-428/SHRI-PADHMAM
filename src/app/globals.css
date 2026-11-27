@@ -11,7 +11,7 @@
  * and a restrained primary used for actions and the active menu item.
  */
 :root {
-  --radius: 0.625rem;
+  --radius: 0.75rem;
   --accent-h: 217;
   --accent-s: 86;
   --accent-l: 46;
@@ -23,7 +23,7 @@
   --brand-from: oklch(0.4 0.1 var(--accent-hue));
   --brand-to: oklch(0.36 0.09 var(--accent-hue));
 
-  --background: oklch(0.965 0.006 var(--accent-hue));
+  --background: oklch(0.977 0.003 var(--accent-hue));
   --foreground: oklch(0.23 0.025 var(--accent-hue));
 
   --surface: oklch(0.995 0.002 var(--accent-hue));
@@ -63,8 +63,8 @@
   --info: hsl(var(--accent-h) calc(var(--accent-s) * 1%) calc(var(--accent-l) * 1%));
   --info-foreground: var(--accent-fg-light);
 
-  --border: oklch(0.89 0.012 var(--accent-hue));
-  --input: oklch(0.52 0.018 var(--accent-hue));
+  --border: oklch(0.92 0.007 var(--accent-hue));
+  --input: oklch(0.74 0.012 var(--accent-hue));
   --ring: hsl(var(--accent-h) calc(var(--accent-s) * 1%) calc(var(--accent-l) * 1%));
 
   --sidebar: oklch(0.22 0.028 var(--accent-hue));
@@ -80,7 +80,7 @@
 
   --elevation-card:
     0 1px 2px oklch(0.22 0.02 var(--accent-hue) / 0.04),
-    0 8px 24px -12px oklch(0.22 0.02 var(--accent-hue) / 0.1);
+    0 1px 3px oklch(0.22 0.02 var(--accent-hue) / 0.05);
   --elevation-float:
     0 16px 40px -16px oklch(0.22 0.02 var(--accent-hue) / 0.22);
 
@@ -160,7 +160,7 @@
 
 @theme inline {
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     "Noto Sans", sans-serif;
   --font-mono:
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -389,17 +389,7 @@
 
 @utility app-canvas {
   background-color: var(--color-background);
-  background-image:
-    radial-gradient(
-      ellipse 80% 42% at 0% -8%,
-      color-mix(in oklch, var(--primary) 9%, transparent),
-      transparent 58%
-    ),
-    radial-gradient(
-      ellipse 55% 28% at 100% 0%,
-      color-mix(in oklch, var(--sidebar-active) 8%, transparent),
-      transparent 52%
-    );
+  background-image: none;
 }
 
 @utility workspace-branch-chip {
@@ -481,17 +471,7 @@
 
 .dark .app-canvas {
   background-color: var(--color-background);
-  background-image:
-    radial-gradient(
-      ellipse 80% 42% at 0% -8%,
-      color-mix(in oklch, var(--primary) 14%, transparent),
-      transparent 58%
-    ),
-    radial-gradient(
-      ellipse 55% 28% at 100% 0%,
-      color-mix(in oklch, var(--sidebar-active) 12%, transparent),
-      transparent 52%
-    );
+  background-image: none;
 }
 
 @utility sidebar-canvas {
@@ -1260,20 +1240,22 @@
 
 /* Header follows the accent colour: a light tint in the light theme, a deep shade in the dark theme. */
 .app-chrome-header {
-  --hdr-fg: hsl(var(--accent-h) calc(var(--accent-s) * 1%) 18%);
-  --hdr-hover: hsl(var(--accent-h) calc(var(--accent-s) * 1%) 30% / 0.12);
-  --hdr-chip: #ffffff;
-  --hdr-chip-border: hsl(var(--accent-h) calc(var(--accent-s) * 1%) 85%);
-  background-color: hsl(var(--accent-h) calc(var(--accent-s) * 1%) 92%);
-  border-color: var(--hdr-chip-border);
+  --hdr-fg: var(--foreground);
+  --hdr-hover: var(--muted);
+  --hdr-chip: var(--card);
+  --hdr-chip-border: var(--border);
+  background-color: color-mix(in oklch, var(--card) 92%, transparent);
+  backdrop-filter: saturate(180%) blur(10px);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 2px oklch(0.22 0.02 var(--accent-hue) / 0.03);
 }
 .dark .app-chrome-header {
-  --hdr-fg: oklch(0.97 0.012 var(--accent-hue));
-  --hdr-hover: oklch(1 0 0 / 0.12);
-  --hdr-chip: oklch(1 0 0 / 0.1);
-  --hdr-chip-border: oklch(1 0 0 / 0.18);
-  background-color: hsl(var(--accent-h) calc(var(--accent-s) * 1%) 16%);
-  border-color: oklch(1 0 0 / 0.1);
+  --hdr-fg: var(--foreground);
+  --hdr-hover: oklch(1 0 0 / 0.07);
+  --hdr-chip: oklch(1 0 0 / 0.04);
+  --hdr-chip-border: var(--border);
+  background-color: color-mix(in oklch, var(--card) 92%, transparent);
+  border-bottom: 1px solid var(--border);
 }
 .app-chrome-header .absolute.bg-gradient-to-b {
   display: none;

@@ -31,7 +31,7 @@ export function TableHeader({ className, ...props }: React.ComponentProps<"thead
     <thead
       data-slot="table-header"
       className={cn(
-        "bg-primary [&_tr]:border-border [&_tr]:hover:bg-transparent [&_tr]:border-b",
+        "bg-muted/50 [&_tr]:border-border [&_tr]:hover:bg-transparent [&_tr]:border-b",
         className,
       )}
       {...props}
@@ -67,7 +67,7 @@ export function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "bg-primary text-primary-foreground h-11 px-4 text-left align-middle text-[11px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase first:rounded-tl-lg last:rounded-tr-lg",
+        "bg-muted/50 text-muted-foreground h-11 px-4 text-left align-middle text-[11px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase first:rounded-tl-lg last:rounded-tr-lg",
         className,
       )}
       {...props}

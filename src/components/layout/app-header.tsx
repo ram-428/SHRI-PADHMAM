@@ -46,7 +46,7 @@ export function AppHeader({ user, navItems, companyName, logoUrl, branches, sele
         <Link
           href={ROUTES.DASHBOARD}
           aria-label="Dashboard"
-          className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none"
+          className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
         >
           <svg viewBox="0 0 40 40" className="size-9" role="img" aria-hidden="true">
             <rect width="40" height="40" rx="10" className="fill-primary" />
