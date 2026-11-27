@@ -692,7 +692,7 @@ function Table({
   return (
     <div className="border-border overflow-x-auto rounded-lg border">
       <table className="w-full min-w-[640px] text-sm">
-        <thead className="bg-muted/50 text-muted-foreground text-left text-xs uppercase">
+        <thead className="table-head-color text-left text-xs uppercase">
           <tr>
             {head.map((h) => (
               <th key={h} className="px-3 py-2 font-semibold">

@@ -192,9 +192,11 @@ export function UserFormDialog({
 
     const created = result.data as CreateUserResult;
     onSuccess(
-      created.mailDelivered === false && created.temporaryPassword
-        ? SUCCESS_MESSAGES.USER_WELCOME_LOCAL
-        : SUCCESS_MESSAGES.USER_WELCOME_SENT,
+      created.mailDelivered
+        ? SUCCESS_MESSAGES.USER_WELCOME_SENT
+        : created.mailConfigured
+          ? USER_MESSAGES.WELCOME_EMAIL_FAILED
+          : SUCCESS_MESSAGES.USER_WELCOME_LOCAL,
       created.temporaryPassword
         ? {
             email: created.email,

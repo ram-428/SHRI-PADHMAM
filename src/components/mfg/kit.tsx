@@ -672,7 +672,7 @@ export function DataGrid<T>({
     <div className="space-y-3">
       <div className="border-border overflow-x-auto rounded-lg border">
         <table className="w-full min-w-max border-collapse text-sm">
-          <thead className="bg-muted/50 text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+          <thead className="table-head-color text-[11px] font-semibold tracking-wide uppercase">
             <tr>
               {visible.map((c) => (
                 <th
@@ -805,7 +805,7 @@ export function MiniTable({
   return (
     <div className="border-border overflow-x-auto rounded-lg border">
       <table className="w-full min-w-max border-collapse text-sm">
-        <thead className="bg-muted/50 text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+        <thead className="table-head-color text-[11px] font-semibold tracking-wide uppercase">
           <tr>
             {head.map((h) => (
               <th
