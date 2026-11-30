@@ -214,10 +214,29 @@ describe("masters (prototype v13)", () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const ok = await save({ slug: "items", values: { type: "Raw Material", name: "Soda Ash", uom: "kg" } });
     expect(ok.success && ok.data.id).toBe("ITM0038");
-    expect(errorOf(await save({ slug: "items", values: { type: "Finished Goods", name: "FG without family", uom: "Case" } }))).toBe("Choose Product Category for Finished Goods.");
+    expect(errorOf(await save({ slug: "items", values: { type: "Finished Goods", name: "FG without family", uom: "Case" } }))).toBe("Choose a Product Category for Finished Goods.");
     expect(errorOf(await save({ slug: "items", values: { type: "Finished Goods", name: "Dup FER", uom: "Case", family: "Floor Cleaner", fer: "413438" } }))).toBe("SAP FER Code already exists.");
     // An item with a characteristics mapping cannot move to a category without specifications.
     expect(errorOf(await save({ slug: "items", id: "ITM0029", values: { type: "Spare Parts", name: "Floral Fragrance", uom: "kg" } }))).toMatch(/Item Characteristics Mapping/);
+  });
+
+  it("offers and accepts only the product categories mapped to the item's category", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { getLookups } = await import("@/server/services/masters");
+    // Prototype families belong to Finished Goods.
+    expect((await getLookups()).productCategories.every((c) => c.itemCategory === "Finished Goods")).toBe(true);
+
+    // Map a new family to Raw Material; an FG item cannot use it, a Raw Material item must.
+    expect((await save({ slug: "product-categories", values: { itemCategory: "Raw Material", name: "Fragrances" } })).success).toBe(true);
+    expect(errorOf(await save({ slug: "items", values: { type: "Finished Goods", name: "FG wrong family", uom: "Case", family: "Fragrances" } }))).toMatch(/mapped to Finished Goods/);
+    expect(errorOf(await save({ slug: "items", values: { type: "Raw Material", name: "RM without family", uom: "kg" } }))).toBe("Choose a Product Category for Raw Material.");
+    expect((await save({ slug: "items", values: { type: "Raw Material", name: "Lemon Oil", uom: "kg", family: "Fragrances" } })).success).toBe(true);
+    // Categories with no mapped family (e.g. Spare Parts) need none.
+    expect((await save({ slug: "items", values: { type: "Spare Parts", name: "Bearing", uom: "No" } })).success).toBe(true);
+    // A family in use cannot be moved to another item category.
+    const { listMaster } = await import("@/server/services/masters");
+    const fragrances = (await listMaster("product-categories")).find((c) => c.name === "Fragrances")!;
+    expect(errorOf(await save({ slug: "product-categories", id: fragrances.id, values: { itemCategory: "Finished Goods", name: "Fragrances" } }))).toMatch(/use this product category/);
   });
 
   it("maps characteristics to an item in Item Characteristics Mapping", async () => {

@@ -71,7 +71,7 @@ export async function seedMastersOnce(col: Collections): Promise<void> {
     ["Metre", "Meter"],
   ].map(([name, symbol], i) => ({ id: code("UOM", i + 1), name, symbol })));
   await put("item-categories", ["Raw Material", "Packing Material", "Bulk Chemical", "Semi-Finished Goods", "Finished Goods", "Spare Parts"].map((name, i) => ({ id: code("IC", i + 1), name })));
-  await put("product-categories", ["Floor Cleaner", "Glass Cleaner", "Kitchen Cleaner", "Toilet Cleaner"].map((name, i) => ({ id: code("PC", i + 1), name })));
+  await put("product-categories", ["Floor Cleaner", "Glass Cleaner", "Kitchen Cleaner", "Toilet Cleaner"].map((name, i) => ({ id: code("PC", i + 1), name, itemCategory: "Finished Goods" })));
   await put("characteristics", CHARACTERISTICS.map((name, i) => ({ id: code("CH", i + 1), name })));
 
   const fragranceSpecs = [
@@ -165,4 +165,9 @@ export async function moveItemSpecsToMappings(col: Collections): Promise<void> {
     }
     await col.master("items").updateOne({ id: item.id }, { $unset: { specifications: "" } });
   }
+}
+
+/** Product families created before they had an Item Category belong to Finished Goods. Safe to run on every start. */
+export async function mapProductCategoriesToItemCategory(col: Collections): Promise<void> {
+  await col.master("product-categories").updateMany({ $or: [{ itemCategory: { $exists: false } }, { itemCategory: "" }] }, { $set: { itemCategory: "Finished Goods" } });
 }

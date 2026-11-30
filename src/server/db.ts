@@ -97,9 +97,10 @@ export async function db(): Promise<Collections> {
     await ensureIndexes(col);
     const { seedIfEmpty } = await import("./seed");
     await seedIfEmpty(col);
-    const { moveItemSpecsToMappings, seedMastersOnce } = await import("./masters-seed");
+    const { mapProductCategoriesToItemCategory, moveItemSpecsToMappings, seedMastersOnce } = await import("./masters-seed");
     await seedMastersOnce(col);
     await moveItemSpecsToMappings(col);
+    await mapProductCategoriesToItemCategory(col);
   })().catch((error: unknown) => {
     globalForMongo.__mongoReady = undefined;
     throw error;

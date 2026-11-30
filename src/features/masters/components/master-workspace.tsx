@@ -265,6 +265,8 @@ export function MasterWorkspace({
         if (value === "Financial Year") Object.assign(values, { startMonth: "4", startDay: "1" });
       }
       if (slug === "boms" && key === "type") values.parent = "";
+      // A product family mapped to another item category no longer fits: clear it.
+      if (slug === "items" && key === "type" && !lookups.productCategories.some((c) => c.name === values.family && c.itemCategory === value)) values.family = "";
       return { ...d, values };
     });
   const patch = (next: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...next } : d));
@@ -413,8 +415,11 @@ export function MasterWorkspace({
   // ---------------------------------------------------------------- create / edit popup
   const v = draft.values;
   const isFg = v.type === "Finished Goods";
+  // Product Category appears only when the item's category has product families mapped to it.
+  const hasFamilies = lookups.productCategories.some((c) => c.itemCategory === v.type && c.active);
   const hidden = (key: string) =>
-    (slug === "items" && ["family", "fer", "mrp"].includes(key) && !isFg) ||
+    (slug === "items" && key === "family" && !hasFamilies) ||
+    (slug === "items" && ["fer", "mrp"].includes(key) && !isFg) ||
     (slug === "suppliers" &&
       key === "creditDays" &&
       v.paymentType !== "Credit / Delayed Payment") ||
@@ -490,7 +495,12 @@ export function MasterWorkspace({
         label: c.name,
       }));
     if (t === "cat:product-categories")
-      options = active(lookups.productCategories, value, (r) => r.name).map((c) => ({
+      // Item Master: only the families mapped to the selected Item Category.
+      options = active(
+        lookups.productCategories.filter((c) => c.itemCategory === v.type),
+        value,
+        (r) => r.name,
+      ).map((c) => ({
         value: c.name,
         label: c.name,
       }));
@@ -594,7 +604,7 @@ export function MasterWorkspace({
                     label={label(field)}
                     required={
                       field.required ||
-                      (slug === "items" && field.key === "family" && isFg) ||
+                      (slug === "items" && field.key === "family" && hasFamilies) ||
                       (slug === "suppliers" &&
                         (field.key === "creditDays" || field.key === "advancePercent"))
                     }

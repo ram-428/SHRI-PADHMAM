@@ -219,9 +219,9 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     slug: "product-categories",
     title: "Product Category Master",
     prefix: "PC",
-    fields: [f("name", "Product Family", "text", true)],
-    cols: ["id", "name"],
-    note: "Product families include Floor Cleaner, Glass Cleaner, Kitchen Cleaner and Toilet Cleaner. Used only for finished goods.",
+    fields: [f("itemCategory", "Item Category", "cat:item-categories", true), f("name", "Product Family", "text", true)],
+    cols: ["id", "name", "itemCategory"],
+    note: "Product families (e.g. Floor Cleaner, Glass Cleaner) are mapped to an Item Category. In Item Master, the Product Category list shows only the families mapped to the item's category.",
   },
   boms: {
     slug: "boms",
@@ -325,7 +325,8 @@ export interface MasterLookups {
   branches: { id: string; name: string; active: boolean }[];
   uoms: { id: string; name: string; symbol: string; active: boolean }[];
   itemCategories: { id: string; name: string; active: boolean }[];
-  productCategories: { id: string; name: string; active: boolean }[];
+  /** `itemCategory` = name of the Item Category the family is mapped to. */
+  productCategories: { id: string; name: string; itemCategory: string; active: boolean }[];
   characteristics: { id: string; name: string; active: boolean }[];
   items: { id: string; name: string; type: string; uom: string; active: boolean }[];
   suppliers: { id: string; name: string; active: boolean }[];

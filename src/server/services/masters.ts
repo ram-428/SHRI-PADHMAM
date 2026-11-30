@@ -123,7 +123,7 @@ export async function getLookups(): Promise<MasterLookups> {
     branches: branches.map((b) => ({ id: b.code, name: b.name, active: b.status === "ACTIVE" })),
     uoms: uoms.map((r) => ({ ...pick(r), symbol: text(r.symbol) })),
     itemCategories: itemCategories.map(pick),
-    productCategories: productCategories.map(pick),
+    productCategories: productCategories.map((r) => ({ ...pick(r), itemCategory: text(r.itemCategory) })),
     characteristics: characteristics.map(pick),
     items: items.map((r) => ({ ...pick(r), type: text(r.type), uom: text(r.uom) })),
     suppliers: suppliers.map(pick),
@@ -220,8 +220,18 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
     case "product-categories": {
       checkFields(slug, vals);
       await uniqueName(slug, text(vals.name), id, "This category already exists.");
-      // Items store the category name, so a rename is applied to them too.
-      if (existing && existing.name !== vals.name) await col.master("items").updateMany({ [slug === "item-categories" ? "type" : "family"]: existing.name }, { $set: { [slug === "item-categories" ? "type" : "family"]: vals.name } });
+      if (slug === "product-categories") {
+        if (!(await all("item-categories")).some((c) => c.name === vals.itemCategory)) fail("Choose an Item Category from the Item Category Master.");
+        // Items already in this family must stay in the mapped item category.
+        if (existing && existing.itemCategory !== vals.itemCategory && (await col.master("items").countDocuments({ family: existing.name, type: { $ne: vals.itemCategory } })) > 0) {
+          fail(`Items of category ${text(existing.itemCategory)} use this product category. Change those items first.`);
+        }
+      }
+      // Items (and product families) store the category name, so a rename is applied to them too.
+      if (existing && existing.name !== vals.name) {
+        await col.master("items").updateMany({ [slug === "item-categories" ? "type" : "family"]: existing.name }, { $set: { [slug === "item-categories" ? "type" : "family"]: vals.name } });
+        if (slug === "item-categories") await col.master("product-categories").updateMany({ itemCategory: existing.name }, { $set: { itemCategory: vals.name } });
+      }
       return {};
     }
     case "characteristics": {
@@ -278,13 +288,17 @@ async function validateItem(id: string, vals: Record<string, unknown>) {
   const [categories, families, uoms, items] = await Promise.all([all("item-categories"), all("product-categories"), all("uoms"), all("items")]);
   if (!categories.some((c) => c.name === vals.type)) fail("Choose an Item Category from the Item Category Master.");
   if (!uoms.some((u) => u.symbol === vals.uom)) fail("Choose a UOM from the Unit of Measure Master.");
+  // Product Category: only families mapped to this item category; required when the category has any.
+  const mapped = families.filter((c) => c.itemCategory === vals.type && c.active !== false);
+  if (!mapped.length) vals.family = "";
+  else {
+    if (!vals.family) fail(`Choose a Product Category for ${String(vals.type)}.`);
+    if (!families.some((c) => c.name === vals.family && c.itemCategory === vals.type)) fail(`Choose a Product Category mapped to ${String(vals.type)} in the Product Category Master.`);
+  }
+  // SAP FER Code and MRP apply to finished goods only.
   if (vals.type !== "Finished Goods") {
-    vals.family = "";
     vals.fer = "";
     vals.mrp = "";
-  } else {
-    if (!vals.family) fail("Choose Product Category for Finished Goods.");
-    if (!families.some((c) => c.name === vals.family)) fail("Choose a Product Category from the Product Category Master.");
   }
   if (vals.fer && items.some((x) => x.id !== id && x.fer === vals.fer)) fail("SAP FER Code already exists.");
   // An item with characteristics must stay in a category that carries specifications.
@@ -523,9 +537,10 @@ async function usedBy(slug: MasterSlug, record: MasterDoc): Promise<string | nul
     case "uoms":
       return (await count("items", { uom: record.symbol })) ? "Items use this UOM." : null;
     case "item-categories":
-      return (await count("items", { type: record.name })) ? "Items belong to this category." : null;
+      if (await count("items", { type: record.name })) return "Items belong to this category.";
+      return (await count("product-categories", { itemCategory: record.name })) ? "Product categories are mapped to it." : null;
     case "product-categories":
-      return (await count("items", { family: record.name })) ? "Finished-goods items belong to this product category." : null;
+      return (await count("items", { family: record.name })) ? "Items belong to this product category." : null;
     case "characteristics":
       return (await count("item-characteristics", { "specifications.characteristicId": id })) ? "It is mapped to an item in Item Characteristics Mapping." : null;
     case "items":
