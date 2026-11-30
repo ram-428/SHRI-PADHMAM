@@ -120,10 +120,23 @@ describe("administration", () => {
     expect((await saveRolePermissionsAction({ rolePublicId: superAdmin.publicId, keys: [] })).success).toBe(false);
   });
 
+  it("hides the Super Admin from the Users list, its role filter and the export", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { listUsers, exportUsers } = await import("@/server/services/users");
+    const { db } = await import("@/server/db");
+    const superRole = (await (await db()).roles.findOne({ isSuperAdmin: true }))!;
+    expect((await listUsers({})).items.some((u) => u.isSuperAdmin)).toBe(false);
+    expect((await listUsers({ role: superRole.publicId })).items).toHaveLength(0);
+    expect((await exportUsers({})).csv).not.toContain("admin@test.local");
+  });
+
   it("never lets the user form create a second Super Admin", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const options = await (await import("@/server/services/users")).getAssignmentOptions();
-    const superRole = options.roles.find((r) => r.isSuperAdmin)!;
+    // The Super Admin role is not offered on the Users screen at all; a crafted request is still refused.
+    expect(options.roles.some((r) => r.isSuperAdmin)).toBe(false);
+    const { db } = await import("@/server/db");
+    const superRole = (await (await db()).roles.findOne({ isSuperAdmin: true }))!;
     const { createUserAction } = await import("@/features/users/actions");
     const result = await createUserAction({ employeeCode: "EMP9100", firstName: "Second", lastName: "Admin", email: "second@test.local", phone: "", joinDate: "", branchPublicId: options.branches[0]!.publicId, rolePublicId: superRole.publicId });
     expect(result.success).toBe(false);
@@ -374,7 +387,7 @@ describe("header branch selection", () => {
     expect((await listUsers({}, other.publicId)).items.every((u) => u.branch.publicId === other.publicId)).toBe(true);
 
     const home = await listUsers({}, actor.user.branch.publicId);
-    expect(home.items.some((u) => u.email === "admin@test.local")).toBe(true);
+    expect(home.items.some((u) => u.email === "admin@test.local")).toBe(false); // the Super Admin is never listed
     expect(home.items.every((u) => u.branch.code === "HO")).toBe(true);
     await selectBranchAction({ publicId: actor.user.branch.publicId });
   });

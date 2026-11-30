@@ -52,14 +52,21 @@ function toDetail(u: UserDoc, role: RoleDoc | undefined, branch: BranchDoc | und
   };
 }
 
-function userFilter(search: string | undefined, status: string | undefined, rolePublicId: string | undefined, branchPublicId?: string): Filter<UserDoc> {
+/** Public ids of the Super Admin role(s). The Super Admin is managed with `pnpm superadmin`, not on the Users screen. */
+async function superAdminRoleIds(): Promise<string[]> {
+  return (await (await db()).roles.find({ isSuperAdmin: true }, { projection: { publicId: 1 } }).toArray()).map((r) => r.publicId);
+}
+
+/** Users-screen filter. The Super Admin is never listed or exported. */
+async function userFilter(search: string | undefined, status: string | undefined, rolePublicId: string | undefined, branchPublicId?: string): Promise<Filter<UserDoc>> {
   const filter: Filter<UserDoc> = {};
+  const hidden = await superAdminRoleIds();
   if (search) {
     const rx = new RegExp(escapeRegex(search), "i");
     filter.$or = [{ firstName: rx }, { lastName: rx }, { email: rx }, { employeeCode: rx }];
   }
   if (status) filter.status = status as UserDoc["status"];
-  if (rolePublicId) filter.rolePublicId = rolePublicId;
+  filter.rolePublicId = rolePublicId ? (hidden.includes(rolePublicId) ? { $in: [] } : rolePublicId) : { $nin: hidden };
   if (branchPublicId) filter.branchPublicId = branchPublicId;
   return filter;
 }
@@ -71,7 +78,7 @@ export async function listUsers(params: RawSearchParams, branchPublicId?: string
   const col = await db();
   const pagination = resolvePagination(params);
   const sort = resolveSort(params, SORT_FIELDS, "createdAt");
-  const filter = userFilter(resolveSearchTerm(params), resolveAllowedValue(params, TABLE_QUERY_KEYS.STATUS, RECORD_STATUS_VALUES), resolveQueryValue(params, TABLE_QUERY_KEYS.ROLE), branchPublicId);
+  const filter = await userFilter(resolveSearchTerm(params), resolveAllowedValue(params, TABLE_QUERY_KEYS.STATUS, RECORD_STATUS_VALUES), resolveQueryValue(params, TABLE_QUERY_KEYS.ROLE), branchPublicId);
   const [docs, total, maps] = await Promise.all([
     col.users.find(filter).sort({ [sort.sortBy]: sort.sortDir === "asc" ? 1 : -1, publicId: 1 }).skip(pagination.skip).limit(pagination.take).toArray(),
     col.users.countDocuments(filter),
@@ -94,7 +101,8 @@ export async function getAssignmentOptions(): Promise<UserAssignmentOptions> {
   const superRoles = roles.filter((r) => r.isSuperAdmin).map((r) => r.publicId);
   return {
     branches: branches.map(({ publicId, code, name }) => ({ publicId, code, name })),
-    roles: roles.map(({ publicId, name, slug, isSuperAdmin }) => ({ publicId, name, slug, isSuperAdmin })),
+    // The Super Admin role is not offered on the Users screen (filter or form).
+    roles: roles.filter((r) => !r.isSuperAdmin).map(({ publicId, name, slug, isSuperAdmin }) => ({ publicId, name, slug, isSuperAdmin })),
     superAdminCount: await col.users.countDocuments({ rolePublicId: { $in: superRoles } }),
   };
 }
@@ -260,7 +268,7 @@ export async function sendUserPasswordReset(actor: ActorContext, publicId: strin
 
 export async function exportUsers(input: ExportUsersInput): Promise<UserExportResult> {
   const col = await db();
-  const filter = userFilter(input.search, input.status, input.rolePublicId, input.branchPublicId);
+  const filter = await userFilter(input.search, input.status, input.rolePublicId, input.branchPublicId);
   const [docs, total, maps] = await Promise.all([col.users.find(filter).sort({ createdAt: -1 }).limit(EXPORT_MAX_ROWS).toArray(), col.users.countDocuments(filter), lookups()]);
   const rows = docs
     .filter((u) => !(input.excludeSuperAdmin && maps.roles.get(u.rolePublicId)?.isSuperAdmin))

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useTransition } from "react";
 
@@ -9,6 +10,7 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { TopNav } from "@/components/layout/top-nav";
 import { UserMenu } from "@/components/layout/user-menu";
 import type { NavItem } from "@/constants/navigation";
+import { BRAND_LOGO, BRAND_NAME } from "@/constants/brand";
 import { ROUTES } from "@/constants/routes";
 import { signOutAction } from "@/features/auth/actions";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
@@ -41,25 +43,17 @@ export function AppHeader({ user, navItems, companyName, logoUrl, branches, sele
   return (
     <header className="app-chrome-header sticky top-0 z-30 shrink-0 px-3 py-2 sm:px-4">
       <div className="flex min-h-12 items-center gap-3">
-        <MobileNav items={navItems} companyName={companyName} logoUrl={logoUrl} />
+        <MobileNav items={navItems} companyName={companyName} logoUrl={logoUrl ?? BRAND_LOGO} />
 
         <Link
           href={ROUTES.DASHBOARD}
           aria-label="Dashboard"
           className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
         >
-          <svg viewBox="0 0 40 40" className="size-9" role="img" aria-hidden="true">
-            <rect width="40" height="40" rx="10" className="fill-primary" />
-            <path
-              d="M20 8 31 14v12L20 32 9 26V14z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinejoin="round"
-              className="text-white"
-            />
-            <circle cx="20" cy="20" r="4" className="fill-white" />
-          </svg>
+          {/* Transparent logo; in dark mode it sits on a white tile so the navy letters stay readable. */}
+          <span className="flex size-12 shrink-0 items-center justify-center dark:rounded-xl dark:bg-white dark:p-1">
+            <Image src={BRAND_LOGO} alt={BRAND_NAME} width={96} height={96} className="size-full object-contain" priority />
+          </span>
           <span className="hidden text-sm leading-tight font-bold tracking-wide text-[color:var(--hdr-fg)] uppercase sm:block">
             Shri
             <br />

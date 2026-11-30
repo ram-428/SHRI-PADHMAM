@@ -22,7 +22,18 @@ export function dbName(): string {
 }
 
 function client(): Promise<MongoClient> {
-  globalForMongo.__mongoClient ??= new MongoClient(mongoUri(), { maxPoolSize: 10 }).connect();
+  // Give up after 10 s (instead of 30 s) so a blocked network shows up as a clear error, and
+  // forget a failed attempt so the next request retries instead of failing forever.
+  globalForMongo.__mongoClient ??= new MongoClient(mongoUri(), { maxPoolSize: 10, serverSelectionTimeoutMS: 10_000 })
+    .connect()
+    .catch((error: unknown) => {
+      globalForMongo.__mongoClient = undefined;
+      console.error(
+        "[db] Cannot connect to MongoDB. Check MONGODB_URI and that the database allows connections from this server (MongoDB Atlas › Network Access).",
+        error instanceof Error ? error.message : error,
+      );
+      throw error;
+    });
   return globalForMongo.__mongoClient;
 }
 
