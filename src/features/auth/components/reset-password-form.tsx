@@ -75,7 +75,7 @@ export function ResetPasswordForm({ token, policy }: ResetPasswordFormProps) {
   });
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
       <input type="hidden" {...register("token")} />
 
       {formError ? (

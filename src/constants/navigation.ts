@@ -95,7 +95,6 @@ export const NAVIGATION: readonly NavItem[] = [
     icon: "settings",
     children: [
       { kind: "link", label: "General Settings", href: ROUTES.SETTINGS_GENERAL, icon: "settings" },
-      { kind: "link", label: "Company Details", href: ROUTES.SETTINGS_COMPANY, icon: "company-details" },
       { kind: "link", label: "Profile", href: ROUTES.PROFILE, icon: "profile" },
       { kind: "link", label: "Security", href: ROUTES.SETTINGS_SECURITY, icon: "security" },
     ],

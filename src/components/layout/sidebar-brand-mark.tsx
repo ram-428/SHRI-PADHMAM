@@ -15,7 +15,7 @@ export function SidebarBrandMark({ companyName, logoUrl }: SidebarBrandMarkProps
       {logoUrl ? (
         // User-uploaded files in /public/uploads; next/image is not used for local blobs.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={logoUrl} alt="" className="size-full object-cover" />
+        <img src={logoUrl} alt="" className="size-full bg-white object-contain p-0.5" />
       ) : (
         mark
       )}

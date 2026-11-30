@@ -36,7 +36,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       <NavigationProgress />
       <div className="app-canvas flex min-h-dvh">
         <div className="flex min-w-0 flex-1 flex-col">
-          <AppHeader user={actor.user} navItems={NAVIGATION} companyName={brand.name ?? "Shri Padhmam"} logoUrl={brand.logoUrl} branches={branches} selectedBranchPublicId={selected.publicId} />
+          <AppHeader user={actor.user} navItems={NAVIGATION} companyName={brand.name ?? "Shri Padhmam"} logoUrl={null} branches={branches} selectedBranchPublicId={selected.publicId} />
           <main id="main-content" className="flex-1">
             <Suspense fallback={<PageFallback />}>{children}</Suspense>
           </main>

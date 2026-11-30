@@ -75,7 +75,7 @@ export function ChangePasswordForm({ forced = false, policy }: ChangePasswordFor
   });
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
       {forced ? (
         <div
           role="status"
