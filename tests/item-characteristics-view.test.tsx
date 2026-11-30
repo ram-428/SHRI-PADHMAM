@@ -10,8 +10,8 @@ vi.mock("@/features/masters/actions", () => ({ saveMasterAction: vi.fn(), delete
 const lookups: MasterLookups = {
   company: { id: "SPM", name: "Shri Padhmam" },
   branches: [],
-  uoms: [{ id: "UOM0001", name: "Kilogram", symbol: "kg", active: true }],
-  itemCategories: [{ id: "IC0001", name: "Raw Material", active: true }],
+  uoms: [{ id: "UOM0001", name: "Kilogram", symbol: "kg", decimals: 3, active: true }],
+  itemCategories: [{ id: "IC0001", name: "Raw Material", qcCharacteristics: true, active: true }],
   productCategories: [],
   characteristics: [],
   items: [],

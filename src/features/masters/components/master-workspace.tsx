@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Children,
+  Fragment,
   cloneElement,
   isValidElement,
   useState,
@@ -37,7 +38,7 @@ import { deleteMasterAction, saveMasterAction } from "../actions";
 import {
   INDIAN_STATES,
   MASTER_DEFS,
-  SPEC_APPLICABLE,
+  uomDecimals,
   type BomLine,
   type ComponentRow,
   type DependencyRow,
@@ -57,6 +58,15 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
   label: new Date(2026, i, 1).toLocaleString("en-US", { month: "long" }),
 }));
 const text = (v: unknown) => String(v ?? "");
+
+/** Keeps at most `dp` digits after the decimal point (0 = whole numbers only). */
+function limitDecimals(value: string, dp: number): string {
+  const [whole = "", fraction] = value.split(".");
+  if (fraction === undefined) return value;
+  return dp === 0 ? whole : `${whole}.${fraction.slice(0, dp)}`;
+}
+const decimalsHint = (dp: number) =>
+  dp === 0 ? "whole numbers only" : `up to ${dp} decimal place${dp === 1 ? "" : "s"}`;
 const EQUIP_TABS = [
   "Equipment Details",
   "Maintenance Schedules",
@@ -164,7 +174,9 @@ export function MasterWorkspace({
           );
         }
         return (
-          <span className={key === "id" || key === "itemCode" ? "font-medium tabular-nums" : undefined}>
+          <span
+            className={key === "id" || key === "itemCode" ? "font-medium tabular-nums" : undefined}
+          >
             {cellText(key, r[key])}
           </span>
         );
@@ -265,6 +277,13 @@ export function MasterWorkspace({
         if (value === "Financial Year") Object.assign(values, { startMonth: "4", startDay: "1" });
       }
       if (slug === "boms" && key === "type") values.parent = "";
+      // A product family mapped to another item category no longer fits: clear it.
+      if (
+        slug === "items" &&
+        key === "type" &&
+        !lookups.productCategories.some((c) => c.name === values.family && c.itemCategory === value)
+      )
+        values.family = "";
       return { ...d, values };
     });
   const patch = (next: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...next } : d));
@@ -413,8 +432,14 @@ export function MasterWorkspace({
   // ---------------------------------------------------------------- create / edit popup
   const v = draft.values;
   const isFg = v.type === "Finished Goods";
+  // Product Category appears only when the item's category has product families mapped to it.
+  const hasFamilies = lookups.productCategories.some((c) => c.itemCategory === v.type && c.active);
+  /** Item categories whose items may have QC characteristics (Item Category Master setting). */
+  const qcCategory = (name: string) =>
+    lookups.itemCategories.find((c) => c.name === name)?.qcCharacteristics !== false;
   const hidden = (key: string) =>
-    (slug === "items" && ["family", "fer", "mrp"].includes(key) && !isFg) ||
+    (slug === "items" && key === "family" && !hasFamilies) ||
+    (slug === "items" && ["fer", "mrp"].includes(key) && !isFg) ||
     (slug === "suppliers" &&
       key === "creditDays" &&
       v.paymentType !== "Credit / Delayed Payment") ||
@@ -431,6 +456,23 @@ export function MasterWorkspace({
     if (t === "india") return <Input value="India" readOnly disabled />;
     if (t === "textarea")
       return <Textarea value={value} disabled={readOnly} onChange={(e) => set(e.target.value)} />;
+    if (t === "phone")
+      return (
+        <Input
+          value={value}
+          disabled={readOnly}
+          type="tel"
+          inputMode="tel"
+          maxLength={16}
+          placeholder="10–15 digits, e.g. 9876543210"
+          // Digits only, with an optional leading "+", at most 15 digits.
+          onChange={(e) => {
+            const raw = e.target.value.replace(/[^\d+]/g, "");
+            const plus = raw.startsWith("+") ? "+" : "";
+            set(plus + raw.replace(/\+/g, "").slice(0, 15));
+          }}
+        />
+      );
     if (t === "pincode")
       return (
         <Input
@@ -490,7 +532,12 @@ export function MasterWorkspace({
         label: c.name,
       }));
     if (t === "cat:product-categories")
-      options = active(lookups.productCategories, value, (r) => r.name).map((c) => ({
+      // Item Master: only the families mapped to the selected Item Category.
+      options = active(
+        lookups.productCategories.filter((c) => c.itemCategory === v.type),
+        value,
+        (r) => r.name,
+      ).map((c) => ({
         value: c.name,
         label: c.name,
       }));
@@ -503,7 +550,7 @@ export function MasterWorkspace({
       // Items whose category carries specifications, not already mapped in another record.
       const mapped = new Set(records.filter((r) => r.id !== draft?.id).map((r) => String(r.item)));
       options = lookups.items
-        .filter((i) => (SPEC_APPLICABLE as readonly string[]).includes(i.type))
+        .filter((i) => qcCategory(i.type))
         .filter((i) => i.id === value || (i.active && !mapped.has(i.id)))
         .map((i) => ({ value: i.id, label: i.name }));
     }
@@ -530,7 +577,13 @@ export function MasterWorkspace({
         step={t === "number" ? "any" : undefined}
         value={value}
         disabled={readOnly || dayLocked}
-        onChange={(e) => set(e.target.value)}
+        onChange={(e) =>
+          set(
+            slug === "boms" && field.key === "qty"
+              ? limitDecimals(e.target.value, uomDecimals(lookups.uoms, bomUnit))
+              : e.target.value,
+          )
+        }
       />
     );
   }
@@ -580,35 +633,37 @@ export function MasterWorkspace({
             </Field>
             {def.fields.map((field) =>
               hidden(field.key) ? null : (
-                <div
-                  key={field.key}
-                  className={cn(field.type === "textarea" && "sm:col-span-2 lg:col-span-3")}
-                >
+                <Fragment key={field.key}>
+                  {/* Section heading on its own full-width row, so the address fields stay aligned. */}
                   {slug === "suppliers" &&
                   (field.key === "corpAddress1" || field.key === "factoryAddress1") ? (
-                    <h3 className="border-border mb-3 border-t pt-4 text-sm font-semibold">
+                    <h3 className="border-border col-span-full mt-2 border-t pt-4 text-sm font-semibold">
                       {field.key === "corpAddress1" ? "Corporate Address" : "Factory Address"}
                     </h3>
                   ) : null}
-                  <Field
-                    label={label(field)}
-                    required={
-                      field.required ||
-                      (slug === "items" && field.key === "family" && isFg) ||
-                      (slug === "suppliers" &&
-                        (field.key === "creditDays" || field.key === "advancePercent"))
-                    }
-                    hint={
-                      field.key === "qty" && slug === "boms"
-                        ? `BOM Quantity UOM: ${bomUnit ?? "select an item"}`
-                        : field.type === "singlecompany"
-                          ? "Automatically assigned; one company for all branches"
-                          : undefined
-                    }
-                  >
-                    {control(field)}
-                  </Field>
-                </div>
+                  <div className={cn(field.type === "textarea" && "sm:col-span-2 lg:col-span-3")}>
+                    <Field
+                      label={label(field)}
+                      required={
+                        field.required ||
+                        (slug === "items" && field.key === "family" && hasFamilies) ||
+                        (slug === "suppliers" &&
+                          (field.key === "creditDays" || field.key === "advancePercent"))
+                      }
+                      hint={
+                        field.key === "qty" && slug === "boms"
+                          ? `UOM: ${bomUnit ?? "select an item"}${bomUnit ? ` · ${decimalsHint(uomDecimals(lookups.uoms, bomUnit))}` : ""}`
+                          : field.key === "item" && slug === "item-characteristics"
+                            ? "Lists items whose Item Category has QC Characteristics Applicable = Yes."
+                            : field.type === "singlecompany"
+                              ? "Automatically assigned; one company for all branches"
+                              : undefined
+                      }
+                    >
+                      {control(field)}
+                    </Field>
+                  </div>
+                </Fragment>
               ),
             )}
             <Field label="Status">
@@ -1010,6 +1065,9 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
     if (!entry.type) return setErr("Select Component Item Type.");
     if (!entry.item) return setErr("Select an item.");
     if (!(Number(entry.qty) > 0)) return setErr("Enter a quantity greater than zero.");
+    const dp = uomDecimals(lookups.uoms, item(entry.item)?.uom);
+    if ((entry.qty.split(".")[1] ?? "").length > dp)
+      return setErr(`${item(entry.item)?.uom ?? "This UOM"} allows ${decimalsHint(dp)}.`);
     if (entry.item === draft.values.parent)
       return setErr("Circular BOM: the product cannot be its own component.");
     setErr(null);
@@ -1049,13 +1107,25 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
               ariaLabel="Component item"
             />
           </Field>
-          <Field label="Quantity">
+          <Field
+            label="Quantity"
+            hint={
+              entry.item
+                ? decimalsHint(uomDecimals(lookups.uoms, item(entry.item)?.uom))
+                : undefined
+            }
+          >
             <Input
               type="number"
-              min="0.000001"
-              step="any"
+              min="0"
+              step={String(10 ** -uomDecimals(lookups.uoms, item(entry.item)?.uom))}
               value={entry.qty}
-              onChange={(e) => setEntry((x) => ({ ...x, qty: e.target.value }))}
+              onChange={(e) =>
+                setEntry((x) => ({
+                  ...x,
+                  qty: limitDecimals(e.target.value, uomDecimals(lookups.uoms, item(x.item)?.uom)),
+                }))
+              }
             />
           </Field>
           <Field label="UOM">
@@ -1082,13 +1152,23 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
                 aria-label="Component quantity"
                 className={cn(cellInput, "max-w-28")}
                 type="number"
-                min="0.000001"
-                step="any"
+                min="0"
+                step={String(10 ** -uomDecimals(lookups.uoms, item(l.item)?.uom))}
                 value={l.qty}
                 disabled={readOnly}
                 onChange={(e) =>
                   patch({
-                    lines: lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)),
+                    lines: lines.map((x, j) =>
+                      j === i
+                        ? {
+                            ...x,
+                            qty: limitDecimals(
+                              e.target.value,
+                              uomDecimals(lookups.uoms, item(l.item)?.uom),
+                            ),
+                          }
+                        : x,
+                    ),
                   })
                 }
               />

@@ -50,6 +50,16 @@ const ITEMS: [string, string, string, string, string, string, string][] = [
 
 const CHARACTERISTICS = ["APPEARANCE COLOUR", "ODOR", "SPECIFIC GRAVITY @25°C", "REFRACTIVE INDEX @20°C", "pH VALUE", "PURITY"];
 
+/** Counting units are whole numbers; weights, volumes and lengths allow 3 decimals. */
+function defaultDecimals(symbol: string): number {
+  return ["no", "nos", "number", "case", "pcs", "pc", "box", "each", "ea", "set", "roll"].includes(symbol.trim().toLowerCase()) ? 0 : 3;
+}
+
+/** Prototype rule: QC characteristics are not used for semi-finished goods and spares. */
+function defaultQc(name: string): "Yes" | "No" {
+  return ["semi-finished goods", "spare parts", "spares"].includes(name.trim().toLowerCase()) ? "No" : "Yes";
+}
+
 const code = (prefix: string, n: number) => `${prefix}${String(n).padStart(4, "0")}`;
 
 export async function seedMastersOnce(col: Collections): Promise<void> {
@@ -69,9 +79,9 @@ export async function seedMastersOnce(col: Collections): Promise<void> {
     ["Number", "No"],
     ["Case", "Case"],
     ["Metre", "Meter"],
-  ].map(([name, symbol], i) => ({ id: code("UOM", i + 1), name, symbol })));
-  await put("item-categories", ["Raw Material", "Packing Material", "Bulk Chemical", "Semi-Finished Goods", "Finished Goods", "Spare Parts"].map((name, i) => ({ id: code("IC", i + 1), name })));
-  await put("product-categories", ["Floor Cleaner", "Glass Cleaner", "Kitchen Cleaner", "Toilet Cleaner"].map((name, i) => ({ id: code("PC", i + 1), name })));
+  ].map(([name, symbol], i) => ({ id: code("UOM", i + 1), name, symbol, decimals: defaultDecimals(symbol!) })));
+  await put("item-categories", ["Raw Material", "Packing Material", "Bulk Chemical", "Semi-Finished Goods", "Finished Goods", "Spare Parts"].map((name, i) => ({ id: code("IC", i + 1), name, qcCharacteristics: defaultQc(name) })));
+  await put("product-categories", ["Floor Cleaner", "Glass Cleaner", "Kitchen Cleaner", "Toilet Cleaner"].map((name, i) => ({ id: code("PC", i + 1), name, itemCategory: "Finished Goods" })));
   await put("characteristics", CHARACTERISTICS.map((name, i) => ({ id: code("CH", i + 1), name })));
 
   const fragranceSpecs = [
@@ -164,5 +174,20 @@ export async function moveItemSpecsToMappings(col: Collections): Promise<void> {
       await mappings.insertOne({ id: code("ICM", Math.max(0, ...ids) + 1), item: item.id, specifications: item.specifications, active: true, createdAt: now, updatedAt: now } as MasterDoc);
     }
     await col.master("items").updateOne({ id: item.id }, { $unset: { specifications: "" } });
+  }
+}
+
+/** Product families created before they had an Item Category belong to Finished Goods. Safe to run on every start. */
+export async function mapProductCategoriesToItemCategory(col: Collections): Promise<void> {
+  await col.master("product-categories").updateMany({ $or: [{ itemCategory: { $exists: false } }, { itemCategory: "" }] }, { $set: { itemCategory: "Finished Goods" } });
+}
+
+/** Fill the UOM "Decimal Places" and Item Category "QC Characteristics Applicable" settings on older records. */
+export async function backfillMasterSettings(col: Collections): Promise<void> {
+  for (const u of await col.master("uoms").find({ decimals: { $exists: false } }).toArray()) {
+    await col.master("uoms").updateOne({ id: u.id }, { $set: { decimals: defaultDecimals(String(u.symbol ?? "")) } });
+  }
+  for (const c of await col.master("item-categories").find({ qcCharacteristics: { $exists: false } }).toArray()) {
+    await col.master("item-categories").updateOne({ id: c.id }, { $set: { qcCharacteristics: defaultQc(String(c.name ?? "")) } });
   }
 }

@@ -1,7 +1,15 @@
 "use client";
 
 import { ChevronDownIcon } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/utils";
@@ -42,6 +50,7 @@ export function SearchSelect({
   const wrapper = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const listRef = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ host: HTMLElement; style: CSSProperties } | null>(null);
 
   const indexOfValue = (list: readonly SearchOption[]) => {
@@ -76,19 +85,28 @@ export function SearchSelect({
       };
       setPlace({ host: dialog ?? document.body, style });
     };
+    // Follow the field when the page or popup scrolls — but not when the list itself is
+    // scrolled, or re-positioning would snap the list back to the highlighted option.
+    const onScroll = (event: Event) => {
+      if (listRef.current?.contains(event.target as Node)) return;
+      position();
+    };
     position();
     window.addEventListener("resize", position);
-    window.addEventListener("scroll", position, true);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("resize", position);
-      window.removeEventListener("scroll", position, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [open, disabled]);
 
+  // Bring the highlighted option into view when the list opens or the highlight moves
+  // (keyboard) — never on every re-position, so mouse-wheel scrolling is not undone.
+  const placed = place !== null;
   useEffect(() => {
-    if (!open) return;
+    if (!open || !placed) return;
     optionRefs.current[highlight]?.scrollIntoView?.({ block: "nearest" });
-  }, [open, highlight, place]);
+  }, [open, highlight, placed]);
 
   const shown = useMemo(() => {
     const q = (query ?? "").toLocaleLowerCase().trim();
@@ -168,6 +186,7 @@ export function SearchSelect({
       {open && !disabled && place
         ? createPortal(
             <div
+              ref={listRef}
               id={listId}
               role="listbox"
               style={place.style}
