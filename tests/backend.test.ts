@@ -245,7 +245,7 @@ describe("masters (prototype v13)", () => {
     expect(ok.success && ok.data.id).toBe("ICM0002");
     expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0038" }, specifications: [{ characteristicId: "CH0001", standard: "a" }] }))).toMatch(/already has a characteristics mapping/);
     expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0028" }, specifications: [{ characteristicId: "CH0001", standard: "a" }, { characteristicId: "CH0001", standard: "b" }] }))).toBe("The same Characteristic cannot be mapped twice to one item.");
-    expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0037" }, specifications: [{ characteristicId: "CH0001", standard: "a" }] }))).toMatch(/apply only to/);
+    expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0037" }, specifications: [{ characteristicId: "CH0001", standard: "a" }] }))).toMatch(/not applicable to Spare Parts/);
     expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0028" }, specifications: [{ characteristicId: "CH0001", standard: "" }] }))).toMatch(/enter its Standard/);
     expect(errorOf(await save({ slug: "item-characteristics", values: { item: "ITM0028" }, specifications: [] }))).toBe("Map at least one Characteristic.");
   });
@@ -257,6 +257,38 @@ describe("masters (prototype v13)", () => {
     const { listMaster } = await import("@/server/services/masters");
     const mapping = (await listMaster("item-characteristics")).find((m) => m.item === "ITM0029")!;
     expect((mapping.specifications as { characteristic: string }[]).map((s) => s.characteristic)).toContain("ODOUR");
+  });
+
+  it("bug fixes: phone length, QC setting per item category, BOM decimals per UOM", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    // 3. Phone numbers: 10–15 digits (optional +).
+    const supplier = { name: "Phone Test Supplier", primaryName: "Ravi", primaryEmail: "ravi@test.local", paymentType: "Credit / Delayed Payment", creditDays: "30", corpAddress1: "1 Main Rd", corpCity: "Hosur", corpState: "Tamil Nadu", corpPincode: "635126", factoryAddress1: "2 Main Rd", factoryCity: "Hosur", factoryState: "Tamil Nadu", factoryPincode: "635126" };
+    expect(errorOf(await save({ slug: "suppliers", values: { ...supplier, primaryPhone: "98765" } }))).toMatch(/10 to 15 digits/);
+    expect(errorOf(await save({ slug: "suppliers", values: { ...supplier, primaryPhone: "1234567890123456" } }))).toMatch(/10 to 15 digits/);
+    expect((await save({ slug: "suppliers", values: { ...supplier, primaryPhone: "+919876543210" } })).success).toBe(true);
+
+    // 4. Items appear in Item Characteristics Mapping when their category has QC = Yes.
+    const { getLookups, listMaster } = await import("@/server/services/masters");
+    const cats = (await getLookups()).itemCategories;
+    expect(cats.find((c) => c.name === "Raw Material")?.qcCharacteristics).toBe(true);
+    expect(cats.find((c) => c.name === "Spare Parts")?.qcCharacteristics).toBe(false);
+    const spares = (await listMaster("item-categories")).find((c) => c.name === "Spare Parts")!;
+    expect((await save({ slug: "item-categories", id: spares.id, values: { name: "Spare Parts", qcCharacteristics: "Yes" } })).success).toBe(true);
+    const mapped = await save({ slug: "item-characteristics", values: { item: "ITM0037" }, specifications: [{ characteristicId: "CH0001", standard: "Black" }] });
+    expect(mapped.success).toBe(true);
+    expect(errorOf(await save({ slug: "item-categories", id: spares.id, values: { name: "Spare Parts", qcCharacteristics: "No" } }))).toMatch(/Remove those mappings/);
+    // Clean up so later tests see the original data.
+    const { deleteMasterAction } = await import("@/features/masters/actions");
+    if (mapped.success) await deleteMasterAction({ slug: "item-characteristics", id: mapped.data.id });
+    expect((await save({ slug: "item-categories", id: spares.id, values: { name: "Spare Parts", qcCharacteristics: "No" } })).success).toBe(true);
+
+    // 5. BOM quantities: no more decimals than the UOM allows (kg = 3, No = 0).
+    expect((await getLookups()).uoms.find((u) => u.symbol === "kg")?.decimals).toBe(3);
+    expect((await getLookups()).uoms.find((u) => u.symbol === "No")?.decimals).toBe(0);
+    const bom = (qty: string, lineQty: string, item = "ITM0028") => save({ slug: "boms", values: { type: "Semi-Finished Goods", parent: "ITM0027", qty }, lines: [{ item, qty: lineQty }], active: false });
+    expect(errorOf(await bom("10.000001", "25"))).toMatch(/BOM Quantity: kg allows at most 3 decimal places/);
+    expect(errorOf(await bom("10", "2.5", "ITM0031"))).toMatch(/No allows whole numbers only/);
+    expect((await bom("10.125", "24.5")).success).toBe(true);
   });
 
   it("deletes an unused master record and refuses records still in use", async () => {

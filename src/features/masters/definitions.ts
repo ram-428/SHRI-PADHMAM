@@ -29,9 +29,10 @@ export type MasterSlug = (typeof MASTER_SLUGS)[number];
  * - cat:<slug>   pick a record by name (categories)
  * - symbols      UOM symbol        - bomparent    FG / semi-finished item for a BOM
  * - specitem     item whose category carries characteristic specifications
+ * - phone        10–15 digits, optional leading "+"
  * - indianStates, months, pincode (6-digit), india (fixed "India"), singlecompany (read-only)
  */
-export type FieldType = "text" | "email" | "number" | "date" | "textarea" | "pincode" | "india" | "indianStates" | "months" | "symbols" | "bomparent" | "specitem" | "singlecompany" | `choice:${string}` | `ref:${MasterSlug}` | `cat:${MasterSlug}`;
+export type FieldType = "text" | "email" | "phone" | "number" | "date" | "textarea" | "pincode" | "india" | "indianStates" | "months" | "symbols" | "bomparent" | "specitem" | "singlecompany" | `choice:${string}` | `ref:${MasterSlug}` | `cat:${MasterSlug}`;
 
 export interface MasterField {
   readonly key: string;
@@ -123,9 +124,9 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     slug: "uoms",
     title: "Unit of Measure Master",
     prefix: "UOM",
-    fields: [f("name", "UOM Name", "text", true), f("symbol", "UOM Symbol", "text", true)],
-    cols: ["id", "name", "symbol"],
-    note: "UOM codes are automatic. No Base UOM Label, alternate UOM or conversion factors.",
+    fields: [f("name", "UOM Name", "text", true), f("symbol", "UOM Symbol", "text", true), f("decimals", "Decimal Places", "choice:0|1|2|3", true)],
+    cols: ["id", "name", "symbol", "decimals"],
+    note: "UOM codes are automatic. Decimal Places limits quantities entered in this UOM (e.g. kg = 3 → 10.125; Number = 0 → whole numbers only). No alternate UOM or conversion factors.",
   },
   suppliers: {
     slug: "suppliers",
@@ -135,10 +136,10 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
       f("name", "Supplier Name", "text", true),
       f("gst", "GST Number"),
       f("primaryName", "Contact Person Name", "text", true),
-      f("primaryPhone", "Contact Number", "text", true),
+      f("primaryPhone", "Contact Number", "phone", true),
       f("primaryEmail", "Email Address", "email", true),
       f("secondaryName", "Secondary Contact Person"),
-      f("secondaryPhone", "Secondary Contact Number"),
+      f("secondaryPhone", "Secondary Contact Number", "phone"),
       f("secondaryEmail", "Secondary Contact Email", "email"),
       f("paymentType", "Payment Terms", "choice:Credit / Delayed Payment|Advance Payment", true),
       f("creditDays", "Credit Period (Days)", "number"),
@@ -153,9 +154,9 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     slug: "item-categories",
     title: "Item Category Master",
     prefix: "IC",
-    fields: [f("name", "Item Category Name", "text", true)],
-    cols: ["id", "name"],
-    note: "Classification for Raw Material, Packing Material, Bulk Chemical, Semi-Finished Goods, Finished Goods and Spares.",
+    fields: [f("name", "Item Category Name", "text", true), f("qcCharacteristics", "QC Characteristics Applicable", "choice:Yes|No", true)],
+    cols: ["id", "name", "qcCharacteristics"],
+    note: "Classification for Raw Material, Packing Material, Bulk Chemical, Semi-Finished Goods, Finished Goods and Spares. Items of categories with QC Characteristics Applicable = Yes can be mapped in Item Characteristics Mapping.",
   },
   characteristics: {
     slug: "characteristics",
@@ -204,7 +205,7 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     fields: [
       f("name", "Company Name", "text", true),
       f("contact", "Contact Person Name", "text", true),
-      f("phone", "Contact Number"),
+      f("phone", "Contact Number", "phone"),
       f("email", "Email Address", "email"),
       f("gst", "GST Number"),
       f("billing", "Billing Address", "textarea"),
@@ -270,8 +271,23 @@ export const ERP_DOCUMENTS: readonly (readonly [string, string])[] = [
   ["DC", "Dispatch · Delivery Challan"],
 ];
 
-/** Item categories whose items carry characteristic specifications. */
+/** Default QC-characteristics setting for categories created before the setting existed (prototype rule). */
 export const SPEC_APPLICABLE = ["Raw Material", "Packing Material", "Bulk Chemical", "Finished Goods"] as const;
+
+/** Phone numbers: 10–15 digits, optionally starting with "+". */
+export const PHONE_PATTERN = /^\+?\d{10,15}$/;
+
+/** Decimal places allowed for a UOM symbol (3 when the UOM is not in the master). */
+export function uomDecimals(uoms: readonly { symbol: string; decimals?: number }[], symbol: string | undefined): number {
+  const d = uoms.find((u) => u.symbol === symbol)?.decimals;
+  return typeof d === "number" && d >= 0 ? d : 3;
+}
+
+/** Number of digits after the decimal point in a typed quantity. */
+export function decimalPlaces(value: unknown): number {
+  const fraction = String(value ?? "").trim().split(".")[1];
+  return fraction ? fraction.length : 0;
+}
 
 export type Cell = string | number | boolean | null | undefined;
 export interface SpecRow {
@@ -323,8 +339,9 @@ export interface MasterRecord {
 export interface MasterLookups {
   company: { id: string; name: string } | null;
   branches: { id: string; name: string; active: boolean }[];
-  uoms: { id: string; name: string; symbol: string; active: boolean }[];
-  itemCategories: { id: string; name: string; active: boolean }[];
+  uoms: { id: string; name: string; symbol: string; decimals: number; active: boolean }[];
+  /** `qcCharacteristics` = items of this category can have an Item Characteristics Mapping. */
+  itemCategories: { id: string; name: string; qcCharacteristics: boolean; active: boolean }[];
   /** `itemCategory` = name of the Item Category the family is mapped to. */
   productCategories: { id: string; name: string; itemCategory: string; active: boolean }[];
   characteristics: { id: string; name: string; active: boolean }[];

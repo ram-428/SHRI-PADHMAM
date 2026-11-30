@@ -1,6 +1,6 @@
 import { BRANCH_MESSAGES } from "@/constants/messages";
 import { PERMISSIONS } from "@/constants/permissions";
-import { MASTER_DEFS, SPEC_APPLICABLE, ERP_DOCUMENTS, numberingYear, type BomLine, type ComponentRow, type DependencyRow, type MasterContext, type MasterLookups, type MasterRecord, type MasterSlug, type ScheduleRow, type SpecRow, type SupplierLine } from "@/features/masters/definitions";
+import { MASTER_DEFS, PHONE_PATTERN, ERP_DOCUMENTS, decimalPlaces, uomDecimals, numberingYear, type BomLine, type ComponentRow, type DependencyRow, type MasterContext, type MasterLookups, type MasterRecord, type MasterSlug, type ScheduleRow, type SpecRow, type SupplierLine } from "@/features/masters/definitions";
 import { assertPermission } from "@/lib/authorization";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import type { ActorContext } from "@/types/session";
@@ -121,8 +121,8 @@ export async function getLookups(): Promise<MasterLookups> {
   return {
     company: { id: o.code, name: o.name },
     branches: branches.map((b) => ({ id: b.code, name: b.name, active: b.status === "ACTIVE" })),
-    uoms: uoms.map((r) => ({ ...pick(r), symbol: text(r.symbol) })),
-    itemCategories: itemCategories.map(pick),
+    uoms: uoms.map((r) => ({ ...pick(r), symbol: text(r.symbol), decimals: Number(r.decimals ?? 3) })),
+    itemCategories: itemCategories.map((r) => ({ ...pick(r), qcCharacteristics: r.qcCharacteristics !== "No" })),
     productCategories: productCategories.map((r) => ({ ...pick(r), itemCategory: text(r.itemCategory) })),
     characteristics: characteristics.map(pick),
     items: items.map((r) => ({ ...pick(r), type: text(r.type), uom: text(r.uom) })),
@@ -154,6 +154,8 @@ function checkFields(slug: MasterSlug, input: Record<string, unknown>, optional:
     if (field.type === "email" && !EMAIL.test(value)) fail(`${field.label} is not a valid email address.`);
     if (field.type === "number" && (!Number.isFinite(Number(value)) || Number(value) < 0)) fail(`${field.label} must be a number of zero or more.`);
     if (field.type === "pincode" && !PINCODE.test(value)) fail(`${field.label}: enter a valid 6-digit Indian PIN Code.`);
+    if (field.type === "phone" && !PHONE_PATTERN.test(value.replace(/[\s-]/g, ""))) fail(`${field.label} must be 10 to 15 digits (an optional leading + is allowed).`);
+    if (field.type.startsWith("choice:") && !field.type.slice(7).split("|").includes(value)) fail(`${field.label}: choose one of the listed values.`);
   }
 }
 
@@ -214,12 +216,18 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
       checkFields(slug, vals);
       const clash = (await all("uoms")).find((r) => r.id !== id && (lower(r.name) === lower(vals.name) || lower(r.symbol) === lower(vals.symbol)));
       if (clash) fail("Duplicate UOM Name / Symbol.");
-      return {};
+      return { decimals: Number(vals.decimals) };
     }
     case "item-categories":
     case "product-categories": {
       checkFields(slug, vals);
       await uniqueName(slug, text(vals.name), id, "This category already exists.");
+      if (slug === "item-categories" && existing && vals.qcCharacteristics === "No") {
+        const itemsOfCategory = (await all("items")).filter((i) => i.type === existing.name).map((i) => i.id);
+        if ((await col.master("item-characteristics").countDocuments({ item: { $in: itemsOfCategory } })) > 0) {
+          fail("Items of this category have an Item Characteristics Mapping. Remove those mappings before setting QC Characteristics Applicable to No.");
+        }
+      }
       if (slug === "product-categories") {
         if (!(await all("item-categories")).some((c) => c.name === vals.itemCategory)) fail("Choose an Item Category from the Item Category Master.");
         // Items already in this family must stay in the mapped item category.
@@ -302,7 +310,7 @@ async function validateItem(id: string, vals: Record<string, unknown>) {
   }
   if (vals.fer && items.some((x) => x.id !== id && x.fer === vals.fer)) fail("SAP FER Code already exists.");
   // An item with characteristics must stay in a category that carries specifications.
-  if (!(SPEC_APPLICABLE as readonly string[]).includes(String(vals.type)) && (await (await db()).master("item-characteristics").countDocuments({ item: id })) > 0) {
+  if (categories.find((c) => c.name === vals.type)?.qcCharacteristics === "No" && (await (await db()).master("item-characteristics").countDocuments({ item: id })) > 0) {
     fail("This item has an Item Characteristics Mapping. Remove that mapping before moving it to this category.");
   }
   return {};
@@ -314,7 +322,8 @@ async function validateItemCharacteristics(id: string, vals: Record<string, unkn
   const [items, characteristics, mappings] = await Promise.all([all("items"), all("characteristics"), all("item-characteristics")]);
   const item = items.find((i) => i.id === vals.item);
   if (!item) fail("Choose an Item from the Item Master.");
-  if (!(SPEC_APPLICABLE as readonly string[]).includes(text(item!.type))) fail("Characteristics apply only to Raw Material, Packing Material, Bulk Chemical and Finished Goods items.");
+  const category = (await all("item-categories")).find((c) => c.name === item!.type);
+  if (category?.qcCharacteristics === "No") fail(`QC characteristics are not applicable to ${text(item!.type)} items. Set "QC Characteristics Applicable" to Yes in the Item Category Master first.`);
   if (mappings.some((m) => m.id !== id && m.item === vals.item)) fail("This item already has a characteristics mapping. Open and edit that record.");
   const specs = ((input.specifications ?? []) as SpecRow[]).map((r) => ({ characteristicId: text(r.characteristicId), standard: text(r.standard) }));
   if (!specs.length) fail("Map at least one Characteristic.");
@@ -380,6 +389,15 @@ async function validateBom(id: string, vals: Record<string, unknown>, input: Sav
   if (new Set(lines.map((l) => l.item)).size !== lines.length) fail("A component can appear only once in a BOM.");
   if (lines.some((l) => !(Number(l.qty) > 0))) fail("Every component quantity must be greater than zero.");
   if (lines.some((l) => l.item === vals.parent)) fail("Circular BOM: the product cannot be its own component.");
+  // Quantities may not have more decimals than the item's UOM allows (kg = 3, Number = 0 …).
+  const uoms = await all("uoms");
+  const uomList = uoms.map((u) => ({ symbol: text(u.symbol), decimals: Number(u.decimals ?? 3) }));
+  const checkDecimals = (qty: unknown, itemRec: MasterRecord | undefined, what: string) => {
+    const dp = uomDecimals(uomList, text(itemRec?.uom));
+    if (decimalPlaces(qty) > dp) fail(`${what}: ${text(itemRec?.uom) || "this UOM"} allows ${dp === 0 ? "whole numbers only" : `at most ${dp} decimal place${dp === 1 ? "" : "s"}`} (entered ${text(qty)}).`);
+  };
+  checkDecimals(vals.qty, parent, "BOM Quantity");
+  for (const l of lines) checkDecimals(l.qty, items.find((i) => i.id === l.item), `Quantity of ${text(items.find((i) => i.id === l.item)?.name)}`);
 
   // Circular dependency across BOMs (A uses B, B uses A …).
   const graph = new Map<string, string[]>(boms.filter((b) => b.id !== id && b.active !== false).map((b) => [String(b.parent), ((b.lines ?? []) as BomLine[]).map((l) => l.item)]));
