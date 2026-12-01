@@ -50,7 +50,6 @@ export default async function RolePermissionsPage({ searchParams }: { searchPara
         <RolePermissionsWorkspace
           mode="create"
           matrix={{ roles: matrix.roles, selected: null, grantedKeys: [], readOnly: false }}
-          actorRolePublicId={actor.user.role.publicId}
         />
       </PageContainer>
     );
@@ -63,7 +62,7 @@ export default async function RolePermissionsPage({ searchParams }: { searchPara
 
   return (
     <PageContainer>
-      <RolePermissionsWorkspace key={matrix.selected.publicId} matrix={matrix} actorRolePublicId={actor.user.role.publicId} />
+      <RolePermissionsWorkspace key={matrix.selected.publicId} matrix={matrix} />
     </PageContainer>
   );
 }

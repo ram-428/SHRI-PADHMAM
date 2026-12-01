@@ -71,7 +71,7 @@ import { normalizeSlug } from "@/lib/normalize";
 import { cn } from "@/lib/utils";
 import { useTableParams } from "@/hooks/use-table-params";
 import type { PaginationMeta } from "@/types/pagination";
-import type { MatrixRoleOption, PermissionMatrixData } from "@/types/role-permissions";
+import type { PermissionMatrixData } from "@/types/role-permissions";
 import type { RoleListItem } from "@/types/role";
 import { EMPTY_VALUE_PLACEHOLDER, formatDate } from "@/utils/format";
 
@@ -99,7 +99,6 @@ const MODULE_ICONS: Readonly<Record<PermissionModule, NavIconName>> = {
 
 interface RolePermissionsWorkspaceProps {
   readonly matrix: PermissionMatrixData;
-  readonly actorRolePublicId: string;
   readonly mode?: "create" | "edit";
 }
 
@@ -280,11 +279,7 @@ function switchPartial(state: ReturnType<typeof grantStateFor>): boolean {
   return state === "some";
 }
 
-export function RolePermissionsWorkspace({
-  matrix,
-  actorRolePublicId,
-  mode = "edit",
-}: RolePermissionsWorkspaceProps) {
+export function RolePermissionsWorkspace({ matrix, mode = "edit" }: RolePermissionsWorkspaceProps) {
   const router = useRouter();
   const canEdit = useCan(PERMISSIONS.ROLE_PERMISSIONS.EDIT);
   const creating = mode === "create";
