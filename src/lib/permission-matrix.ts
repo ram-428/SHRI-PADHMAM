@@ -19,6 +19,29 @@ export const MATRIX_ACTION_COLUMNS: readonly PermissionAction[] = (
   Object.values(PERMISSION_ACTIONS) as PermissionAction[]
 ).filter((action) => PERMISSION_CATALOG.some((definition) => definition.actions.includes(action)));
 
+/** Create and Edit share one matrix column. The stored keys stay separate. */
+export const MATRIX_DISPLAY_COLUMNS: readonly PermissionAction[] = MATRIX_ACTION_COLUMNS.filter(
+  (action) => action !== PERMISSION_ACTIONS.CREATE,
+);
+
+export function matrixColumnLabel(action: PermissionAction): string {
+  if (action === PERMISSION_ACTIONS.EDIT) return "Write";
+  return PERMISSION_ACTION_LABELS[action];
+}
+
+/** Actions controlled by one matrix column for this module. */
+export function matrixColumnActions(
+  definition: PermissionModuleDefinition,
+  column: PermissionAction,
+): readonly PermissionAction[] {
+  if (column === PERMISSION_ACTIONS.EDIT) {
+    return definition.actions.filter(
+      (action) => action === PERMISSION_ACTIONS.CREATE || action === PERMISSION_ACTIONS.EDIT,
+    );
+  }
+  return definition.actions.includes(column) ? [column] : [];
+}
+
 export function catalogKeysForModule(
   definition: PermissionModuleDefinition,
 ): readonly PermissionKey[] {
@@ -40,11 +63,17 @@ export function keysEqual(left: readonly string[], right: readonly string[]): bo
 }
 
 export function toggleKey(keys: readonly string[], key: string, granted: boolean): string[] {
+  return toggleKeys(keys, [key], granted);
+}
+
+export function toggleKeys(keys: readonly string[], targets: readonly string[], granted: boolean): string[] {
   const next = new Set(keys);
-  if (granted) {
-    next.add(key);
-  } else {
-    next.delete(key);
+  for (const key of targets) {
+    if (granted) {
+      next.add(key);
+    } else {
+      next.delete(key);
+    }
   }
   return [...next];
 }

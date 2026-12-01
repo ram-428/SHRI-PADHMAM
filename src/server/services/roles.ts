@@ -2,7 +2,7 @@ import type { Filter } from "mongodb";
 
 import { ERROR_MESSAGES, ROLE_MESSAGES, ROLE_PERMISSION_MESSAGES } from "@/constants/messages";
 import { TABLE_QUERY_KEYS } from "@/constants/pagination";
-import { PERMISSIONS, isPermissionKey, type PermissionKey } from "@/constants/permissions";
+import { PERMISSIONS, ALL_PERMISSION_KEYS, isPermissionKey, type PermissionKey } from "@/constants/permissions";
 import { RECORD_STATUS_VALUES } from "@/constants/status";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { normalizeSlug } from "@/lib/normalize";
@@ -32,21 +32,34 @@ async function toDetail(role: RoleDoc, userCounts?: Map<string, number>): Promis
     createdAt: role.createdAt.toISOString(),
     updatedAt: role.updatedAt.toISOString(),
     userCount,
-    permissionCount: role.permissions.length,
+    permissionCount: role.permissions.filter(isPermissionKey).length,
   };
 }
 
-const SORT_FIELDS = ["createdAt", "name", "slug", "status"] as const;
+const SORT_FIELDS = ["updatedAt", "createdAt", "name", "slug", "status"] as const;
 
-export async function listRoles(params: RawSearchParams): Promise<PaginatedResult<RoleListItem>> {
+export async function listRoles(
+  params: RawSearchParams,
+  options?: { readonly assignedOnly?: boolean },
+): Promise<PaginatedResult<RoleListItem>> {
   const col = await db();
   const pagination = resolvePagination(params);
-  const sort = resolveSort(params, SORT_FIELDS, "createdAt");
-  const filter: Filter<RoleDoc> = {};
+  const sort = resolveSort(params, SORT_FIELDS, "updatedAt");
   const search = resolveSearchTerm(params);
   const status = resolveAllowedValue(params, TABLE_QUERY_KEYS.STATUS, RECORD_STATUS_VALUES);
-  if (search) filter.$or = [{ name: new RegExp(escapeRegex(search), "i") }, { description: new RegExp(escapeRegex(search), "i") }];
-  if (status) filter.status = status;
+  const clauses: Filter<RoleDoc>[] = [];
+  if (search) {
+    clauses.push({
+      $or: [{ name: new RegExp(escapeRegex(search), "i") }, { description: new RegExp(escapeRegex(search), "i") }],
+    });
+  }
+  if (status) clauses.push({ status });
+  if (options?.assignedOnly) {
+    clauses.push({
+      $or: [{ isSuperAdmin: true }, { permissions: { $in: [...ALL_PERMISSION_KEYS] } }],
+    });
+  }
+  const filter: Filter<RoleDoc> = clauses.length > 1 ? { $and: clauses } : (clauses[0] ?? {});
   const [docs, total, counts] = await Promise.all([
     col.roles.find(filter).sort({ [sort.sortBy]: sort.sortDir === "asc" ? 1 : -1, publicId: 1 }).skip(pagination.skip).limit(pagination.take).toArray(),
     col.roles.countDocuments(filter),
@@ -119,7 +132,15 @@ export async function deleteRole(actor: ActorContext, publicId: string): Promise
 
 export async function getMatrix(rolePublicId?: string): Promise<PermissionMatrixData> {
   const docs = await (await db()).roles.find().sort({ createdAt: 1 }).toArray();
-  const roles = docs.map(({ publicId, name, slug, isSuperAdmin, isSystem, status }) => ({ publicId, name, slug, isSuperAdmin, isSystem, status }));
+  const roles = docs.map(({ publicId, name, slug, isSuperAdmin, isSystem, status, permissions }) => ({
+    publicId,
+    name,
+    slug,
+    isSuperAdmin,
+    isSystem,
+    status,
+    permissionCount: (permissions ?? []).filter(isPermissionKey).length,
+  }));
   const selectedDoc = docs.find((r) => r.publicId === rolePublicId) ?? docs.find((r) => !r.isSuperAdmin) ?? docs[0];
   const selected = roles.find((r) => r.publicId === selectedDoc?.publicId) ?? null;
   return { roles, selected, grantedKeys: (selectedDoc?.permissions ?? []).filter(isPermissionKey), readOnly: selectedDoc?.isSuperAdmin ?? true };

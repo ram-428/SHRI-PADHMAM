@@ -18,7 +18,6 @@ export const PERMISSION_MODULES = {
   MASTERS: "masters",
   /** General Settings (theme / accent). Stable key — do not rename. */
   SETTINGS: "settings",
-  COMPANY_DETAILS: "company_details",
   PROFILE: "profile",
   SECURITY: "security",
   AUDIT_LOGS: "audit_logs",
@@ -125,10 +124,6 @@ export const PERMISSIONS = {
   SETTINGS: {
     VIEW: buildPermissionKey(PERMISSION_MODULES.SETTINGS, PERMISSION_ACTIONS.VIEW),
     EDIT: buildPermissionKey(PERMISSION_MODULES.SETTINGS, PERMISSION_ACTIONS.EDIT),
-  },
-  COMPANY_DETAILS: {
-    VIEW: buildPermissionKey(PERMISSION_MODULES.COMPANY_DETAILS, PERMISSION_ACTIONS.VIEW),
-    EDIT: buildPermissionKey(PERMISSION_MODULES.COMPANY_DETAILS, PERMISSION_ACTIONS.EDIT),
   },
   PROFILE: {
     VIEW: buildPermissionKey(PERMISSION_MODULES.PROFILE, PERMISSION_ACTIONS.VIEW),
@@ -237,14 +232,6 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     description: "Theme and accent colour preferences",
     order: 1,
     actions: actionsFromGroup(PERMISSIONS.SETTINGS),
-  },
-  {
-    module: PERMISSION_MODULES.COMPANY_DETAILS,
-    group: PERMISSION_GROUPS.SETTINGS,
-    label: "Company Details",
-    description: "Organization identity, contact details, and logo",
-    order: 2,
-    actions: actionsFromGroup(PERMISSIONS.COMPANY_DETAILS),
   },
   {
     module: PERMISSION_MODULES.PROFILE,

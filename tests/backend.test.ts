@@ -67,7 +67,7 @@ describe("authentication", () => {
     const actor = await getActor();
     expect(actor?.user.role.isSuperAdmin).toBe(true);
     expect(actor?.user.branch.name).toBe("Head Office");
-  });
+  }, 30_000); // first test: also starts the in-memory MongoDB and seeds it
 
   it("rejects a wrong password and locks the account after repeated failures", async () => {
     for (let i = 0; i < 5; i += 1) expect((await signInAs("admin@test.local", "wrong")).success).toBe(false);
@@ -199,7 +199,7 @@ describe("masters (prototype v13)", () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const { listMaster } = await import("@/server/services/masters");
     expect((await listMaster("items")).length).toBe(37);
-    expect((await listMaster("boms")).map((b) => b.id)).toEqual(["BOM0001", "BOM0002"]);
+    expect((await listMaster("boms")).map((b) => b.id)).toEqual(["BOM0002", "BOM0001"]); // newest first
     // Characteristics live in Item Characteristics Mapping, not on the item.
     const fragrance = (await listMaster("items")).find((i) => i.id === "ITM0029")!;
     expect(fragrance.specifications).toBeUndefined();
@@ -208,6 +208,14 @@ describe("masters (prototype v13)", () => {
     expect(mapping.type).toBe("Raw Material");
     expect([mapping.itemCode, mapping.itemName]).toEqual(["ITM0029", "Floral Fragrance"]);
     expect((mapping.specifications as unknown[]).length).toBe(4);
+  });
+
+  it("lists the most recently created record first", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const created = await save({ slug: "uoms", values: { name: "Gram", symbol: "g", decimals: "2" } });
+    expect(created.success).toBe(true);
+    const { listMaster } = await import("@/server/services/masters");
+    expect((await listMaster("uoms"))[0]?.name).toBe("Gram");
   });
 
   it("enforces the item rules", async () => {

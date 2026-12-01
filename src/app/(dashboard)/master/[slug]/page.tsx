@@ -34,9 +34,9 @@ export default async function MasterPage({ params }: { params: Promise<{ slug: s
   const [records, lookups, mappings] = await Promise.all([listMaster(slug, branch.code), getLookups(), slug === "items" ? listMaster("item-characteristics") : Promise.resolve([])]);
   // Item Master shows each item's mapped characteristics (read-only) when you open it.
   const itemCharacteristics = Object.fromEntries(mappings.map((m) => [String(m.item), { mappingId: m.id, specifications: (m.specifications ?? []) as SpecRow[] }]));
-  // Company and Branch keep their own permissions (they are shared with Settings and user assignment).
+  // Branch keeps its own permission. Company follows Master Data.
   const canCreate = slug === "companies" ? false : slug === "branches" ? hasPermission(actor, PERMISSIONS.BRANCHES.CREATE) : hasPermission(actor, PERMISSIONS.MASTERS.CREATE);
-  const canEdit = slug === "companies" ? hasPermission(actor, PERMISSIONS.COMPANY_DETAILS.EDIT) : slug === "branches" ? hasPermission(actor, PERMISSIONS.BRANCHES.EDIT) : hasPermission(actor, PERMISSIONS.MASTERS.EDIT);
+  const canEdit = slug === "branches" ? hasPermission(actor, PERMISSIONS.BRANCHES.EDIT) : hasPermission(actor, PERMISSIONS.MASTERS.EDIT);
   const canDelete = slug === "companies" ? false : slug === "branches" ? hasPermission(actor, PERMISSIONS.BRANCHES.DELETE) : hasPermission(actor, PERMISSIONS.MASTERS.DELETE);
 
   return (

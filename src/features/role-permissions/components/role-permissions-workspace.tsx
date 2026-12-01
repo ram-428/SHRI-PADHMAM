@@ -1,19 +1,31 @@
 "use client";
 
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { FormActions } from "@/components/forms/form-actions";
+import { FormField } from "@/components/forms/form-field";
 import { NAV_ICONS } from "@/components/layout/nav-icons";
 import { useCan } from "@/components/providers/permissions-provider";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ActionIcons } from "@/components/tables/action-icons";
+import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
+import { FilterBar, FilterSelect } from "@/components/tables/filter-bar";
+import { Pagination } from "@/components/tables/pagination";
+import { SearchInput } from "@/components/tables/search-input";
+import { SortableColumnHeader } from "@/components/tables/sortable-column-header";
+import { Can } from "@/components/shared/can";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -30,31 +42,38 @@ import { TABLE_QUERY_KEYS } from "@/constants/pagination";
 import {
   ALL_PERMISSION_KEYS,
   groupedPermissionCatalog,
-  PERMISSION_ACTION_LABELS,
   PERMISSION_GROUPS,
   PERMISSIONS,
   buildPermissionKey,
-  type PermissionAction,
   type PermissionGroupId,
   type PermissionModule,
   type PermissionModuleDefinition,
 } from "@/constants/permissions";
 import { ROUTES } from "@/constants/routes";
+import { RECORD_STATUS_OPTIONS } from "@/constants/status";
 import { saveRolePermissionsAction } from "@/features/role-permissions/actions";
+import { createRoleAction, deleteRoleAction } from "@/features/roles/actions";
 import {
-  MATRIX_ACTION_COLUMNS,
+  MATRIX_DISPLAY_COLUMNS,
   catalogKeysForModule,
   catalogKeysForModules,
   grantStateFor,
   keysEqual,
+  matrixColumnActions,
+  matrixColumnLabel,
   setAllGranted,
   setGroupGranted,
   setModuleGranted,
-  toggleKey,
+  toggleKeys,
   toKeySet,
 } from "@/lib/permission-matrix";
+import { normalizeSlug } from "@/lib/normalize";
 import { cn } from "@/lib/utils";
-import type { PermissionMatrixData } from "@/types/role-permissions";
+import { useTableParams } from "@/hooks/use-table-params";
+import type { PaginationMeta } from "@/types/pagination";
+import type { MatrixRoleOption, PermissionMatrixData } from "@/types/role-permissions";
+import type { RoleListItem } from "@/types/role";
+import { EMPTY_VALUE_PLACEHOLDER, formatDate } from "@/utils/format";
 
 const GROUP_ICONS: Readonly<Record<PermissionGroupId, NavIconName>> = {
   dashboard: "dashboard",
@@ -73,7 +92,6 @@ const MODULE_ICONS: Readonly<Record<PermissionModule, NavIconName>> = {
   customers: "customers",
   masters: "masters",
   settings: "general-settings",
-  company_details: "company-details",
   profile: "profile",
   security: "security",
   audit_logs: "audit-logs",
@@ -82,10 +100,176 @@ const MODULE_ICONS: Readonly<Record<PermissionModule, NavIconName>> = {
 interface RolePermissionsWorkspaceProps {
   readonly matrix: PermissionMatrixData;
   readonly actorRolePublicId: string;
+  readonly mode?: "create" | "edit";
 }
+
+const NEW_ROLE = "new";
 
 function roleHref(publicId: string): string {
   return `${ROUTES.ROLE_PERMISSIONS}?${TABLE_QUERY_KEYS.ROLE}=${encodeURIComponent(publicId)}`;
+}
+
+export function RolePermissionsList({
+  items,
+  meta,
+  isFiltered,
+  actorRolePublicId,
+}: {
+  readonly items: readonly RoleListItem[];
+  readonly meta: PaginationMeta;
+  readonly isFiltered: boolean;
+  readonly actorRolePublicId: string;
+}) {
+  const router = useRouter();
+  const { isPending } = useTableParams();
+  const canEdit = useCan(PERMISSIONS.ROLE_PERMISSIONS.EDIT);
+  const canDelete = useCan(PERMISSIONS.ROLES.DELETE);
+  const [pendingDelete, setPendingDelete] = useState<RoleListItem | null>(null);
+  const columns = useMemo<DataTableColumn<RoleListItem>[]>(
+    () => [
+      {
+        id: "name",
+        header: <SortableColumnHeader field="name" label="Name" />,
+        cell: (row) => (
+          <span className="font-medium">
+            {row.name}
+            {row.isSuperAdmin ? (
+              <Badge variant="info" className="ml-2">
+                Super Admin
+              </Badge>
+            ) : row.isSystem ? (
+              <Badge variant="neutral" className="ml-2">
+                System
+              </Badge>
+            ) : null}
+            {row.publicId === actorRolePublicId ? (
+              <Badge variant="outline" className="ml-2">
+                You
+              </Badge>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        id: "slug",
+        header: <SortableColumnHeader field="slug" label="Slug" />,
+        cell: (row) => <span className="text-muted-foreground font-mono text-xs">{row.slug}</span>,
+        hideBelowMd: true,
+      },
+      {
+        id: "status",
+        header: <SortableColumnHeader field="status" label="Status" />,
+        cell: (row) => <StatusBadge status={row.status} />,
+      },
+      {
+        id: "users",
+        header: "Users",
+        align: "right",
+        hideBelowMd: true,
+        cell: (row) => row.userCount,
+      },
+      {
+        id: "permissions",
+        header: "Permissions",
+        align: "right",
+        hideBelowMd: true,
+        cell: (row) => (row.isSuperAdmin ? EMPTY_VALUE_PLACEHOLDER : row.permissionCount),
+      },
+      {
+        id: "createdAt",
+        header: <SortableColumnHeader field="createdAt" label="Created" />,
+        cell: (row) => formatDate(row.createdAt),
+        hideBelowMd: true,
+      },
+      {
+        id: "actions",
+        header: "Actions",
+        align: "right",
+        cell: (row) => {
+          const open = () => router.push(roleHref(row.publicId));
+          if (row.isSuperAdmin) {
+            return <ActionIcons label={row.name} onView={open} />;
+          }
+          const isOwn = row.publicId === actorRolePublicId;
+          const removable = canDelete && !isOwn && !row.isSystem;
+          return (
+            <ActionIcons
+              label={row.name}
+              onView={open}
+              onEdit={canEdit ? open : undefined}
+              onDelete={
+                canDelete
+                  ? () => {
+                      if (!removable) {
+                        toast.error("This role cannot be deleted.");
+                        return;
+                      }
+                      setPendingDelete(row);
+                    }
+                  : undefined
+              }
+            />
+          );
+        },
+      },
+    ],
+    [actorRolePublicId, canDelete, canEdit, router],
+  );
+
+  return (
+    <>
+      <PageHeader title="Role Permissions" description="Choose a role, then edit what that role can do." />
+      <Card className={cn(isPending && "opacity-70")}>
+        <FilterBar hasActiveFilters={isFiltered}>
+          <SearchInput placeholder="Search name or slug" label="Search roles" />
+          <FilterSelect
+            paramKey={TABLE_QUERY_KEYS.STATUS}
+            label="Status"
+            options={RECORD_STATUS_OPTIONS}
+            allLabel="All statuses"
+          />
+          <div className={cn("flex flex-wrap items-center gap-2", !isFiltered && "sm:ml-auto")}>
+            <Can permission={[PERMISSIONS.ROLES.CREATE, PERMISSIONS.ROLE_PERMISSIONS.EDIT]}>
+              <Button type="button" size="sm" onClick={() => router.push(roleHref(NEW_ROLE))}>
+                <PlusIcon />
+                Add permission
+              </Button>
+            </Can>
+          </div>
+        </FilterBar>
+        <DataTable
+          columns={columns}
+          rows={items}
+          startIndex={(meta.page - 1) * meta.pageSize}
+          getRowId={(row) => row.publicId}
+          isFiltered={isFiltered}
+          caption="Role permissions"
+        />
+        {items.length > 0 || meta.totalItems > 0 ? <Pagination meta={meta} /> : null}
+      </Card>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title={pendingDelete ? `Delete ${pendingDelete.name}?` : ""}
+        description="This role will be removed permanently. Assigned permission grants will be deleted with it. Users must be reassigned first."
+        confirmLabel="Delete role"
+        variant="destructive"
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          const result = await deleteRoleAction({ publicId: pendingDelete.publicId });
+          if (!result.success) {
+            toast.error(result.message);
+            return;
+          }
+          toast.success(result.message);
+          setPendingDelete(null);
+          router.refresh();
+        }}
+      />
+    </>
+  );
 }
 
 function switchChecked(state: ReturnType<typeof grantStateFor>): boolean {
@@ -99,11 +283,13 @@ function switchPartial(state: ReturnType<typeof grantStateFor>): boolean {
 export function RolePermissionsWorkspace({
   matrix,
   actorRolePublicId,
+  mode = "edit",
 }: RolePermissionsWorkspaceProps) {
   const router = useRouter();
   const canEdit = useCan(PERMISSIONS.ROLE_PERMISSIONS.EDIT);
-  const { roles, selected, grantedKeys, readOnly } = matrix;
-  const interactive = canEdit && !readOnly;
+  const creating = mode === "create";
+  const { selected, grantedKeys, readOnly } = matrix;
+  const interactive = creating ? canEdit : canEdit && !readOnly;
 
   const [draftKeys, setDraftKeys] = useState<string[]>(() => [...grantedKeys]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -111,8 +297,10 @@ export function RolePermissionsWorkspace({
   const [openGroups, setOpenGroups] = useState<ReadonlySet<PermissionGroupId>>(
     () => new Set([PERMISSION_GROUPS.ADMINISTRATION]),
   );
+  const [name, setName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
 
-  const isDirty = !keysEqual(draftKeys, grantedKeys);
+  const isDirty = creating ? name.trim() !== "" || draftKeys.length > 0 : !keysEqual(draftKeys, grantedKeys);
   const keySet = useMemo(() => toKeySet(draftKeys), [draftKeys]);
   const globalState = grantStateFor(keySet, ALL_PERMISSION_KEYS);
   const groups = groupedPermissionCatalog();
@@ -132,7 +320,7 @@ export function RolePermissionsWorkspace({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [isDirty]);
 
-  if (!selected) {
+  if (!creating && !selected) {
     return (
       <Card>
         <EmptyState
@@ -142,10 +330,6 @@ export function RolePermissionsWorkspace({
         />
       </Card>
     );
-  }
-
-  function goToRole(publicId: string) {
-    router.replace(roleHref(publicId), { scroll: false });
   }
 
   function toggleGroupOpen(groupId: PermissionGroupId) {
@@ -160,7 +344,19 @@ export function RolePermissionsWorkspace({
     });
   }
 
-  function requestRoleChange(publicId: string) {
+  function goTo(publicId: string | null) {
+    router.push(publicId && publicId !== "list" ? roleHref(publicId) : ROUTES.ROLE_PERMISSIONS);
+  }
+
+  function requestLeave() {
+    if (isDirty) {
+      setPendingRolePublicId("list");
+      return;
+    }
+    goTo("list");
+  }
+
+  function openRole(publicId: string) {
     if (publicId === selected?.publicId) {
       return;
     }
@@ -168,10 +364,44 @@ export function RolePermissionsWorkspace({
       setPendingRolePublicId(publicId);
       return;
     }
-    goToRole(publicId);
+    goTo(publicId);
   }
 
   async function onSave() {
+    if (creating) {
+      const roleName = name.trim();
+      const slug = normalizeSlug(roleName);
+      if (!roleName || !slug) {
+        setNameError("Role name is required.");
+        return;
+      }
+      setNameError(null);
+      setIsSubmitting(true);
+      const created = await createRoleAction({ name: roleName, slug, description: "" });
+      if (!created.success) {
+        const nameIssue = created.errors.find((error) => error.field === "name" || error.field === "slug");
+        setNameError(nameIssue?.message ?? null);
+        setIsSubmitting(false);
+        toast.error(created.message);
+        return;
+      }
+      const saved = await saveRolePermissionsAction({
+        rolePublicId: created.data.publicId,
+        keys: draftKeys,
+      });
+      setIsSubmitting(false);
+      if (!saved.success) {
+        toast.error(saved.message);
+        router.push(roleHref(created.data.publicId));
+        router.refresh();
+        return;
+      }
+      toast.success(created.message);
+      router.push(roleHref(created.data.publicId));
+      router.refresh();
+      return;
+    }
+
     if (!selected || !interactive) {
       return;
     }
@@ -193,52 +423,74 @@ export function RolePermissionsWorkspace({
     router.refresh();
   }
 
+  const unassignedRoles = matrix.roles.filter((role) => !role.isSuperAdmin && role.permissionCount === 0);
+
   return (
     <>
-      <div className="grid gap-5 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start">
-        <Card>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-foreground min-w-0 truncate text-[1.625rem] font-semibold tracking-tight">
+            {creating ? name.trim() || "Add permission" : selected?.name}
+          </h1>
+          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={requestLeave} disabled={isSubmitting}>
+            Back to list
+          </Button>
+        </div>
+        <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
+          Grant actions for this role. Write covers both create and edit.
+        </p>
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <Card className="lg:sticky lg:top-4">
           <CardHeader>
-            <CardTitle>Roles</CardTitle>
-            <CardDescription>Select a role to grant permissions.</CardDescription>
+            <p className="text-sm font-semibold">Roles</p>
+            <CardDescription>Roles from the role master with no permissions yet.</CardDescription>
           </CardHeader>
-          <CardContent className="max-h-[min(28rem,70vh)] space-y-1 overflow-y-auto p-2 sm:p-3">
-            {roles.map((role) => {
-              const active = role.publicId === selected.publicId;
-              return (
-                <button
-                  key={role.publicId}
-                  type="button"
-                  onClick={() => requestRoleChange(role.publicId)}
-                  className={cn(
-                    "flex w-full flex-col gap-1 rounded-md px-3 py-2.5 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    active
-                      ? "bg-primary/10 text-foreground ring-primary/15 ring-1"
-                      : "hover:bg-accent text-foreground",
-                  )}
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium">{role.name}</span>
-                    <StatusBadge status={role.status} />
-                  </span>
-                  <span className="flex flex-wrap gap-1">
-                    {role.isSuperAdmin ? <Badge variant="info">Super Admin</Badge> : null}
-                    {role.isSystem && !role.isSuperAdmin ? <Badge variant="neutral">System</Badge> : null}
-                    {role.publicId === actorRolePublicId ? <Badge variant="outline">You</Badge> : null}
-                  </span>
-                </button>
-              );
-            })}
-          </CardContent>
+          <div className="px-5 pb-5">
+            <Select
+              value={unassignedRoles.some((role) => role.publicId === selected?.publicId) ? selected?.publicId : undefined}
+              onValueChange={openRole}
+              disabled={isSubmitting || unassignedRoles.length === 0}
+            >
+              <SelectTrigger id="unassigned-role" aria-label="Roles without permissions">
+                <SelectValue
+                  placeholder={unassignedRoles.length === 0 ? "No roles without permissions" : "Select a role"}
+                />
+              </SelectTrigger>
+              {unassignedRoles.length > 0 ? (
+                <SelectContent>
+                  {unassignedRoles.map((role) => (
+                    <SelectItem key={role.publicId} value={role.publicId}>
+                      {role.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              ) : null}
+            </Select>
+          </div>
         </Card>
-
         <Card className="min-w-0">
-          <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 space-y-1">
-              <CardTitle>{selected.name}</CardTitle>
-              <CardDescription>
-                {draftKeys.length} of {ALL_PERMISSION_KEYS.length} permissions granted
-              </CardDescription>
+          {creating ? (
+            <div className="border-b px-5 py-4 sm:px-6">
+              <FormField htmlFor="role-name" label="Name" required error={nameError ?? undefined}>
+                <Input
+                  id="role-name"
+                  autoComplete="off"
+                  placeholder="Enter the role name"
+                  value={name}
+                  disabled={isSubmitting}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                />
+              </FormField>
             </div>
+          ) : null}
+          <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <CardDescription>
+              {draftKeys.length} of {ALL_PERMISSION_KEYS.length} permissions granted
+            </CardDescription>
             {interactive ? (
               <div className="flex items-center gap-2.5">
                 <PermissionToggle
@@ -262,9 +514,9 @@ export function RolePermissionsWorkspace({
                 <TableRow>
                   <TableHead className="sticky left-0 z-10 min-w-52">Module</TableHead>
                   <TableHead className="w-16 text-center">All</TableHead>
-                  {MATRIX_ACTION_COLUMNS.map((action) => (
-                    <TableHead key={action} className="w-20 text-center">
-                      {PERMISSION_ACTION_LABELS[action]}
+                  {MATRIX_DISPLAY_COLUMNS.map((action) => (
+                    <TableHead key={action} className="w-28 text-center">
+                      {matrixColumnLabel(action)}
                     </TableHead>
                   ))}
                 </TableRow>
@@ -324,9 +576,31 @@ export function RolePermissionsWorkspace({
                               }
                             />
                           </TableCell>
-                          {MATRIX_ACTION_COLUMNS.map((action) => (
-                            <TableCell key={action} />
-                          ))}
+                          {MATRIX_DISPLAY_COLUMNS.map((action) => {
+                            const keys = group.modules.flatMap((definition) =>
+                              matrixColumnActions(definition, action).map((item) =>
+                                buildPermissionKey(definition.module, item),
+                              ),
+                            );
+                            if (keys.length === 0) {
+                              return <TableCell key={action} />;
+                            }
+                            const state = grantStateFor(keySet, keys);
+                            return (
+                              <TableCell key={action} className="text-center">
+                                <PermissionToggle
+                                  id={`group-${group.groupId}-${action}`}
+                                  label={`Grant ${group.label} ${matrixColumnLabel(action)}`}
+                                  checked={switchChecked(state)}
+                                  partial={switchPartial(state)}
+                                  disabled={disabled}
+                                  onCheckedChange={() =>
+                                    setDraftKeys((current) => toggleKeys(current, keys, state !== "all"))
+                                  }
+                                />
+                              </TableCell>
+                            );
+                          })}
                         </TableRow>
                       ) : null}
                       {open
@@ -338,8 +612,8 @@ export function RolePermissionsWorkspace({
                               nested={nested}
                               draftKeys={keySet}
                               disabled={disabled}
-                              onToggle={(key, grantedNext) =>
-                                setDraftKeys((current) => toggleKey(current, key, grantedNext))
+                              onToggle={(keys, grantedNext) =>
+                                setDraftKeys((current) => toggleKeys(current, keys, grantedNext))
                               }
                               onToggleModule={(grantedNext) =>
                                 setDraftKeys((current) =>
@@ -367,9 +641,14 @@ export function RolePermissionsWorkspace({
                 <FormActions
                   isSubmitting={isSubmitting}
                   disableSubmit={!isDirty}
-                  onCancel={() => setDraftKeys([...grantedKeys])}
+                  onCancel={() => {
+                    setDraftKeys([...grantedKeys]);
+                    if (!creating) return;
+                    setName("");
+                    setNameError(null);
+                  }}
                   cancelLabel="Discard"
-                  submitLabel="Save permissions"
+                  submitLabel={creating ? "Add permission" : "Save permissions"}
                 />
               </form>
             </CardFooter>
@@ -393,9 +672,7 @@ export function RolePermissionsWorkspace({
         confirmLabel="Leave"
         cancelLabel="Stay"
         onConfirm={() => {
-          if (pendingRolePublicId) {
-            goToRole(pendingRolePublicId);
-          }
+          goTo(pendingRolePublicId);
         }}
       />
     </>
@@ -416,13 +693,12 @@ function ModuleRow({
   readonly nested: boolean;
   readonly draftKeys: ReadonlySet<string>;
   readonly disabled: boolean;
-  readonly onToggle: (key: string, granted: boolean) => void;
+  readonly onToggle: (keys: readonly string[], granted: boolean) => void;
   readonly onToggleModule: (granted: boolean) => void;
 }) {
   const moduleKeys = catalogKeysForModule(definition);
   const moduleState = grantStateFor(draftKeys, moduleKeys);
   const ModuleIcon = NAV_ICONS[MODULE_ICONS[definition.module]];
-  const allowed = new Set<PermissionAction>(definition.actions);
 
   return (
     <TableRow id={rowId}>
@@ -447,19 +723,22 @@ function ModuleRow({
           onCheckedChange={onToggleModule}
         />
       </TableCell>
-      {MATRIX_ACTION_COLUMNS.map((action) => {
-        if (!allowed.has(action)) {
+      {MATRIX_DISPLAY_COLUMNS.map((action) => {
+        const actions = matrixColumnActions(definition, action);
+        if (actions.length === 0) {
           return <TableCell key={action} className="text-center" />;
         }
-        const key = buildPermissionKey(definition.module, action);
+        const keys = actions.map((item) => buildPermissionKey(definition.module, item));
+        const state = grantStateFor(draftKeys, keys);
         return (
           <TableCell key={action} className="text-center">
             <PermissionToggle
-              id={key}
-              label={`${definition.label} ${PERMISSION_ACTION_LABELS[action]}`}
-              checked={draftKeys.has(key)}
+              id={keys.join("-")}
+              label={`${definition.label} ${matrixColumnLabel(action)}`}
+              checked={switchChecked(state)}
+              partial={switchPartial(state)}
               disabled={disabled}
-              onCheckedChange={(granted) => onToggle(key, granted)}
+              onCheckedChange={() => onToggle(keys, state !== "all")}
             />
           </TableCell>
         );

@@ -21,7 +21,7 @@ const ROLES: Omit<RoleDoc, "createdAt" | "updatedAt">[] = [
     isSystem: true,
     isSuperAdmin: false,
     status: "ACTIVE",
-    permissions: [P.DASHBOARD.VIEW, P.USERS.VIEW, P.BRANCHES.VIEW, P.PROFILE.VIEW, P.PROFILE.EDIT, P.SECURITY.VIEW, P.SECURITY.EDIT, P.COMPANY_DETAILS.VIEW, P.SETTINGS.VIEW],
+    permissions: [P.DASHBOARD.VIEW, P.USERS.VIEW, P.BRANCHES.VIEW, P.PROFILE.VIEW, P.PROFILE.EDIT, P.SECURITY.VIEW, P.SECURITY.EDIT, P.SETTINGS.VIEW],
   },
   { publicId: "role_employee001", slug: "employee", name: "Employee", description: "Standard staff access.", isSystem: true, isSuperAdmin: false, status: "ACTIVE", permissions: [P.DASHBOARD.VIEW, P.PROFILE.VIEW, P.PROFILE.EDIT, P.SECURITY.VIEW, P.SECURITY.EDIT, P.SETTINGS.VIEW] },
   { publicId: "role_viewer00001", slug: "viewer", name: "Viewer", description: "Read-only access.", isSystem: true, isSuperAdmin: false, status: "ACTIVE", permissions: viewKeys },
