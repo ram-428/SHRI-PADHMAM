@@ -105,6 +105,7 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [picks, setPicks] = useState<Record<string, string>>({});
+  const [savedTick, setSavedTick] = useState(0);
 
   const statusCol = table.cols.find((c) => c.type === "status");
   const dateCol = table.cols.find((c) => c.type === "date" && !c.inherited);
@@ -140,7 +141,9 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
         !search ||
         table.cols.some((c) => text(display(c, row)).toLowerCase().includes(search.toLowerCase()))
       );
-    });
+    })
+    // Newest first: records are stored in the order they were added.
+    .reverse();
 
   /** The parent table a "ref" column points at. */
   function parentOf(col: Col) {
@@ -322,8 +325,8 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
     if (statusCol && action !== "Saved") draft[statusCol.key] = action;
     const id = text(draft[idKey]) || `#${editing.index}`;
     const stamp = new Date().toLocaleString("en-IN");
-    const nextRows =
-      editing.index < 0 ? [...all, draft] : all.map((r, i) => (i === editing.index ? draft : r));
+    const others = editing.index < 0 ? all : all.filter((_, i) => i !== editing.index);
+    const nextRows = [draft, ...others];
     const changes =
       needsRevisionReason && original
         ? table.cols
@@ -337,6 +340,7 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
         ? `Revised — ${reason.trim()}${changes.length ? ` (${changes.join("; ")})` : ""} — ${stamp}`
         : `${editing.index < 0 ? "Created" : action} — ${stamp}`;
     void commit(key, nextRows, { id, entry });
+    setSavedTick((n) => n + 1);
     setEditing(null);
   }
 
@@ -456,7 +460,7 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
         rows={rows}
         columns={columns}
         rowKey={({ index }) => String(index)}
-        resetKey={`${selectedBranch}|${search}|${statusFilter}|${from}|${to}|${JSON.stringify(picks)}`}
+        resetKey={`${selectedBranch}|${search}|${statusFilter}|${from}|${to}|${JSON.stringify(picks)}|${savedTick}`}
         onRowClick={({ index }) => openEditor(index, "view")}
       />
       {deleting !== null ? (

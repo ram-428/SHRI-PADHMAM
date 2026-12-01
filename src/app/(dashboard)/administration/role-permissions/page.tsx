@@ -2,14 +2,18 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { PageContainer } from "@/components/layout/page-container";
-import { PageHeader } from "@/components/shared/page-header";
 import { TABLE_QUERY_KEYS } from "@/constants/pagination";
-import { ROUTES } from "@/constants/routes";
-import { RolePermissionsWorkspace } from "@/features/role-permissions/components/role-permissions-workspace";
 import { PERMISSIONS } from "@/constants/permissions";
+import { ROUTES } from "@/constants/routes";
+import { RECORD_STATUS_VALUES } from "@/constants/status";
+import { RolePermissionsList, RolePermissionsWorkspace } from "@/features/role-permissions/components/role-permissions-workspace";
+import { hasPermission } from "@/lib/authorization";
+import { resolveAllowedValue, resolveSearchTerm } from "@/lib/pagination";
 import { requirePagePermission } from "@/server/page-auth";
-import { getMatrix } from "@/server/services/roles";
+import { getMatrix, listRoles } from "@/server/services/roles";
 import type { RawSearchParams } from "@/types/pagination";
+
+const NEW_ROLE = "new";
 
 export const metadata: Metadata = { title: "Role Permissions" };
 
@@ -18,16 +22,47 @@ export default async function RolePermissionsPage({ searchParams }: { searchPara
   const params = await searchParams;
   const raw = params[TABLE_QUERY_KEYS.ROLE];
   const requested = Array.isArray(raw) ? raw[0] : raw;
-  const matrix = await getMatrix(requested);
 
-  if (matrix.selected && matrix.selected.publicId !== requested) {
-    redirect(`${ROUTES.ROLE_PERMISSIONS}?${TABLE_QUERY_KEYS.ROLE}=${encodeURIComponent(matrix.selected.publicId)}`);
+  if (!requested) {
+    const result = await listRoles(params, { assignedOnly: true });
+    const isFiltered = Boolean(
+      resolveSearchTerm(params) || resolveAllowedValue(params, TABLE_QUERY_KEYS.STATUS, RECORD_STATUS_VALUES),
+    );
+    return (
+      <PageContainer>
+        <RolePermissionsList
+          items={result.items}
+          meta={result.meta}
+          isFiltered={isFiltered}
+          actorRolePublicId={actor.user.role.publicId}
+        />
+      </PageContainer>
+    );
+  }
+
+  if (requested === NEW_ROLE) {
+    if (!hasPermission(actor, PERMISSIONS.ROLES.CREATE)) {
+      redirect(ROUTES.ROLE_PERMISSIONS);
+    }
+    const matrix = await getMatrix();
+    return (
+      <PageContainer>
+        <RolePermissionsWorkspace
+          mode="create"
+          matrix={{ roles: matrix.roles, selected: null, grantedKeys: [], readOnly: false }}
+        />
+      </PageContainer>
+    );
+  }
+
+  const matrix = await getMatrix(requested);
+  if (!matrix.selected || matrix.selected.publicId !== requested) {
+    redirect(ROUTES.ROLE_PERMISSIONS);
   }
 
   return (
     <PageContainer>
-      <PageHeader title="Role Permissions" description="Open a module to grant actions on its sub-modules." />
-      <RolePermissionsWorkspace key={matrix.selected?.publicId ?? "empty"} matrix={matrix} actorRolePublicId={actor.user.role.publicId} />
+      <RolePermissionsWorkspace key={matrix.selected.publicId} matrix={matrix} />
     </PageContainer>
   );
 }

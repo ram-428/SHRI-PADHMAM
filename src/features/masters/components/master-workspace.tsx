@@ -38,6 +38,7 @@ import { deleteMasterAction, saveMasterAction } from "../actions";
 import {
   INDIAN_STATES,
   MASTER_DEFS,
+  decimalPlaces,
   uomDecimals,
   type BomLine,
   type ComponentRow,
@@ -67,6 +68,20 @@ function limitDecimals(value: string, dp: number): string {
 }
 const decimalsHint = (dp: number) =>
   dp === 0 ? "whole numbers only" : `up to ${dp} decimal place${dp === 1 ? "" : "s"}`;
+
+/** Empty values are not checked. A message appears only once a quantity has been entered. */
+function quantityIssue(
+  qty: string,
+  uom: string | undefined,
+  uoms: Parameters<typeof uomDecimals>[0],
+): string | null {
+  const value = qty.trim();
+  if (!value) return null;
+  if (!(Number(value) > 0)) return "Enter a quantity greater than zero.";
+  const dp = uomDecimals(uoms, uom);
+  if (decimalPlaces(value) > dp) return `${uom || "This UOM"} allows ${decimalsHint(dp)}.`;
+  return null;
+}
 const EQUIP_TABS = [
   "Equipment Details",
   "Maintenance Schedules",
@@ -387,7 +402,7 @@ export function MasterWorkspace({
           rows={visible}
           columns={columns}
           rowKey={(r) => r.id}
-          resetKey={query}
+          resetKey={`${query}|${visible[0]?.id ?? ""}`}
           onRowClick={(r) => open(r, "view")}
           empty="No records found."
         />
@@ -439,7 +454,7 @@ export function MasterWorkspace({
     lookups.itemCategories.find((c) => c.name === name)?.qcCharacteristics !== false;
   const hidden = (key: string) =>
     (slug === "items" && key === "family" && !hasFamilies) ||
-    (slug === "items" && ["fer", "mrp"].includes(key) && !isFg) ||
+    (slug === "items" && key === "mrp" && !isFg) ||
     (slug === "suppliers" &&
       key === "creditDays" &&
       v.paymentType !== "Credit / Delayed Payment") ||
@@ -1064,14 +1079,13 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
   function add() {
     if (!entry.type) return setErr("Select Component Item Type.");
     if (!entry.item) return setErr("Select an item.");
-    if (!(Number(entry.qty) > 0)) return setErr("Enter a quantity greater than zero.");
-    const dp = uomDecimals(lookups.uoms, item(entry.item)?.uom);
-    if ((entry.qty.split(".")[1] ?? "").length > dp)
-      return setErr(`${item(entry.item)?.uom ?? "This UOM"} allows ${decimalsHint(dp)}.`);
+    const qtyMessage = quantityIssue(entry.qty, item(entry.item)?.uom, lookups.uoms);
+    if (!entry.qty.trim()) return setErr("Enter a quantity greater than zero.");
+    if (qtyMessage) return setErr(qtyMessage);
     if (entry.item === draft.values.parent)
       return setErr("Circular BOM: the product cannot be its own component.");
     setErr(null);
-    patch({ lines: [...lines, { item: entry.item, qty: entry.qty }] });
+    patch({ lines: [...lines, { item: entry.item, qty: entry.qty.trim() }] });
     setEntry({ type: entry.type, item: "", qty: "" });
   }
   return (
@@ -1109,23 +1123,15 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
           </Field>
           <Field
             label="Quantity"
-            hint={
-              entry.item
-                ? decimalsHint(uomDecimals(lookups.uoms, item(entry.item)?.uom))
-                : undefined
-            }
+            error={entry.qty.trim() ? quantityIssue(entry.qty, item(entry.item)?.uom, lookups.uoms) : null}
           >
             <Input
-              type="number"
-              min="0"
-              step={String(10 ** -uomDecimals(lookups.uoms, item(entry.item)?.uom))}
+              inputMode="decimal"
               value={entry.qty}
-              onChange={(e) =>
-                setEntry((x) => ({
-                  ...x,
-                  qty: limitDecimals(e.target.value, uomDecimals(lookups.uoms, item(x.item)?.uom)),
-                }))
-              }
+              onChange={(e) => {
+                setErr(null);
+                setEntry((x) => ({ ...x, qty: e.target.value }));
+              }}
             />
           </Field>
           <Field label="UOM">
@@ -1142,7 +1148,9 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
         head={["Item Type", "Item Code", "Material / Item Description", "Quantity", "UOM", ""]}
         empty="Add component items to this BOM."
       >
-        {lines.map((l, i) => (
+        {lines.map((l, i) => {
+          const qtyMessage = quantityIssue(l.qty, item(l.item)?.uom, lookups.uoms);
+          return (
           <tr key={l.item}>
             <td className="px-3 py-2">{item(l.item)?.type ?? "—"}</td>
             <td className="px-3 py-2 tabular-nums">{l.item}</td>
@@ -1151,27 +1159,16 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
               <input
                 aria-label="Component quantity"
                 className={cn(cellInput, "max-w-28")}
-                type="number"
-                min="0"
-                step={String(10 ** -uomDecimals(lookups.uoms, item(l.item)?.uom))}
+                inputMode="decimal"
                 value={l.qty}
                 disabled={readOnly}
                 onChange={(e) =>
                   patch({
-                    lines: lines.map((x, j) =>
-                      j === i
-                        ? {
-                            ...x,
-                            qty: limitDecimals(
-                              e.target.value,
-                              uomDecimals(lookups.uoms, item(l.item)?.uom),
-                            ),
-                          }
-                        : x,
-                    ),
+                    lines: lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)),
                   })
                 }
               />
+              {qtyMessage ? <p className="text-destructive mt-1 text-[11px]">{qtyMessage}</p> : null}
             </td>
             <td className="px-3 py-2">{item(l.item)?.uom ?? "—"}</td>
             <td className="px-3 py-2">
@@ -1186,7 +1183,8 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
               ) : null}
             </td>
           </tr>
-        ))}
+          );
+        })}
       </Table>
     </section>
   );

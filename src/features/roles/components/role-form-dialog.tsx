@@ -40,7 +40,7 @@ interface RoleFormDialogProps {
   detail: RoleDetail | null;
   isLoading?: boolean;
   onOpenChange: (open: boolean) => void;
-  onSuccess: (message: string) => void;
+  onSuccess: (message: string, publicId?: string) => void;
 }
 
 export function RoleFormDialog({

@@ -71,13 +71,13 @@ async function userFilter(search: string | undefined, status: string | undefined
   return filter;
 }
 
-const SORT_FIELDS = ["createdAt", "firstName", "lastName", "email", "employeeCode", "status", "lastLoginAt"] as const;
+const SORT_FIELDS = ["updatedAt", "createdAt", "firstName", "lastName", "email", "employeeCode", "status", "lastLoginAt"] as const;
 
 /** Users of one branch (the branch selected in the header). */
 export async function listUsers(params: RawSearchParams, branchPublicId?: string): Promise<PaginatedResult<UserListItem>> {
   const col = await db();
   const pagination = resolvePagination(params);
-  const sort = resolveSort(params, SORT_FIELDS, "createdAt");
+  const sort = resolveSort(params, SORT_FIELDS, "updatedAt");
   const filter = await userFilter(resolveSearchTerm(params), resolveAllowedValue(params, TABLE_QUERY_KEYS.STATUS, RECORD_STATUS_VALUES), resolveQueryValue(params, TABLE_QUERY_KEYS.ROLE), branchPublicId);
   const [docs, total, maps] = await Promise.all([
     col.users.find(filter).sort({ [sort.sortBy]: sort.sortDir === "asc" ? 1 : -1, publicId: 1 }).skip(pagination.skip).limit(pagination.take).toArray(),
@@ -269,7 +269,7 @@ export async function sendUserPasswordReset(actor: ActorContext, publicId: strin
 export async function exportUsers(input: ExportUsersInput): Promise<UserExportResult> {
   const col = await db();
   const filter = await userFilter(input.search, input.status, input.rolePublicId, input.branchPublicId);
-  const [docs, total, maps] = await Promise.all([col.users.find(filter).sort({ createdAt: -1 }).limit(EXPORT_MAX_ROWS).toArray(), col.users.countDocuments(filter), lookups()]);
+  const [docs, total, maps] = await Promise.all([col.users.find(filter).sort({ updatedAt: -1, createdAt: -1 }).limit(EXPORT_MAX_ROWS).toArray(), col.users.countDocuments(filter), lookups()]);
   const rows = docs
     .filter((u) => !(input.excludeSuperAdmin && maps.roles.get(u.rolePublicId)?.isSuperAdmin))
     .map((u) => [u.employeeCode, u.firstName, u.lastName, u.email, maps.roles.get(u.rolePublicId)?.name ?? "", maps.branches.get(u.branchPublicId)?.name ?? "", u.status]);

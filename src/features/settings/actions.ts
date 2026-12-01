@@ -14,9 +14,9 @@ import {
   uploadCompanyLogoSchema,
 } from "@/validations/settings";
 
-const orgImpl = protectedAction(updateOrganizationSettingsSchema, SUCCESS_MESSAGES.UPDATED, PERMISSIONS.COMPANY_DETAILS.EDIT, (input, actor) => updateOrganization(actor, input));
-const logoImpl = protectedAction(uploadCompanyLogoSchema, SUCCESS_MESSAGES.LOGO_UPDATED, PERMISSIONS.COMPANY_DETAILS.EDIT, (input, actor) => setCompanyLogo(actor, input.file));
-const removeLogoImpl = protectedAction(emptyCompanyLogoInputSchema, SUCCESS_MESSAGES.LOGO_REMOVED, PERMISSIONS.COMPANY_DETAILS.EDIT, (_input, actor) => setCompanyLogo(actor, null));
+const orgImpl = protectedAction(updateOrganizationSettingsSchema, SUCCESS_MESSAGES.UPDATED, PERMISSIONS.MASTERS.EDIT, (input, actor) => updateOrganization(actor, input));
+const logoImpl = protectedAction(uploadCompanyLogoSchema, SUCCESS_MESSAGES.LOGO_UPDATED, PERMISSIONS.MASTERS.EDIT, (input, actor) => setCompanyLogo(actor, input.file));
+const removeLogoImpl = protectedAction(emptyCompanyLogoInputSchema, SUCCESS_MESSAGES.LOGO_REMOVED, PERMISSIONS.MASTERS.EDIT, (_input, actor) => setCompanyLogo(actor, null));
 const securityImpl = protectedAction(updateSecurityPolicySchema, SUCCESS_MESSAGES.SECURITY_POLICY_UPDATED, PERMISSIONS.SECURITY.EDIT, (input, actor) => updateSecurityPolicy(actor, input));
 const passwordImpl = protectedAction(updatePasswordPolicySchema, SUCCESS_MESSAGES.PASSWORD_POLICY_UPDATED, PERMISSIONS.SECURITY.EDIT, (input, actor) => updatePasswordPolicy(actor, input));
 

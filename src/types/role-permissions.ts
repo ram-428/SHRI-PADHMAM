@@ -8,6 +8,8 @@ export interface MatrixRoleOption {
   readonly isSuperAdmin: boolean;
   readonly isSystem: boolean;
   readonly status: RecordStatus;
+  /** Granted permission keys. Super Admin bypasses the matrix, so this count is not shown. */
+  readonly permissionCount: number;
 }
 
 export interface PermissionMatrixData {

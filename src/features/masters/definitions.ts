@@ -179,7 +179,7 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
       f("mrp", "MRP", "number"),
     ],
     cols: ["id", "name", "type", "family", "uom", "fer"],
-    note: "One master maintains all materials, semi-finished goods and finished products. Finished goods use SAP Desc as Item Name and retain FER Code. No conversion-factor fields. Characteristics and their Standards are maintained in Item Characteristics Mapping.",
+    note: "One master maintains all materials, semi-finished goods and finished products. SAP FER Code is entered on every item. MRP applies to finished goods only. No conversion-factor fields. Characteristics and their Standards are maintained in Item Characteristics Mapping.",
   },
   "item-characteristics": {
     slug: "item-characteristics",

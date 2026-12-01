@@ -88,14 +88,17 @@ async function all(slug: MasterSlug): Promise<MasterRecord[]> {
 
 // ---------------------------------------------------------------- reads
 
-/** Records of a master. Equipment is branch-bound, so pass the selected branch code to list only that branch's machines. */
+/**
+ * Records of a master, most recently updated first (ties by created time, then code).
+ * Equipment is branch-bound, so pass the selected branch code to list only that branch's machines.
+ */
 export async function listMaster(slug: MasterSlug, branchCode?: string): Promise<MasterRecord[]> {
   if (slug === "companies") return [companyRecord(await org())];
   if (slug === "branches") {
-    const [o, branches] = await Promise.all([org(), (await db()).branches.find().sort({ createdAt: 1 }).toArray()]);
+    const [o, branches] = await Promise.all([org(), (await db()).branches.find().sort({ updatedAt: -1, createdAt: -1, code: -1 }).toArray()]);
     return branches.map((b) => branchRecord(b, o.name));
   }
-  const records = await all(slug);
+  const records = (await (await db()).master(slug).find().sort({ updatedAt: -1, createdAt: -1, id: -1 }).toArray()).map((d) => strip(d)!);
   if (slug === "item-characteristics") {
     const items = new Map((await all("items")).map((i) => [i.id, i]));
     return records.map((r) => {
@@ -303,11 +306,8 @@ async function validateItem(id: string, vals: Record<string, unknown>) {
     if (!vals.family) fail(`Choose a Product Category for ${String(vals.type)}.`);
     if (!families.some((c) => c.name === vals.family && c.itemCategory === vals.type)) fail(`Choose a Product Category mapped to ${String(vals.type)} in the Product Category Master.`);
   }
-  // SAP FER Code and MRP apply to finished goods only.
-  if (vals.type !== "Finished Goods") {
-    vals.fer = "";
-    vals.mrp = "";
-  }
+  // MRP applies to finished goods only. SAP FER Code is kept for every category.
+  if (vals.type !== "Finished Goods") vals.mrp = "";
   if (vals.fer && items.some((x) => x.id !== id && x.fer === vals.fer)) fail("SAP FER Code already exists.");
   // An item with characteristics must stay in a category that carries specifications.
   if (categories.find((c) => c.name === vals.type)?.qcCharacteristics === "No" && (await (await db()).master("item-characteristics").countDocuments({ item: id })) > 0) {
@@ -418,7 +418,7 @@ async function validateBom(id: string, vals: Record<string, unknown>, input: Sav
 // ---------------------------------------------------------------- company / branch / numbering
 
 async function saveCompany(actor: ActorContext, input: SaveMasterInput): Promise<{ id: string }> {
-  assertPermission(actor, PERMISSIONS.COMPANY_DETAILS.EDIT);
+  assertPermission(actor, PERMISSIONS.MASTERS.EDIT);
   const vals = values("companies", input.values);
   if (vals.yearType === "Calendar Year") Object.assign(vals, { startMonth: "1", startDay: "1" });
   if (vals.yearType === "Financial Year") Object.assign(vals, { startMonth: "4", startDay: "1" });
