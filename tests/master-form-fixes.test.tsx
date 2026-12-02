@@ -23,6 +23,7 @@ const lookups: MasterLookups = {
     { id: "IC0006", name: "Spare Parts", qcCharacteristics: false, active: true },
   ],
   productCategories: [],
+  equipmentCategories: [],
   characteristics: [],
   items: [
     { id: "ITM0039", name: "New RM", type: "Raw Material", uom: "kg", active: true },
@@ -73,5 +74,74 @@ describe("master form fixes", () => {
     const names = screen.getAllByRole("option").map((o) => o.textContent);
     expect(names).toContain("New RM");
     expect(names).not.toContain("Drive Belt");
+  });
+
+  it("equipment notes sit in the same row as Equipment Type; other long text boxes stay full width", () => {
+    const { unmount } = render(<MasterWorkspace slug="machines" records={[]} lookups={lookups} canCreate canEdit canDelete />);
+    fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
+    const notes = within(screen.getByRole("dialog")).getByPlaceholderText(/Equipment Description/);
+    // Spans two of the three columns, so it shares the row with Equipment Type (one column).
+    expect(notes.closest("div[class*='col-span']")?.className).toMatch(/lg:col-span-2/);
+    expect(notes.closest("div[class*='col-span']")?.className).not.toMatch(/lg:col-span-3/);
+    unmount();
+
+    render(<MasterWorkspace slug="customers" records={[]} lookups={lookups} canCreate canEdit canDelete />);
+    fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
+    const billing = within(screen.getByRole("dialog")).getByPlaceholderText(/Billing Address/);
+    expect(billing.closest("div[class*='col-span']")?.className).toMatch(/lg:col-span-3/);
+  });
+
+  it("equipment tabs (schedules, components, dependencies) show in View only, not in Add or Edit", () => {
+    const machine = { id: "EQ0001", name: "Mixer 1", category: "Mixer", active: true, maintenanceSchedules: [], components: [], sectionDependencies: [] };
+    render(<MasterWorkspace slug="machines" records={[machine]} lookups={lookups} canCreate canEdit canDelete />);
+    const tabs = () => screen.queryByRole("tab", { name: "Maintenance Schedules" });
+
+    fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
+    expect(tabs()).toBeNull(); // Add
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Machine / Equipment Master EQ0001" }));
+    expect(tabs()).toBeNull(); // Edit
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "View Machine / Equipment Master EQ0001" }));
+    expect(tabs()).not.toBeNull(); // View
+    expect(screen.getByRole("tab", { name: "Components" })).toBeTruthy();
+    // Switching from View to Edit hides them again.
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(tabs()).toBeNull();
+  });
+
+  it("View popups show plain text (no input boxes); Edit still shows inputs", () => {
+    const lk: MasterLookups = {
+      ...lookups,
+      uoms: [{ id: "UOM0001", name: "Kilogram", symbol: "kg", decimals: 3, active: true }],
+      itemCategories: [{ id: "IC0001", name: "Raw Material", qcCharacteristics: true, active: true }],
+      items: [
+        { id: "ITM0027", name: "Floor Cleaner Bulk", type: "Semi-Finished Goods", uom: "kg", active: true },
+        { id: "ITM0029", name: "Floral Fragrance", type: "Raw Material", uom: "kg", active: true },
+      ],
+    };
+    const bom = { id: "BOM0002", type: "Semi-Finished Goods", parent: "ITM0027", qty: "500", active: true, lines: [{ item: "ITM0029", qty: "5" }] };
+    render(<MasterWorkspace slug="boms" records={[bom]} lookups={lk} canCreate canEdit canDelete />);
+
+    fireEvent.click(screen.getByRole("button", { name: "View BOM Master BOM0002" }));
+    const view = screen.getByRole("dialog");
+    expect(within(view).queryAllByRole("textbox")).toHaveLength(0);
+    expect(within(view).queryAllByRole("combobox")).toHaveLength(0);
+    expect(within(view).queryAllByRole("spinbutton")).toHaveLength(0);
+    expect(within(view).getByText("Floor Cleaner Bulk")).toBeTruthy(); // product, as text
+    expect(within(view).getByText("500 kg")).toBeTruthy(); // quantity with its UOM
+    expect(within(view).getByText("Floral Fragrance")).toBeTruthy(); // component row, as text
+    expect(within(view).getByText("5")).toBeTruthy(); // component quantity, as text
+    expect(within(view).queryByText("*")).toBeNull(); // no "required" asterisks while viewing
+    // Each viewed field is a tinted tile whose name is shown in the accent colour.
+    const tile = within(view).getByText("Semi-Finished Item").closest("div[class*='bg-primary/5']");
+    expect(tile?.className).toMatch(/\[&_label\]:text-primary/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(within(screen.getByRole("dialog")).queryAllByRole("combobox").length).toBeGreaterThan(0);
+    expect(within(screen.getByRole("dialog")).queryAllByRole("spinbutton").length).toBeGreaterThan(0);
+    expect(screen.getByRole("dialog").querySelector("[class*='bg-primary/5']")).toBeNull(); // no tiles while editing
   });
 });

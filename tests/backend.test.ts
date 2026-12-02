@@ -218,6 +218,36 @@ describe("masters (prototype v13)", () => {
     expect((await listMaster("uoms"))[0]?.name).toBe("Gram");
   });
 
+  it("Equipment Category Master feeds the Machine / Equipment form", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { getLookups, listMaster } = await import("@/server/services/masters");
+    const names = (await getLookups()).equipmentCategories.map((c) => c.name).sort();
+    expect(names).toEqual(["Filling Machine", "Mixer", "Other", "Packing Machine", "Utility Equipment"]);
+    // The sample machine keeps its category (Mixer).
+    expect((await listMaster("machines")).find((m) => m.id === "EQ0001")?.category).toBe("Mixer");
+
+    const machine = (category: string, name = "Blender 2") => save({ slug: "machines", values: { name, category, equipmentType: "Production Equipment" } });
+    expect(errorOf(await machine("Not a category"))).toBe("Choose an Equipment Category from the Equipment Category Master.");
+    expect((await machine("Mixer")).success).toBe(true);
+
+    // A new category becomes available to machines straight away, and shows first in its list.
+    expect((await save({ slug: "equipment-categories", values: { name: "Compressor" } })).success).toBe(true);
+    expect((await listMaster("equipment-categories"))[0]?.name).toBe("Compressor");
+    expect(errorOf(await save({ slug: "equipment-categories", values: { name: "compressor" } }))).toMatch(/already exists/);
+    expect((await machine("Compressor", "Air Compressor")).success).toBe(true);
+
+    // Renaming updates machines; a category in use cannot be deleted or deactivated.
+    const compressor = (await listMaster("equipment-categories")).find((c) => c.name === "Compressor")!;
+    expect((await save({ slug: "equipment-categories", id: compressor.id, values: { name: "Air Compressor" } })).success).toBe(true);
+    expect((await listMaster("machines")).find((m) => m.name === "Air Compressor")?.category).toBe("Air Compressor");
+    expect(errorOf(await save({ slug: "equipment-categories", id: compressor.id, active: false, values: { name: "Air Compressor" } }))).toMatch(/Machines use this equipment category/);
+    const { deleteMasterAction } = await import("@/features/masters/actions");
+    const refused = await deleteMasterAction({ slug: "equipment-categories", id: compressor.id });
+    expect(refused.success ? null : refused.errors[0]?.message).toMatch(/Machines use this equipment category/);
+    const other = (await listMaster("equipment-categories")).find((c) => c.name === "Other")!;
+    expect((await deleteMasterAction({ slug: "equipment-categories", id: other.id })).success).toBe(true);
+  });
+
   it("enforces the item rules", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const ok = await save({ slug: "items", values: { type: "Raw Material", name: "Soda Ash", uom: "kg" } });

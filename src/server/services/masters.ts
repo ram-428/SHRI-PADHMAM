@@ -110,12 +110,13 @@ export async function listMaster(slug: MasterSlug, branchCode?: string): Promise
 }
 
 export async function getLookups(): Promise<MasterLookups> {
-  const [o, branches, uoms, itemCategories, productCategories, characteristics, items, suppliers] = await Promise.all([
+  const [o, branches, uoms, itemCategories, productCategories, equipmentCategories, characteristics, items, suppliers] = await Promise.all([
     org(),
     (await db()).branches.find().sort({ createdAt: 1 }).toArray(),
     all("uoms"),
     all("item-categories"),
     all("product-categories"),
+    all("equipment-categories"),
     all("characteristics"),
     all("items"),
     all("suppliers"),
@@ -127,6 +128,7 @@ export async function getLookups(): Promise<MasterLookups> {
     uoms: uoms.map((r) => ({ ...pick(r), symbol: text(r.symbol), decimals: Number(r.decimals ?? 3) })),
     itemCategories: itemCategories.map((r) => ({ ...pick(r), qcCharacteristics: r.qcCharacteristics !== "No" })),
     productCategories: productCategories.map((r) => ({ ...pick(r), itemCategory: text(r.itemCategory) })),
+    equipmentCategories: equipmentCategories.map(pick),
     characteristics: characteristics.map(pick),
     items: items.map((r) => ({ ...pick(r), type: text(r.type), uom: text(r.uom) })),
     suppliers: suppliers.map(pick),
@@ -245,6 +247,16 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
       }
       return {};
     }
+    case "equipment-categories": {
+      checkFields(slug, vals);
+      await uniqueName(slug, text(vals.name), id, "This equipment category already exists.");
+      // Machines store the category name, so a rename is applied to them too.
+      if (existing && existing.name !== vals.name) await col.master("machines").updateMany({ category: existing.name }, { $set: { category: vals.name } });
+      if (existing && existing.active !== false && !input.active && (await col.master("machines").countDocuments({ category: existing.name })) > 0) {
+        fail("Machines use this equipment category. Change those machines first.");
+      }
+      return {};
+    }
     case "characteristics": {
       checkFields(slug, vals);
       await uniqueName(slug, text(vals.name), id, "This Characteristic already exists.");
@@ -273,6 +285,7 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
       return validateBom(id, vals, input);
     case "machines": {
       checkFields(slug, vals);
+      if (!(await all("equipment-categories")).some((c) => c.name === vals.category)) fail("Choose an Equipment Category from the Equipment Category Master.");
       const schedules = (input.maintenanceSchedules ?? []) as ScheduleRow[];
       const components = (input.components ?? []) as ComponentRow[];
       const deps = (input.sectionDependencies ?? []) as DependencyRow[];
@@ -559,6 +572,8 @@ async function usedBy(slug: MasterSlug, record: MasterDoc): Promise<string | nul
       return (await count("product-categories", { itemCategory: record.name })) ? "Product categories are mapped to it." : null;
     case "product-categories":
       return (await count("items", { family: record.name })) ? "Items belong to this product category." : null;
+    case "equipment-categories":
+      return (await count("machines", { category: record.name })) ? "Machines use this equipment category." : null;
     case "characteristics":
       return (await count("item-characteristics", { "specifications.characteristicId": id })) ? "It is mapped to an item in Item Characteristics Mapping." : null;
     case "items":

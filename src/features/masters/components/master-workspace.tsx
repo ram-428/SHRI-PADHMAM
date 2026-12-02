@@ -60,6 +60,16 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
 }));
 const text = (v: unknown) => String(v ?? "");
 
+/** Plain value shown instead of a disabled input when a record is viewed. */
+function ViewText({ children }: { children?: ReactNode }) {
+  const empty = children === undefined || children === null || children === "";
+  return (
+    <span className="text-foreground text-sm font-medium break-words whitespace-pre-wrap">
+      {empty ? "—" : children}
+    </span>
+  );
+}
+
 /** Keeps at most `dp` digits after the decimal point (0 = whole numbers only). */
 function limitDecimals(value: string, dp: number): string {
   const [whole = "", fraction] = value.split(".");
@@ -446,6 +456,8 @@ export function MasterWorkspace({
 
   // ---------------------------------------------------------------- create / edit popup
   const v = draft.values;
+  /** Viewing a record: show plain text instead of disabled inputs. */
+  const viewing = draft.mode === "view";
   const isFg = v.type === "Finished Goods";
   // Product Category appears only when the item's category has product families mapped to it.
   const hasFamilies = lookups.productCategories.some((c) => c.itemCategory === v.type && c.active);
@@ -462,7 +474,26 @@ export function MasterWorkspace({
   const active = <T extends { active: boolean }>(rows: T[], keep: string, key: (r: T) => string) =>
     rows.filter((r) => r.active || key(r) === keep);
 
+  /** Text shown for a field when the record is only being viewed. */
+  function viewValue(field: MasterField): string {
+    const raw = v[field.key] ?? "";
+    const t = field.type;
+    if (t === "singlecompany") return lookups.company?.name ?? "";
+    if (t === "india") return "India";
+    if (t === "months") return MONTHS.find((m) => m.value === raw)?.label ?? raw;
+    if (t === "ref:suppliers") return lookups.suppliers.find((x) => x.id === raw)?.name ?? raw;
+    if (t === "symbols") {
+      const u = lookups.uoms.find((x) => x.symbol === raw);
+      return u ? `${u.name} (${u.symbol})` : raw;
+    }
+    if (t === "bomparent" || t === "specitem")
+      return lookups.items.find((x) => x.id === raw)?.name ?? raw;
+    if (slug === "boms" && field.key === "qty" && raw) return `${raw} ${bomUnit ?? ""}`.trim();
+    return raw;
+  }
+
   function control(field: MasterField): ReactNode {
+    if (viewing) return <ViewText>{viewValue(field)}</ViewText>;
     const value = v[field.key] ?? "";
     const set = (next: string) => setValue(field.key, next);
     const t = field.type;
@@ -543,6 +574,11 @@ export function MasterWorkspace({
       }));
     if (t === "cat:item-categories")
       options = active(lookups.itemCategories, value, (r) => r.name).map((c) => ({
+        value: c.name,
+        label: c.name,
+      }));
+    if (t === "cat:equipment-categories")
+      options = active(lookups.equipmentCategories, value, (r) => r.name).map((c) => ({
         value: c.name,
         label: c.name,
       }));
@@ -640,11 +676,24 @@ export function MasterWorkspace({
           </>
         }
       >
-        <div className="space-y-6">
+        <div
+          className={cn(
+            "space-y-6",
+            viewing &&
+              "[&_[data-slot=label]]:text-base [&_[data-slot=label]]:text-[#1e4b8f] dark:[&_[data-slot=label]]:text-[#d6e6fb]",
+          )}
+        >
           {error ? <Notice tone="destructive">{error}</Notice> : null}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label={slug === "branches" ? "Branch Code" : "Master Code"} hint="Read-only">
-              <Input value={draft.id ?? "Auto-generated upon save"} readOnly disabled />
+            <Field
+              label={slug === "branches" ? "Branch Code" : "Master Code"}
+              hint={viewing ? undefined : "Read-only"}
+            >
+              {viewing ? (
+                <ViewText>{draft.id}</ViewText>
+              ) : (
+                <Input value={draft.id ?? "Auto-generated upon save"} readOnly disabled />
+              )}
             </Field>
             {def.fields.map((field) =>
               hidden(field.key) ? null : (
@@ -656,23 +705,32 @@ export function MasterWorkspace({
                       {field.key === "corpAddress1" ? "Corporate Address" : "Factory Address"}
                     </h3>
                   ) : null}
-                  <div className={cn(field.type === "textarea" && "sm:col-span-2 lg:col-span-3")}>
+                  <div
+                    className={cn(
+                      // Long text boxes take a full row — except equipment notes, which sit beside Equipment Type.
+                      field.type === "textarea" &&
+                        (slug === "machines" ? "lg:col-span-2" : "sm:col-span-2 lg:col-span-3"),
+                    )}
+                  >
                     <Field
                       label={label(field)}
                       required={
-                        field.required ||
-                        (slug === "items" && field.key === "family" && hasFamilies) ||
-                        (slug === "suppliers" &&
-                          (field.key === "creditDays" || field.key === "advancePercent"))
+                        !viewing &&
+                        (field.required ||
+                          (slug === "items" && field.key === "family" && hasFamilies) ||
+                          (slug === "suppliers" &&
+                            (field.key === "creditDays" || field.key === "advancePercent")))
                       }
                       hint={
-                        field.key === "qty" && slug === "boms"
-                          ? `UOM: ${bomUnit ?? "select an item"}${bomUnit ? ` · ${decimalsHint(uomDecimals(lookups.uoms, bomUnit))}` : ""}`
-                          : field.key === "item" && slug === "item-characteristics"
-                            ? "Lists items whose Item Category has QC Characteristics Applicable = Yes."
-                            : field.type === "singlecompany"
-                              ? "Automatically assigned; one company for all branches"
-                              : undefined
+                        viewing
+                          ? undefined
+                          : field.key === "qty" && slug === "boms"
+                            ? `UOM: ${bomUnit ?? "select an item"}${bomUnit ? ` · ${decimalsHint(uomDecimals(lookups.uoms, bomUnit))}` : ""}`
+                            : field.key === "item" && slug === "item-characteristics"
+                              ? "Lists items whose Item Category has QC Characteristics Applicable = Yes."
+                              : field.type === "singlecompany"
+                                ? "Automatically assigned; one company for all branches"
+                                : undefined
                       }
                     >
                       {control(field)}
@@ -682,14 +740,18 @@ export function MasterWorkspace({
               ),
             )}
             <Field label="Status">
-              <SelectBox
-                value={draft.active ? "true" : "false"}
-                disabled={readOnly || slug === "companies"}
-                onChange={(e) => patch({ active: e.target.value === "true" })}
-              >
-                <option value="true">Active</option>
-                <option value="false">Inactive</option>
-              </SelectBox>
+              {viewing ? (
+                <ViewText>{draft.active ? "Active" : "Inactive"}</ViewText>
+              ) : (
+                <SelectBox
+                  value={draft.active ? "true" : "false"}
+                  disabled={readOnly || slug === "companies"}
+                  onChange={(e) => patch({ active: e.target.value === "true" })}
+                >
+                  <option value="true">Active</option>
+                  <option value="false">Inactive</option>
+                </SelectBox>
+              )}
             </Field>
           </div>
 
@@ -702,7 +764,8 @@ export function MasterWorkspace({
           {slug === "boms" ? (
             <BomLines draft={draft} lookups={lookups} readOnly={readOnly} patch={patch} />
           ) : null}
-          {slug === "machines" ? (
+          {/* Maintenance schedules, components and dependencies are shown when viewing a machine only. */}
+          {slug === "machines" && draft.mode === "view" ? (
             <EquipmentTabs draft={draft} lookups={lookups} readOnly={readOnly} patch={patch} />
           ) : null}
           {slug === "items" && draft.id && itemCharacteristics?.[draft.id] ? (
@@ -855,30 +918,38 @@ function ItemSpecs({ draft, lookups, readOnly, patch }: ChildProps) {
         {specs.map((r, i) => (
           <tr key={i}>
             <td className="w-[38%] px-3 py-2">
-              <SearchSelect
-                value={r.characteristicId}
-                disabled={readOnly}
-                ariaLabel={`Characteristic ${i + 1}`}
-                options={lookups.characteristics
-                  .filter((c) => c.active || c.id === r.characteristicId)
-                  .map((c) => ({ value: c.id, label: c.name }))}
-                onChange={(id) =>
-                  update(i, {
-                    characteristicId: id,
-                    characteristic: lookups.characteristics.find((c) => c.id === id)?.name ?? "",
-                  })
-                }
-              />
+              {readOnly ? (
+                <ViewText>{r.characteristic}</ViewText>
+              ) : (
+                <SearchSelect
+                  value={r.characteristicId}
+                  disabled={readOnly}
+                  ariaLabel={`Characteristic ${i + 1}`}
+                  options={lookups.characteristics
+                    .filter((c) => c.active || c.id === r.characteristicId)
+                    .map((c) => ({ value: c.id, label: c.name }))}
+                  onChange={(id) =>
+                    update(i, {
+                      characteristicId: id,
+                      characteristic: lookups.characteristics.find((c) => c.id === id)?.name ?? "",
+                    })
+                  }
+                />
+              )}
             </td>
             <td className="px-3 py-2">
-              <Textarea
-                aria-label={`Standard ${i + 1}`}
-                value={r.standard}
-                disabled={readOnly}
-                placeholder="e.g., 0.9800 – 0.9900"
-                className="min-h-14"
-                onChange={(e) => update(i, { standard: e.target.value })}
-              />
+              {readOnly ? (
+                <ViewText>{r.standard}</ViewText>
+              ) : (
+                <Textarea
+                  aria-label={`Standard ${i + 1}`}
+                  value={r.standard}
+                  disabled={readOnly}
+                  placeholder="e.g., 0.9800 – 0.9900"
+                  className="min-h-14"
+                  onChange={(e) => update(i, { standard: e.target.value })}
+                />
+              )}
             </td>
             <td className="px-3 py-2">
               {!readOnly ? (
@@ -989,38 +1060,50 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
             <td className="px-3 py-2">{item(l.item)?.name ?? "—"}</td>
             <td className="px-3 py-2">{item(l.item)?.uom ?? "—"}</td>
             <td className="px-3 py-2">
-              <input
-                aria-label="Lead time days"
-                className={cellInput}
-                type="number"
-                min={0}
-                step={1}
-                value={l.lead}
-                disabled={readOnly}
-                onChange={(e) => update(i, { lead: e.target.value })}
-              />
+              {readOnly ? (
+                <ViewText>{l.lead}</ViewText>
+              ) : (
+                <input
+                  aria-label="Lead time days"
+                  className={cellInput}
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={l.lead}
+                  disabled={readOnly}
+                  onChange={(e) => update(i, { lead: e.target.value })}
+                />
+              )}
             </td>
             <td className="px-3 py-2">
-              <input
-                aria-label="Unit price"
-                className={cellInput}
-                type="number"
-                min={0}
-                step="0.01"
-                value={l.price}
-                disabled={readOnly}
-                onChange={(e) => update(i, { price: e.target.value })}
-              />
+              {readOnly ? (
+                <ViewText>{l.price}</ViewText>
+              ) : (
+                <input
+                  aria-label="Unit price"
+                  className={cellInput}
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={l.price}
+                  disabled={readOnly}
+                  onChange={(e) => update(i, { price: e.target.value })}
+                />
+              )}
             </td>
             <td className="px-3 py-2">
-              <input
-                aria-label="Effective from"
-                className={cn(cellInput, "min-w-36")}
-                type="date"
-                value={l.effectiveFrom}
-                disabled={readOnly}
-                onChange={(e) => update(i, { effectiveFrom: e.target.value })}
-              />
+              {readOnly ? (
+                <ViewText>{l.effectiveFrom}</ViewText>
+              ) : (
+                <input
+                  aria-label="Effective from"
+                  className={cn(cellInput, "min-w-36")}
+                  type="date"
+                  value={l.effectiveFrom}
+                  disabled={readOnly}
+                  onChange={(e) => update(i, { effectiveFrom: e.target.value })}
+                />
+              )}
             </td>
             <td className="px-3 py-2">
               <Button variant="ghost" size="sm" onClick={() => setHistoryFor(i)}>
@@ -1123,7 +1206,11 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
           </Field>
           <Field
             label="Quantity"
-            error={entry.qty.trim() ? quantityIssue(entry.qty, item(entry.item)?.uom, lookups.uoms) : null}
+            error={
+              entry.qty.trim()
+                ? quantityIssue(entry.qty, item(entry.item)?.uom, lookups.uoms)
+                : null
+            }
           >
             <Input
               inputMode="decimal"
@@ -1151,38 +1238,44 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
         {lines.map((l, i) => {
           const qtyMessage = quantityIssue(l.qty, item(l.item)?.uom, lookups.uoms);
           return (
-          <tr key={l.item}>
-            <td className="px-3 py-2">{item(l.item)?.type ?? "—"}</td>
-            <td className="px-3 py-2 tabular-nums">{l.item}</td>
-            <td className="px-3 py-2">{item(l.item)?.name ?? "—"}</td>
-            <td className="px-3 py-2">
-              <input
-                aria-label="Component quantity"
-                className={cn(cellInput, "max-w-28")}
-                inputMode="decimal"
-                value={l.qty}
-                disabled={readOnly}
-                onChange={(e) =>
-                  patch({
-                    lines: lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)),
-                  })
-                }
-              />
-              {qtyMessage ? <p className="text-destructive mt-1 text-[11px]">{qtyMessage}</p> : null}
-            </td>
-            <td className="px-3 py-2">{item(l.item)?.uom ?? "—"}</td>
-            <td className="px-3 py-2">
-              {!readOnly ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => patch({ lines: lines.filter((_, j) => j !== i) })}
-                >
-                  Remove
-                </Button>
-              ) : null}
-            </td>
-          </tr>
+            <tr key={l.item}>
+              <td className="px-3 py-2">{item(l.item)?.type ?? "—"}</td>
+              <td className="px-3 py-2 tabular-nums">{l.item}</td>
+              <td className="px-3 py-2">{item(l.item)?.name ?? "—"}</td>
+              <td className="px-3 py-2">
+                {readOnly ? (
+                  <ViewText>{l.qty}</ViewText>
+                ) : (
+                  <input
+                    aria-label="Component quantity"
+                    className={cn(cellInput, "max-w-28")}
+                    inputMode="decimal"
+                    value={l.qty}
+                    disabled={readOnly}
+                    onChange={(e) =>
+                      patch({
+                        lines: lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)),
+                      })
+                    }
+                  />
+                )}
+                {qtyMessage ? (
+                  <p className="text-destructive mt-1 text-[11px]">{qtyMessage}</p>
+                ) : null}
+              </td>
+              <td className="px-3 py-2">{item(l.item)?.uom ?? "—"}</td>
+              <td className="px-3 py-2">
+                {!readOnly ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => patch({ lines: lines.filter((_, j) => j !== i) })}
+                  >
+                    Remove
+                  </Button>
+                ) : null}
+              </td>
+            </tr>
           );
         })}
       </Table>
@@ -1252,49 +1345,65 @@ function EquipmentTabs({ draft, lookups, readOnly, patch }: ChildProps) {
             {draft.schedules.map((r, i) => (
               <tr key={i}>
                 <td className="px-3 py-2">
-                  <input
-                    className={cellInput}
-                    aria-label="Maintenance activity"
-                    placeholder="e.g. Check motor"
-                    value={r.activity}
-                    disabled={readOnly}
-                    onChange={(e) => edit("schedules", i, { activity: e.target.value })}
-                  />
+                  {readOnly ? (
+                    <ViewText>{r.activity}</ViewText>
+                  ) : (
+                    <input
+                      className={cellInput}
+                      aria-label="Maintenance activity"
+                      placeholder="e.g. Check motor"
+                      value={r.activity}
+                      disabled={readOnly}
+                      onChange={(e) => edit("schedules", i, { activity: e.target.value })}
+                    />
+                  )}
                 </td>
                 <td className="px-3 py-2">
-                  <select
-                    className={cellInput}
-                    aria-label="Frequency"
-                    value={r.frequency}
-                    disabled={readOnly}
-                    onChange={(e) => edit("schedules", i, { frequency: e.target.value })}
-                  >
-                    {["Daily", "Weekly", "Monthly", "Quarterly", "Custom"].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
+                  {readOnly ? (
+                    <ViewText>{r.frequency}</ViewText>
+                  ) : (
+                    <select
+                      className={cellInput}
+                      aria-label="Frequency"
+                      value={r.frequency}
+                      disabled={readOnly}
+                      onChange={(e) => edit("schedules", i, { frequency: e.target.value })}
+                    >
+                      {["Daily", "Weekly", "Monthly", "Quarterly", "Custom"].map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  )}
                 </td>
                 <td className="px-3 py-2">
-                  <input
-                    className={cellInput}
-                    aria-label="Interval days"
-                    type="number"
-                    min={1}
-                    step={1}
-                    placeholder="Days"
-                    value={r.interval}
-                    disabled={readOnly}
-                    onChange={(e) => edit("schedules", i, { interval: e.target.value })}
-                  />
+                  {readOnly ? (
+                    <ViewText>{r.interval}</ViewText>
+                  ) : (
+                    <input
+                      className={cellInput}
+                      aria-label="Interval days"
+                      type="number"
+                      min={1}
+                      step={1}
+                      placeholder="Days"
+                      value={r.interval}
+                      disabled={readOnly}
+                      onChange={(e) => edit("schedules", i, { interval: e.target.value })}
+                    />
+                  )}
                 </td>
                 <td className="px-3 py-2">
-                  <input
-                    className={cellInput}
-                    aria-label="Notes"
-                    value={r.notes}
-                    disabled={readOnly}
-                    onChange={(e) => edit("schedules", i, { notes: e.target.value })}
-                  />
+                  {readOnly ? (
+                    <ViewText>{r.notes}</ViewText>
+                  ) : (
+                    <input
+                      className={cellInput}
+                      aria-label="Notes"
+                      value={r.notes}
+                      disabled={readOnly}
+                      onChange={(e) => edit("schedules", i, { notes: e.target.value })}
+                    />
+                  )}
                 </td>
                 <td className="px-3 py-2">{del("schedules", i)}</td>
               </tr>
@@ -1318,36 +1427,48 @@ function EquipmentTabs({ draft, lookups, readOnly, patch }: ChildProps) {
             {draft.components.map((r, i) => (
               <tr key={i}>
                 <td className="w-1/2 px-3 py-2">
-                  <SearchSelect
-                    value={r.itemId}
-                    disabled={readOnly}
-                    ariaLabel="Spare / component"
-                    options={spares
-                      .filter((s) => s.active || s.id === r.itemId)
-                      .map((s) => ({ value: s.id, label: s.name }))}
-                    onChange={(v) => edit("components", i, { itemId: v })}
-                  />
+                  {readOnly ? (
+                    <ViewText>{lookups.items.find((x) => x.id === r.itemId)?.name}</ViewText>
+                  ) : (
+                    <SearchSelect
+                      value={r.itemId}
+                      disabled={readOnly}
+                      ariaLabel="Spare / component"
+                      options={spares
+                        .filter((s) => s.active || s.id === r.itemId)
+                        .map((s) => ({ value: s.id, label: s.name }))}
+                      onChange={(v) => edit("components", i, { itemId: v })}
+                    />
+                  )}
                 </td>
                 <td className="px-3 py-2">
-                  <input
-                    className={cellInput}
-                    aria-label="Quantity"
-                    type="number"
-                    min="0.000001"
-                    step="any"
-                    value={r.qty}
-                    disabled={readOnly}
-                    onChange={(e) => edit("components", i, { qty: e.target.value })}
-                  />
+                  {readOnly ? (
+                    <ViewText>{r.qty}</ViewText>
+                  ) : (
+                    <input
+                      className={cellInput}
+                      aria-label="Quantity"
+                      type="number"
+                      min="0.000001"
+                      step="any"
+                      value={r.qty}
+                      disabled={readOnly}
+                      onChange={(e) => edit("components", i, { qty: e.target.value })}
+                    />
+                  )}
                 </td>
                 <td className="px-3 py-2">
-                  <input
-                    className={cellInput}
-                    aria-label="Notes"
-                    value={r.notes}
-                    disabled={readOnly}
-                    onChange={(e) => edit("components", i, { notes: e.target.value })}
-                  />
+                  {readOnly ? (
+                    <ViewText>{r.notes}</ViewText>
+                  ) : (
+                    <input
+                      className={cellInput}
+                      aria-label="Notes"
+                      value={r.notes}
+                      disabled={readOnly}
+                      onChange={(e) => edit("components", i, { notes: e.target.value })}
+                    />
+                  )}
                 </td>
                 <td className="px-3 py-2">{del("components", i)}</td>
               </tr>
@@ -1374,36 +1495,48 @@ function EquipmentTabs({ draft, lookups, readOnly, patch }: ChildProps) {
             {draft.deps.map((r, i) => (
               <tr key={i}>
                 <td className="px-3 py-2">
-                  <select
-                    className={cellInput}
-                    aria-label="Dependency type"
-                    value={r.dependencyType}
-                    disabled={readOnly}
-                    onChange={(e) => edit("deps", i, { dependencyType: e.target.value })}
-                  >
-                    {["Production Section", "Equipment"].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
+                  {readOnly ? (
+                    <ViewText>{r.dependencyType}</ViewText>
+                  ) : (
+                    <select
+                      className={cellInput}
+                      aria-label="Dependency type"
+                      value={r.dependencyType}
+                      disabled={readOnly}
+                      onChange={(e) => edit("deps", i, { dependencyType: e.target.value })}
+                    >
+                      {["Production Section", "Equipment"].map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  )}
                 </td>
                 <td className="px-3 py-2">
-                  <input
-                    className={cellInput}
-                    aria-label="Reference"
-                    placeholder="Section / machine name"
-                    value={r.reference}
-                    disabled={readOnly}
-                    onChange={(e) => edit("deps", i, { reference: e.target.value })}
-                  />
+                  {readOnly ? (
+                    <ViewText>{r.reference}</ViewText>
+                  ) : (
+                    <input
+                      className={cellInput}
+                      aria-label="Reference"
+                      placeholder="Section / machine name"
+                      value={r.reference}
+                      disabled={readOnly}
+                      onChange={(e) => edit("deps", i, { reference: e.target.value })}
+                    />
+                  )}
                 </td>
                 <td className="px-3 py-2">
-                  <input
-                    className={cellInput}
-                    aria-label="Notes"
-                    value={r.notes}
-                    disabled={readOnly}
-                    onChange={(e) => edit("deps", i, { notes: e.target.value })}
-                  />
+                  {readOnly ? (
+                    <ViewText>{r.notes}</ViewText>
+                  ) : (
+                    <input
+                      className={cellInput}
+                      aria-label="Notes"
+                      value={r.notes}
+                      disabled={readOnly}
+                      onChange={(e) => edit("deps", i, { notes: e.target.value })}
+                    />
+                  )}
                 </td>
                 <td className="px-3 py-2">{del("deps", i)}</td>
               </tr>

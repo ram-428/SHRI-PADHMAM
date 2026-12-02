@@ -13,6 +13,7 @@ const lookups: MasterLookups = {
   uoms: [{ id: "UOM0001", name: "Kilogram", symbol: "kg", decimals: 3, active: true }],
   itemCategories: [{ id: "IC0001", name: "Raw Material", qcCharacteristics: true, active: true }],
   productCategories: [],
+  equipmentCategories: [],
   characteristics: [],
   items: [],
   suppliers: [],

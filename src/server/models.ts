@@ -33,6 +33,8 @@ export interface OrganizationDoc {
   yearLabel?: string;
   /** Set once the prototype master data has been loaded. */
   mastersSeeded?: boolean;
+  /** Set once the Equipment Category Master has been filled from the starting list / existing machines. */
+  equipmentCategoriesSeeded?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
