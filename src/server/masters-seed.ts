@@ -191,3 +191,26 @@ export async function backfillMasterSettings(col: Collections): Promise<void> {
     await col.master("item-categories").updateOne({ id: c.id }, { $set: { qcCharacteristics: defaultQc(String(c.name ?? "")) } });
   }
 }
+
+const EQUIPMENT_CATEGORIES = ["Mixer", "Filling Machine", "Packing Machine", "Utility Equipment", "Other"];
+
+/**
+ * Fills the Equipment Category Master once: the starting list plus any category a machine already uses
+ * (so existing machines keep a valid category). The flag stops it re-adding categories you delete later.
+ */
+export async function seedEquipmentCategories(col: Collections): Promise<void> {
+  const org = await col.organization.findOne({});
+  if (!org || org.equipmentCategoriesSeeded) return;
+  const target = col.master("equipment-categories");
+  await target.createIndex({ id: 1 }, { unique: true });
+  const used = (await col.master("machines").distinct("category")).map(String).filter(Boolean);
+  const existing = new Set((await target.find().toArray()).map((c) => String(c.name).toLowerCase()));
+  let n = Math.max(0, ...(await target.find().toArray()).map((c) => Number(String(c.id).replace(/\D/g, "")) || 0));
+  const now = new Date();
+  for (const name of [...new Set([...EQUIPMENT_CATEGORIES, ...used])]) {
+    if (existing.has(name.toLowerCase())) continue;
+    n += 1;
+    await target.insertOne({ id: `EQC${String(n).padStart(4, "0")}`, name, active: true, createdAt: now, updatedAt: now } as MasterDoc);
+  }
+  await col.organization.updateOne({}, { $set: { equipmentCategoriesSeeded: true } });
+}

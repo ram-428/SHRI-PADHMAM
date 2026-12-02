@@ -18,6 +18,7 @@ export const MASTER_SLUGS = [
   "customers",
   "product-categories",
   "boms",
+  "equipment-categories",
   "machines",
 ] as const;
 
@@ -232,13 +233,21 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     cols: ["id", "type", "parent", "qty"],
     note: "Auto BOM code. One BOM per selected Product or Semi-Finished Item; component UOM is fetched from Item Master. Circular dependencies are blocked.",
   },
+  "equipment-categories": {
+    slug: "equipment-categories",
+    title: "Equipment Category Master",
+    prefix: "EQC",
+    fields: [f("name", "Equipment Category Name", "text", true)],
+    cols: ["id", "name"],
+    note: "Categories used to classify machines and equipment (e.g. Mixer, Filling Machine). The Equipment Category field in Machine / Equipment Master is picked from this list.",
+  },
   machines: {
     slug: "machines",
     title: "Machine / Equipment Master",
     prefix: "EQ",
     fields: [
       f("name", "Equipment Name", "text", true),
-      f("category", "Equipment Category", "choice:Mixer|Filling Machine|Packing Machine|Utility Equipment|Other", true),
+      f("category", "Equipment Category", "cat:equipment-categories", true),
       f("equipmentType", "Equipment Type", "choice:Production Equipment|Support Equipment|Utility Equipment"),
       f("description", "Equipment Description / Notes", "textarea"),
     ],
@@ -252,7 +261,7 @@ export const MASTER_GROUPS: readonly (readonly [string, readonly MasterSlug[]])[
   ["Organization & Administration", ["companies", "branches", "number-settings", "uoms"]],
   ["Purchasing & Inventory", ["suppliers", "item-categories", "characteristics", "items", "item-characteristics", "supplier-maps"]],
   ["Customers & Product Families", ["customers", "product-categories"]],
-  ["Manufacturing & Stores", ["boms", "machines"]],
+  ["Manufacturing & Stores", ["boms", "equipment-categories", "machines"]],
 ];
 
 export const masterHref = (slug: MasterSlug) => `/master/${slug}`;
@@ -344,6 +353,7 @@ export interface MasterLookups {
   itemCategories: { id: string; name: string; qcCharacteristics: boolean; active: boolean }[];
   /** `itemCategory` = name of the Item Category the family is mapped to. */
   productCategories: { id: string; name: string; itemCategory: string; active: boolean }[];
+  equipmentCategories: { id: string; name: string; active: boolean }[];
   characteristics: { id: string; name: string; active: boolean }[];
   items: { id: string; name: string; type: string; uom: string; active: boolean }[];
   suppliers: { id: string; name: string; active: boolean }[];
