@@ -1,6 +1,6 @@
 import { MongoClient, type Collection, type Db, type Document } from "mongodb";
 
-import type { AuditLogDoc, BranchDoc, ErpTableDoc, FileDoc, MasterDoc, NotificationDoc, OrganizationDoc, PasswordResetDoc, RoleDoc, SessionDoc, UserDoc } from "./models";
+import type { AuditLogDoc, BranchDoc, CustomerIndentDoc, ErpTableDoc, FileDoc, MasterDoc, NotificationDoc, OrganizationDoc, PasswordResetDoc, RoleDoc, SessionDoc, UserDoc } from "./models";
 
 /**
  * One MongoClient per server process. In development Next.js reloads modules on
@@ -48,6 +48,7 @@ export interface Collections {
   notifications: Collection<NotificationDoc>;
   erpTables: Collection<ErpTableDoc>;
   files: Collection<FileDoc>;
+  customerIndents: Collection<CustomerIndentDoc>;
   /** Generic master collection, e.g. master("items") → "master_items". */
   master: (slug: string) => Collection<MasterDoc>;
 }
@@ -65,6 +66,7 @@ function collections(db: Db): Collections {
     notifications: c<NotificationDoc>("notifications"),
     erpTables: c<ErpTableDoc>("erp_tables"),
     files: c<FileDoc>("files"),
+    customerIndents: c<CustomerIndentDoc>("customer_indents"),
     master: (slug) => c<MasterDoc>(`master_${slug.replace(/-/g, "_")}`),
   };
 }
@@ -86,6 +88,9 @@ async function ensureIndexes(col: Collections): Promise<void> {
     col.notifications.createIndex({ userPublicId: 1, createdAt: -1 }),
     col.erpTables.createIndex({ key: 1 }, { unique: true }),
     col.files.createIndex({ publicId: 1 }, { unique: true }),
+    col.customerIndents.createIndex({ publicId: 1 }, { unique: true }),
+    col.customerIndents.createIndex({ branchCode: 1, year: 1, seq: 1 }, { unique: true }),
+    col.customerIndents.createIndex({ branchCode: 1, createdAt: -1 }),
   ]);
 }
 

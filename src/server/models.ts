@@ -166,6 +166,28 @@ export interface FileDoc {
   createdAt: Date;
 }
 
+/** A customer indent: monthly demand per SKU and the firm month's weekly supply. */
+export interface CustomerIndentDoc {
+  publicId: string;
+  /** Document number, e.g. HO-CI-26-00001 (branch · CI · numbering year · sequence). */
+  no: string;
+  branchCode: string;
+  year: string;
+  seq: number;
+  date: string;
+  /** Customer Master code. */
+  customer: string;
+  /** Firm month, "YYYY-MM". */
+  month: string;
+  status: "Draft" | "Submitted";
+  remarks: string;
+  rows: { sku: string; past: number; firm: number; f1: number; f2: number; w: number[] }[];
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+  submittedAt: Date | null;
+}
+
 /** A record in one of the generic master collections (`master_<slug>`). `id` is the master code. */
 export interface MasterDoc {
   id: string;

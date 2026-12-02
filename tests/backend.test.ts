@@ -460,6 +460,97 @@ describe("email (SMTP)", () => {
   });
 });
 
+describe("customer indent", () => {
+  const row = (sku: string, firm: number, w?: number[]) => ({ sku, past: 100, firm, f1: 50, f2: 60, w: w ?? [firm / 4, firm / 4, firm / 4, firm / 4] });
+  const input = (over: Record<string, unknown> = {}) => ({ publicId: null, date: "2026-12-05", customer: "CUS0001", month: "2026-12", remarks: "", rows: [row("ITM0001", 400)], status: "Draft" as const, ...over });
+  const errorOf = (r: { success: boolean; errors?: readonly { message: string }[]; message?: string }) => (r.success ? null : (r.errors?.[0]?.message ?? r.message));
+
+  it("saves drafts with a branch-year document number, lists newest first, and keeps submitted indents editable", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { saveIndentAction, deleteIndentAction } = await import("@/features/customer-indent/actions");
+    const { listIndents, getIndent } = await import("@/server/services/customer-indents");
+    const { getActor } = await import("@/server/session");
+    const actor = (await getActor())!;
+
+    const a = await saveIndentAction(input());
+    expect(a.success && a.data.no).toMatch(/^HO-CI-\d{2}-00001$/);
+    const b = await saveIndentAction(input({ month: "2027-01" }));
+    expect(b.success && b.data.no).toMatch(/-00002$/);
+    expect((await listIndents(actor)).map((i) => i.month)).toEqual(["2027-01", "2026-12"]); // newest first
+    if (!a.success || !b.success) return;
+
+    // A draft can be edited (same number); submitting needs balanced weeks.
+    const edited = await saveIndentAction(input({ publicId: a.data.publicId, remarks: "revised", rows: [row("ITM0001", 400, [100, 100, 100, 50])] }));
+    expect(edited.success && edited.data.no).toBe(a.data.no);
+    const unbalanced = await saveIndentAction(input({ publicId: a.data.publicId, status: "Submitted", rows: [row("ITM0001", 400, [100, 100, 100, 50])] }));
+    expect(errorOf(unbalanced)).toMatch(/must add up to the firm month quantity \(400\)/);
+    const submitted = await saveIndentAction(input({ publicId: a.data.publicId, status: "Submitted" }));
+    expect(submitted.success && submitted.data.status).toBe("Submitted");
+
+    // A submitted indent can still be edited. It cannot be deleted. Drafts can be deleted.
+    const revised = await saveIndentAction(input({ publicId: a.data.publicId, remarks: "after submit", status: "Submitted" }));
+    expect(revised.success && revised.data.no).toBe(a.data.no);
+    expect(errorOf(await deleteIndentAction({ publicId: a.data.publicId }))).toMatch(/cannot be deleted/);
+    expect((await getIndent(actor, a.data.publicId)).status).toBe("Submitted");
+    expect((await deleteIndentAction({ publicId: b.data.publicId })).success).toBe(true);
+  });
+
+  it("rejects bad customers, SKUs and quantities", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { saveIndentAction } = await import("@/features/customer-indent/actions");
+    expect(errorOf(await saveIndentAction(input({ customer: "CUS9999" })))).toMatch(/active customer/);
+    expect(errorOf(await saveIndentAction(input({ month: "2026-13" })))).toMatch(/firm month/);
+    expect(errorOf(await saveIndentAction(input({ rows: [] })))).toMatch(/at least one SKU/);
+    expect(errorOf(await saveIndentAction(input({ rows: [row("ITM0001", 4), row("ITM0001", 8)] })))).toMatch(/only once/);
+    expect(errorOf(await saveIndentAction(input({ rows: [row("ITM0027", 4)] })))).toMatch(/active finished-goods item/); // semi-finished
+    expect(errorOf(await saveIndentAction(input({ rows: [{ ...row("ITM0001", 4), past: 1.5 }] })))).toMatch(/whole numbers/);
+    expect(errorOf(await saveIndentAction(input({ rows: [{ ...row("ITM0001", 4), f1: -1 }] })))).toMatch(/whole numbers/);
+  });
+
+  it("numbers continue from the Document Numbering starting sequence for CI", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { saveNumberingAction } = await import("@/features/masters/actions");
+    const { saveIndentAction } = await import("@/features/customer-indent/actions");
+    expect((await saveNumberingAction({ document: "CI", startSerial: "00500" })).success).toBe(true);
+    const next = await saveIndentAction(input({ month: "2027-02" }));
+    expect(next.success && next.data.no).toMatch(/-00500$/);
+    const after = await saveIndentAction(input({ month: "2027-03" }));
+    expect(after.success && after.data.no).toMatch(/-00501$/);
+  });
+
+  it("shows only the selected branch's indents", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { listIndents } = await import("@/server/services/customer-indents");
+    const { getActor } = await import("@/server/session");
+    const { selectBranchAction } = await import("@/features/branches/actions");
+    const { selectableBranches } = await import("@/server/branch-context");
+    const { db } = await import("@/server/db");
+    const actor = (await getActor())!;
+    expect((await listIndents(actor)).length).toBeGreaterThan(0);
+    const now = new Date();
+    await (await db()).branches.insertOne({ publicId: "brn_indenttest", code: "TST", name: "Indent Test Branch", type: "REGIONAL_OFFICE", isHeadOffice: false, gst: null, address: null, email: null, phone: null, city: null, state: null, status: "ACTIVE", createdAt: now, updatedAt: now });
+    const other = (await selectableBranches(actor)).find((b) => b.code === "TST")!;
+    expect((await selectBranchAction({ publicId: other.publicId })).success).toBe(true);
+    expect(await listIndents(actor)).toEqual([]);
+    await selectBranchAction({ publicId: actor.user.branch.publicId });
+    await (await db()).branches.deleteOne({ publicId: "brn_indenttest" });
+  });
+
+  it("is refused for users without Customer Indent permission", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const options = await (await import("@/server/services/users")).getAssignmentOptions();
+    const { createUserAction } = await import("@/features/users/actions");
+    const created = await createUserAction({ employeeCode: "EMP9300", firstName: "No", lastName: "Indent", email: "no.indent@test.local", phone: "", joinDate: "", branchPublicId: options.branches[0]!.publicId, rolePublicId: options.roles.find((r) => r.slug === "employee")!.publicId });
+    expect(created.success).toBe(true);
+    if (!created.success) return;
+    jar.clear();
+    await signInAs("no.indent@test.local", created.data.temporaryPassword!);
+    const { saveIndentAction } = await import("@/features/customer-indent/actions");
+    const result = await saveIndentAction(input());
+    expect(result.success ? null : result.code).toBe("FORBIDDEN");
+  });
+});
+
 describe("header branch selection", () => {
   it("switches the branch for all screens and filters users by it", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");

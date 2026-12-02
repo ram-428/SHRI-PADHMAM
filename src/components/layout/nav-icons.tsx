@@ -28,11 +28,13 @@ import {
   PuzzleIcon,
   RulerIcon,
   ScaleIcon,
+  TagsIcon,
   TagIcon,
   TargetIcon,
   Undo2Icon,
   WrenchIcon,
   BriefcaseIcon,
+  Building2Icon,
   ClipboardListIcon,
   HandshakeIcon,
   BuildingIcon,
@@ -161,9 +163,41 @@ const ERP_SCREEN_ICONS: Readonly<Record<string, LucideIcon>> = {
   "reports-summary": LayoutDashboardIcon,
 };
 
-/** Icon for a nav link; ERP screens get their own, everything else uses the named icon. */
+/** Per-master icons for the Masters menu, keyed by master slug. */
+const MASTER_ICONS: Readonly<Record<string, LucideIcon>> = {
+  companies: BuildingIcon,
+  branches: Building2Icon,
+  "number-settings": HashIcon,
+  uoms: RulerIcon,
+  suppliers: TruckIcon,
+  "item-categories": TagsIcon,
+  characteristics: FlaskConicalIcon,
+  items: BoxesIcon,
+  "item-characteristics": ClipboardCheckIcon,
+  "supplier-maps": ArrowRightLeftIcon,
+  customers: ContactRoundIcon,
+  "product-categories": TagIcon,
+  boms: LayersIcon,
+  "equipment-categories": WrenchIcon,
+  machines: CogIcon,
+};
+
+const SECTION_ICONS: Readonly<Record<string, LucideIcon>> = {
+  "Organization & Administration": BuildingIcon,
+  "Purchasing & Inventory": WarehouseIcon,
+  "Customers & Product Families": ContactRoundIcon,
+  "Manufacturing & Stores": FactoryIcon,
+};
+
+/** Icon for a dropdown section heading. */
+export function sectionIcon(section: string): LucideIcon {
+  return SECTION_ICONS[section] ?? NAV_ICONS.masters;
+}
+
+/** Icon for a nav link; masters and ERP screens get their own, everything else uses the named icon. */
 export function LeafIcon({ leaf, className }: { leaf: { href: string; icon: NavIconName }; className?: string }) {
-  const slug = leaf.href.startsWith("/erp/") ? leaf.href.slice("/erp/".length) : "";
-  const Icon = ERP_SCREEN_ICONS[slug] ?? NAV_ICONS[leaf.icon] ?? NAV_ICONS.dashboard;
+  const masterSlug = leaf.href.startsWith("/master/") ? leaf.href.slice("/master/".length) : "";
+  const erpSlug = leaf.href.startsWith("/erp/") ? leaf.href.slice("/erp/".length) : "";
+  const Icon = MASTER_ICONS[masterSlug] ?? ERP_SCREEN_ICONS[erpSlug] ?? NAV_ICONS[leaf.icon] ?? NAV_ICONS.dashboard;
   return <Icon className={className} aria-hidden="true" />;
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { LeafIcon } from "@/components/layout/nav-icons";
+import { LeafIcon, NAV_ICONS, sectionIcon } from "@/components/layout/nav-icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,6 +53,7 @@ export function TopNav({ items }: { items: readonly NavItem[] }) {
             className={cn(BASE, matches(pathname, item.href, all) && ACTIVE)}
             aria-current={matches(pathname, item.href, all) ? "page" : undefined}
           >
+            <LeafIcon leaf={item} className="size-4 shrink-0" />
             {item.label}
           </Link>
         ) : (
@@ -93,6 +94,7 @@ function GroupMenu({
   all: readonly string[];
   onNavigate: (href: string) => void;
 }) {
+  const GroupIcon = NAV_ICONS[group.icon] ?? NAV_ICONS.dashboard;
   const sections = sectionsOf(group.children);
   const currentSection =
     sections.find(
@@ -106,6 +108,7 @@ function GroupMenu({
       <DropdownMenuTrigger
         className={cn(BASE, active && ACTIVE, "data-[state=open]:bg-[color:var(--hdr-hover)]")}
       >
+        <GroupIcon className="size-4 shrink-0" aria-hidden="true" />
         {group.label}
         <ChevronDownIcon className="size-3.5 opacity-80" aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -127,6 +130,7 @@ function GroupMenu({
             ));
           if (!section) return leafItems(false);
           const isOpen = expanded === section;
+          const SectionIcon = sectionIcon(section);
           return (
             <div key={section}>
               <DropdownMenuItem
@@ -142,6 +146,7 @@ function GroupMenu({
                   className={cn("size-4 transition-transform", isOpen && "rotate-90")}
                   aria-hidden="true"
                 />
+                <SectionIcon className="size-4 shrink-0" aria-hidden="true" />
                 {section}
               </DropdownMenuItem>
               {isOpen ? leafItems(true) : null}
