@@ -12,6 +12,8 @@ export const ROUTES = {
   USERS: "/administration/users",
   /** Branch Master (Masters › Branch Master). */
   BRANCHES: "/master/branches",
+  CUSTOMER_INDENT: "/customer-indent",
+  CUSTOMER_INDENT_ENTRY: "/customer-indent/entry",
   ROLES: "/administration/roles",
   ROLE_PERMISSIONS: "/administration/role-permissions",
 
@@ -44,6 +46,8 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   roles: "Roles",
   "role-permissions": "Role Permissions",
   master: "Masters",
+  "customer-indent": "Customer Indent",
+  entry: "Indent Entry",
   settings: "Settings",
   general: "General Settings",
   company: "Company Details",

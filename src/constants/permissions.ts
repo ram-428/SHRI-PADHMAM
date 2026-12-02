@@ -16,6 +16,8 @@ export const PERMISSION_MODULES = {
   CUSTOMERS: "customers",
   /** ERP master data (items, suppliers, BOMs, …). */
   MASTERS: "masters",
+  /** Customer Indent: monthly demand and the firm-month weekly supply schedule. */
+  CUSTOMER_INDENT: "customer_indent",
   /** General Settings (theme / accent). Stable key — do not rename. */
   SETTINGS: "settings",
   PROFILE: "profile",
@@ -31,6 +33,7 @@ export const PERMISSION_GROUPS = {
   ADMINISTRATION: "administration",
   CUSTOMER_MANAGEMENT: "customer_management",
   MASTERS: "masters",
+  CUSTOMER_INDENT: "customer_indent",
   SETTINGS: "settings",
 } as const;
 
@@ -41,6 +44,7 @@ export const PERMISSION_GROUP_ORDER = [
   PERMISSION_GROUPS.ADMINISTRATION,
   PERMISSION_GROUPS.CUSTOMER_MANAGEMENT,
   PERMISSION_GROUPS.MASTERS,
+  PERMISSION_GROUPS.CUSTOMER_INDENT,
   PERMISSION_GROUPS.SETTINGS,
 ] as const satisfies readonly PermissionGroupId[];
 
@@ -49,6 +53,7 @@ export const PERMISSION_GROUP_LABELS: Readonly<Record<PermissionGroupId, string>
   administration: "Administration",
   customer_management: "Customer Management",
   masters: "Masters",
+  customer_indent: "Customer Indent",
   settings: "Settings",
 };
 
@@ -120,6 +125,12 @@ export const PERMISSIONS = {
     CREATE: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.CREATE),
     EDIT: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.EDIT),
     DELETE: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.DELETE),
+  },
+  CUSTOMER_INDENT: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_INDENT, PERMISSION_ACTIONS.VIEW),
+    CREATE: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_INDENT, PERMISSION_ACTIONS.CREATE),
+    EDIT: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_INDENT, PERMISSION_ACTIONS.EDIT),
+    DELETE: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_INDENT, PERMISSION_ACTIONS.DELETE),
   },
   SETTINGS: {
     VIEW: buildPermissionKey(PERMISSION_MODULES.SETTINGS, PERMISSION_ACTIONS.VIEW),
@@ -224,6 +235,14 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     description: "View, create, edit and delete ERP masters (items, suppliers, customers, BOMs, equipment …)",
     order: 1,
     actions: actionsFromGroup(PERMISSIONS.MASTERS),
+  },
+  {
+    module: PERMISSION_MODULES.CUSTOMER_INDENT,
+    group: PERMISSION_GROUPS.CUSTOMER_INDENT,
+    label: "Customer Indent",
+    description: "Enter, review, edit and delete draft customer indents (monthly demand and weekly supply)",
+    order: 1,
+    actions: actionsFromGroup(PERMISSIONS.CUSTOMER_INDENT),
   },
   {
     module: PERMISSION_MODULES.SETTINGS,

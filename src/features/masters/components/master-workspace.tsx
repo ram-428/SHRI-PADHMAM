@@ -60,6 +60,10 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
 }));
 const text = (v: unknown) => String(v ?? "");
 
+/** View mode: each field is a light tile with its name in the accent colour and the value in dark text. */
+const VIEW_TILE =
+  "border-primary/15 bg-primary/5 rounded-lg border px-3 py-2.5 [&_label]:text-primary [&_label]:font-semibold";
+
 /** Plain value shown instead of a disabled input when a record is viewed. */
 function ViewText({ children }: { children?: ReactNode }) {
   const empty = children === undefined || children === null || children === "";
@@ -685,16 +689,18 @@ export function MasterWorkspace({
         >
           {error ? <Notice tone="destructive">{error}</Notice> : null}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field
-              label={slug === "branches" ? "Branch Code" : "Master Code"}
-              hint={viewing ? undefined : "Read-only"}
-            >
-              {viewing ? (
-                <ViewText>{draft.id}</ViewText>
-              ) : (
-                <Input value={draft.id ?? "Auto-generated upon save"} readOnly disabled />
-              )}
-            </Field>
+            <div className={cn(viewing && VIEW_TILE)}>
+              <Field
+                label={slug === "branches" ? "Branch Code" : "Master Code"}
+                hint={viewing ? undefined : "Read-only"}
+              >
+                {viewing ? (
+                  <ViewText>{draft.id}</ViewText>
+                ) : (
+                  <Input value={draft.id ?? "Auto-generated upon save"} readOnly disabled />
+                )}
+              </Field>
+            </div>
             {def.fields.map((field) =>
               hidden(field.key) ? null : (
                 <Fragment key={field.key}>
@@ -710,6 +716,7 @@ export function MasterWorkspace({
                       // Long text boxes take a full row — except equipment notes, which sit beside Equipment Type.
                       field.type === "textarea" &&
                         (slug === "machines" ? "lg:col-span-2" : "sm:col-span-2 lg:col-span-3"),
+                      viewing && VIEW_TILE,
                     )}
                   >
                     <Field
@@ -739,20 +746,22 @@ export function MasterWorkspace({
                 </Fragment>
               ),
             )}
-            <Field label="Status">
-              {viewing ? (
-                <ViewText>{draft.active ? "Active" : "Inactive"}</ViewText>
-              ) : (
-                <SelectBox
-                  value={draft.active ? "true" : "false"}
-                  disabled={readOnly || slug === "companies"}
-                  onChange={(e) => patch({ active: e.target.value === "true" })}
-                >
-                  <option value="true">Active</option>
-                  <option value="false">Inactive</option>
-                </SelectBox>
-              )}
-            </Field>
+            <div className={cn(viewing && VIEW_TILE)}>
+              <Field label="Status">
+                {viewing ? (
+                  <ViewText>{draft.active ? "Active" : "Inactive"}</ViewText>
+                ) : (
+                  <SelectBox
+                    value={draft.active ? "true" : "false"}
+                    disabled={readOnly || slug === "companies"}
+                    onChange={(e) => patch({ active: e.target.value === "true" })}
+                  >
+                    <option value="true">Active</option>
+                    <option value="false">Inactive</option>
+                  </SelectBox>
+                )}
+              </Field>
+            </div>
           </div>
 
           {slug === "item-characteristics" ? (
