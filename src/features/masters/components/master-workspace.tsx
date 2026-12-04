@@ -50,6 +50,7 @@ import {
   type MasterSlug,
   type ScheduleRow,
   type SpecRow,
+  type WarehouseRow,
   type SupplierLine,
 } from "../definitions";
 import { SearchSelect, type SearchOption } from "./search-select";
@@ -59,6 +60,14 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
   label: new Date(2026, i, 1).toLocaleString("en-US", { month: "long" }),
 }));
 const text = (v: unknown) => String(v ?? "");
+
+/** Heading above the first field of each address block. */
+const ADDRESS_HEADINGS: Readonly<Record<string, string>> = {
+  "suppliers:corpAddress1": "Corporate Address",
+  "suppliers:factoryAddress1": "Factory Address",
+  "customers:billingAddress1": "Billing Address",
+  "customers:shippingAddress1": "Shipping Address (optional)",
+};
 
 /** View mode: each field is a light tile with its name in the accent colour and the value in dark text. */
 const VIEW_TILE =
@@ -126,6 +135,7 @@ interface Draft {
   schedules: ScheduleRow[];
   components: ComponentRow[];
   deps: DependencyRow[];
+  warehouses: WarehouseRow[];
 }
 
 function daysUntil(date: string): number | null {
@@ -223,6 +233,20 @@ export function MasterWorkspace({
           },
         ]
       : []),
+    ...(slug === "customers"
+      ? [
+          {
+            key: "warehouses",
+            header: "Warehouses",
+            align: "right" as const,
+            render: (r: MasterRecord) => (
+              <span className="tabular-nums">
+                {Array.isArray(r.warehouses) ? r.warehouses.length : 0}
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(slug === "item-characteristics"
       ? [
           {
@@ -293,6 +317,7 @@ export function MasterWorkspace({
       schedules: structuredClone((record?.maintenanceSchedules as ScheduleRow[] | undefined) ?? []),
       components: structuredClone((record?.components as ComponentRow[] | undefined) ?? []),
       deps: structuredClone((record?.sectionDependencies as DependencyRow[] | undefined) ?? []),
+      warehouses: structuredClone((record?.warehouses as WarehouseRow[] | undefined) ?? []),
     });
   }
 
@@ -341,6 +366,10 @@ export function MasterWorkspace({
             : undefined,
         sectionDependencies:
           slug === "machines" ? (draft.deps as unknown as Record<string, unknown>[]) : undefined,
+        warehouses:
+          slug === "customers"
+            ? (draft.warehouses as unknown as Record<string, unknown>[])
+            : undefined,
       });
       if (!result.success) {
         const message =
@@ -705,10 +734,9 @@ export function MasterWorkspace({
               hidden(field.key) ? null : (
                 <Fragment key={field.key}>
                   {/* Section heading on its own full-width row, so the address fields stay aligned. */}
-                  {slug === "suppliers" &&
-                  (field.key === "corpAddress1" || field.key === "factoryAddress1") ? (
+                  {ADDRESS_HEADINGS[`${slug}:${field.key}`] ? (
                     <h3 className="border-border col-span-full mt-2 border-t pt-4 text-sm font-semibold">
-                      {field.key === "corpAddress1" ? "Corporate Address" : "Factory Address"}
+                      {ADDRESS_HEADINGS[`${slug}:${field.key}`]}
                     </h3>
                   ) : null}
                   <div
@@ -773,6 +801,9 @@ export function MasterWorkspace({
           {slug === "boms" ? (
             <BomLines draft={draft} lookups={lookups} readOnly={readOnly} patch={patch} />
           ) : null}
+          {slug === "customers" ? (
+            <Warehouses draft={draft} lookups={lookups} readOnly={readOnly} patch={patch} />
+          ) : null}
           {/* Maintenance schedules, components and dependencies are shown when viewing a machine only. */}
           {slug === "machines" && draft.mode === "view" ? (
             <EquipmentTabs draft={draft} lookups={lookups} readOnly={readOnly} patch={patch} />
@@ -793,6 +824,162 @@ interface ChildProps {
   lookups: MasterLookups;
   readOnly: boolean;
   patch: (next: Partial<Draft>) => void;
+}
+
+const EMPTY_WAREHOUSE: WarehouseRow = {
+  name: "",
+  address1: "",
+  address2: "",
+  city: "",
+  district: "",
+  state: "",
+  pincode: "",
+};
+
+/** Customer Master › Warehouses: the customer's delivery locations (child table). */
+function Warehouses({ draft, readOnly, patch }: ChildProps) {
+  const rows = draft.warehouses;
+  const [entry, setEntry] = useState<WarehouseRow>(EMPTY_WAREHOUSE);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const set = (key: keyof WarehouseRow, value: string) => setEntry((e) => ({ ...e, [key]: value }));
+
+  function submit() {
+    const w = Object.fromEntries(
+      Object.entries(entry).map(([k, v]) => [k, v.trim()]),
+    ) as unknown as WarehouseRow;
+    if (!w.name) return setErr("Enter the Warehouse Name.");
+    if (!w.address1) return setErr("Enter Address Line 1.");
+    if (!w.city) return setErr("Enter the City / Town.");
+    if (!w.state) return setErr("Choose the State / Union Territory.");
+    if (!/^[1-9][0-9]{5}$/.test(w.pincode)) return setErr("Enter a valid 6-digit PIN Code.");
+    if (rows.some((r, i) => i !== editing && r.name.toLowerCase() === w.name.toLowerCase()))
+      return setErr("A warehouse with this name already exists for this customer.");
+    setErr(null);
+    patch({
+      warehouses: editing === null ? [...rows, w] : rows.map((r, i) => (i === editing ? w : r)),
+    });
+    setEntry(EMPTY_WAREHOUSE);
+    setEditing(null);
+  }
+
+  return (
+    <section className="space-y-3">
+      <SubHead
+        title="Warehouses"
+        hint="Delivery locations of this customer. Add as many as needed."
+      />
+      {!readOnly ? (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Warehouse Name" required>
+              <Input value={entry.name} onChange={(e) => set("name", e.target.value)} />
+            </Field>
+            <Field label="Address Line 1" required>
+              <Input value={entry.address1} onChange={(e) => set("address1", e.target.value)} />
+            </Field>
+            <Field label="Address Line 2">
+              <Input value={entry.address2} onChange={(e) => set("address2", e.target.value)} />
+            </Field>
+            <Field label="City / Town" required>
+              <Input value={entry.city} onChange={(e) => set("city", e.target.value)} />
+            </Field>
+            <Field label="District">
+              <Input value={entry.district} onChange={(e) => set("district", e.target.value)} />
+            </Field>
+            <Field label="State / Union Territory" required>
+              <SearchSelect
+                value={entry.state}
+                onChange={(v) => set("state", v)}
+                ariaLabel="Warehouse state"
+                placeholder="Select State / UT…"
+                options={INDIAN_STATES.map((st) => ({ value: st, label: st }))}
+              />
+            </Field>
+            <Field label="PIN Code" required>
+              <Input
+                value={entry.pincode}
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="6-digit PIN Code"
+                onChange={(e) => set("pincode", e.target.value.replace(/\D/g, ""))}
+              />
+            </Field>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={submit}>
+              <PlusIcon className="size-4" aria-hidden="true" />
+              {editing === null ? "Add Warehouse" : "Update Warehouse"}
+            </Button>
+            {editing !== null ? (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setEntry(EMPTY_WAREHOUSE);
+                  setEditing(null);
+                  setErr(null);
+                }}
+              >
+                Cancel edit
+              </Button>
+            ) : null}
+            {err ? <p className="text-destructive text-xs">{err}</p> : null}
+          </div>
+        </div>
+      ) : null}
+      <Table
+        head={[
+          "Warehouse Name",
+          "Address",
+          "City / Town",
+          "State",
+          "PIN Code",
+          ...(readOnly ? [] : [""]),
+        ]}
+        empty="No warehouses added yet."
+      >
+        {rows.map((w, i) => (
+          <tr key={`${w.name}-${i}`}>
+            <td className="px-3 py-2 font-medium">{w.name}</td>
+            <td className="px-3 py-2">
+              {[w.address1, w.address2, w.district].filter(Boolean).join(", ")}
+            </td>
+            <td className="px-3 py-2">{w.city}</td>
+            <td className="px-3 py-2">{w.state}</td>
+            <td className="px-3 py-2 tabular-nums">{w.pincode}</td>
+            {readOnly ? null : (
+              <td className="px-3 py-2 whitespace-nowrap">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setEntry(w);
+                    setEditing(i);
+                    setErr(null);
+                  }}
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    patch({ warehouses: rows.filter((_, j) => j !== i) });
+                    if (editing === i) {
+                      setEntry(EMPTY_WAREHOUSE);
+                      setEditing(null);
+                    }
+                  }}
+                >
+                  Remove
+                </Button>
+              </td>
+            )}
+          </tr>
+        ))}
+      </Table>
+    </section>
+  );
 }
 
 function SubHead({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {

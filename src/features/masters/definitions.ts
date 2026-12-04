@@ -209,13 +209,13 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
       f("phone", "Contact Number", "phone"),
       f("email", "Email Address", "email"),
       f("gst", "GST Number"),
-      f("billing", "Billing Address", "textarea"),
-      f("shipping", "Shipping Address", "textarea"),
+      ...address("billing", "Billing ", true),
+      ...address("shipping", "Shipping ", false),
       f("contractStart", "Contract Valid From", "date", true),
       f("contractEnd", "Contract Valid Until", "date", true),
     ],
-    cols: ["id", "name", "contact", "phone", "contractEnd"],
-    note: "The Customer Indent dropdown selects customer Company Name. Contract validity dates are mandatory and contracts expiring within 30 days are highlighted.",
+    cols: ["id", "name", "contact", "phone", "contractStart", "contractEnd"],
+    note: "The Customer Indent dropdown selects customer Company Name. Billing and Shipping addresses use the Indian format (like Branch Master); Shipping is optional. Delivery locations are kept in the Warehouses table. Contract validity dates are mandatory and contracts expiring within 30 days are highlighted.",
   },
   "product-categories": {
     slug: "product-categories",
@@ -315,6 +315,16 @@ export interface SupplierLine {
   price: string;
   effectiveFrom: string;
   priceHistory: PriceHistory[];
+}
+/** A customer's delivery location (child row of Customer Master). */
+export interface WarehouseRow {
+  name: string;
+  address1: string;
+  address2: string;
+  city: string;
+  district: string;
+  state: string;
+  pincode: string;
 }
 export interface BomLine {
   item: string;

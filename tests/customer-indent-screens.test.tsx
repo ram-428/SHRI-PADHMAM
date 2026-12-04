@@ -99,7 +99,7 @@ describe("Indent Entry", () => {
       status: "Submitted",
       rows: [{ sku: "ITM0001", firm: 400, w: [100, 100, 100, 100] }],
     });
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/customer-indent/entry?id=ind_1"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/customer-indent"));
   });
 
   it("a draft can be saved with unbalanced weeks", async () => {
@@ -133,8 +133,15 @@ describe("Indent Entry", () => {
     rows: [{ sku: "ITM0001", past: 100, firm: 400, f1: 50, f2: 60, w: [100, 100, 100, 100] }],
   };
 
-  it("a submitted indent is read-only text with a New entry action", () => {
+  it("a submitted indent can be edited by a user with edit rights", () => {
     entry({ detail: submitted, mode: "view" });
+    expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+    expect(screen.queryByText(/submitted and locked/)).toBeNull();
+  });
+
+  it("a submitted indent is locked read-only text with a New entry action without edit rights", () => {
+    entry({ detail: submitted, mode: "view", canEdit: false });
     expect(screen.getByText("HO-CI-26-00009")).toBeTruthy();
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);
     expect(screen.queryAllByRole("combobox")).toHaveLength(0);
@@ -176,10 +183,10 @@ describe("Manage Indents", () => {
   it("lists indents with row actions that follow the status", () => {
     render(<ManageIndents indents={list} branchName="Head Office" canCreate canEdit canDelete />);
     expect(screen.getByText("HO-CI-26-00002")).toBeTruthy();
-    // Draft: view, edit and delete. Submitted: view and "New entry" only.
+    // Draft: view, edit and delete. Submitted: view, edit and "New entry" (delete is Draft-only).
     expect(screen.getByRole("button", { name: "Edit Indent HO-CI-26-00002" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Delete Indent HO-CI-26-00002" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Edit Indent HO-CI-26-00001" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit Indent HO-CI-26-00001" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete Indent HO-CI-26-00001" })).toBeNull();
     expect(screen.getAllByRole("link", { name: "New entry" })).toHaveLength(1);
   });

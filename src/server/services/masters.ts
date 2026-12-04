@@ -1,6 +1,6 @@
 import { BRANCH_MESSAGES } from "@/constants/messages";
 import { PERMISSIONS } from "@/constants/permissions";
-import { MASTER_DEFS, PHONE_PATTERN, ERP_DOCUMENTS, decimalPlaces, uomDecimals, numberingYear, type BomLine, type ComponentRow, type DependencyRow, type MasterContext, type MasterLookups, type MasterRecord, type MasterSlug, type ScheduleRow, type SpecRow, type SupplierLine } from "@/features/masters/definitions";
+import { MASTER_DEFS, PHONE_PATTERN, ERP_DOCUMENTS, decimalPlaces, uomDecimals, numberingYear, INDIAN_STATES, type BomLine, type ComponentRow, type DependencyRow, type MasterContext, type MasterLookups, type MasterRecord, type MasterSlug, type ScheduleRow, type SpecRow, type SupplierLine, type WarehouseRow } from "@/features/masters/definitions";
 import { assertPermission } from "@/lib/authorization";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import type { ActorContext } from "@/types/session";
@@ -186,6 +186,7 @@ export interface SaveMasterInput {
   values: Record<string, unknown>;
   lines?: unknown[];
   specifications?: unknown[];
+  warehouses?: unknown[];
   maintenanceSchedules?: unknown[];
   components?: unknown[];
   sectionDependencies?: unknown[];
@@ -277,7 +278,31 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
     case "customers": {
       checkFields(slug, vals);
       if (text(vals.contractEnd) < text(vals.contractStart)) fail("Contract Valid Until must be on or after Contract Valid From.");
-      return {};
+      // Shipping address is optional, but once started it needs the same core fields as the billing address.
+      const shippingParts = ["shippingAddress1", "shippingCity", "shippingState", "shippingPincode"] as const;
+      if (shippingParts.some((k) => text(vals[k])) && shippingParts.some((k) => !text(vals[k]))) {
+        fail("Shipping Address: enter Address Line 1, City / Town, State / Union Territory and PIN Code, or leave the whole shipping address empty.");
+      }
+      // Warehouses: the customer's delivery locations (child table).
+      const warehouses = ((input.warehouses ?? []) as WarehouseRow[]).map((w) => ({
+        name: text(w.name),
+        address1: text(w.address1),
+        address2: text(w.address2),
+        city: text(w.city),
+        district: text(w.district),
+        state: text(w.state),
+        pincode: text(w.pincode),
+      }));
+      warehouses.forEach((w, i) => {
+        const who = `Warehouse ${i + 1}${w.name ? ` (${w.name})` : ""}`;
+        if (!w.name) fail(`${who}: Warehouse Name is required.`);
+        if (!w.address1) fail(`${who}: Address Line 1 is required.`);
+        if (!w.city) fail(`${who}: City / Town is required.`);
+        if (!(INDIAN_STATES as readonly string[]).includes(w.state)) fail(`${who}: choose a State / Union Territory.`);
+        if (!PINCODE.test(w.pincode)) fail(`${who}: enter a valid 6-digit Indian PIN Code.`);
+      });
+      if (new Set(warehouses.map((w) => w.name.toLowerCase())).size !== warehouses.length) fail("A warehouse name can be used only once per customer.");
+      return { warehouses };
     }
     case "supplier-maps":
       return validateSupplierMap(id, vals, input, existing);
@@ -584,6 +609,8 @@ async function usedBy(slug: MasterSlug, record: MasterDoc): Promise<string | nul
       return null;
     case "suppliers":
       return (await count("supplier-maps", { supplier: id })) ? "It has a Supplier–Item Mapping." : null;
+    case "customers":
+      return (await col.customerIndents.countDocuments({ customer: id })) ? "Customer indents exist for it." : null;
     default:
       return null;
   }
