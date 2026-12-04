@@ -218,6 +218,57 @@ describe("masters (prototype v13)", () => {
     expect((await listMaster("uoms"))[0]?.name).toBe("Gram");
   });
 
+  it("Customer Master: Billing address required, Shipping optional, Warehouses as a child table", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { listMaster } = await import("@/server/services/masters");
+    const billing = {
+      billingAddress1: "12 Main Road",
+      billingCity: "Chennai",
+      billingState: "Tamil Nadu",
+      billingPincode: "600001",
+      billingCountry: "India",
+    };
+    const base = {
+      name: "Acme Retail",
+      contact: "Priya",
+      phone: "9876543210",
+      email: "acme@example.com",
+      contractStart: "2026-01-01",
+      contractEnd: "2026-12-31",
+      ...billing,
+    };
+    const warehouse = { name: "WH North", address1: "Plot 5", city: "Hosur", state: "Tamil Nadu", pincode: "635109" };
+
+    // Billing address is required.
+    expect((await save({ slug: "customers", values: { ...base, billingAddress1: "" } })).success).toBe(false);
+    // Shipping is optional, but cannot be half filled.
+    expect(errorOf(await save({ slug: "customers", values: { ...base, shippingAddress1: "Dock 3" } }))).toMatch(/Shipping Address/);
+    // Contract dates must be in order.
+    expect(errorOf(await save({ slug: "customers", values: { ...base, contractEnd: "2025-01-01" } }))).toMatch(/Contract Valid Until/);
+    // A warehouse needs a valid PIN code.
+    expect((await save({ slug: "customers", values: base, warehouses: [{ ...warehouse, pincode: "12" }] })).success).toBe(false);
+
+    const saved = await save({ slug: "customers", values: base, warehouses: [warehouse] });
+    expect(saved.success).toBe(true);
+    const rec = (await listMaster("customers")).find((c) => c.name === "Acme Retail")!;
+    expect((rec.warehouses as { name: string }[]).map((w) => w.name)).toEqual(["WH North"]);
+    expect([rec.billingCity, rec.contractStart, rec.contractEnd]).toEqual(["Chennai", "2026-01-01", "2026-12-31"]);
+  });
+
+  it("migrates old free-text Billing / Shipping addresses into the structured address fields", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const { db } = await import("@/server/db");
+    const { migrateCustomerAddresses } = await import("@/server/masters-seed");
+    const col = await db();
+    await col.master("customers").insertOne({ id: "CUSOLD", name: "Legacy", billing: "1 Old Street", shipping: "2 Depot Lane", active: true } as never);
+    await migrateCustomerAddresses(col);
+    const rec = (await col.master("customers").findOne({ id: "CUSOLD" })) as Record<string, unknown>;
+    expect([rec.billingAddress1, rec.shippingAddress1, rec.billingCountry]).toEqual(["1 Old Street", "2 Depot Lane", "India"]);
+    expect(rec.billing).toBeUndefined();
+    expect(rec.shipping).toBeUndefined();
+    expect(rec.warehouses).toEqual([]);
+  });
+
   it("Equipment Category Master feeds the Machine / Equipment form", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const { getLookups, listMaster } = await import("@/server/services/masters");

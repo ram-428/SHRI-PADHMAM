@@ -6,7 +6,10 @@ import { SearchSelect } from "@/features/masters/components/search-select";
 import type { MasterLookups } from "@/features/masters/definitions";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
-vi.mock("@/features/masters/actions", () => ({ saveMasterAction: vi.fn(), deleteMasterAction: vi.fn() }));
+vi.mock("@/features/masters/actions", () => ({
+  saveMasterAction: vi.fn(),
+  deleteMasterAction: vi.fn(),
+}));
 
 const scrollIntoView = vi.fn();
 beforeAll(() => {
@@ -34,10 +37,18 @@ const lookups: MasterLookups = {
 
 describe("master form fixes", () => {
   it("1. scrolling the dropdown list does not jump back to the highlighted option", () => {
-    const states = ["Andhra Pradesh", "Assam", "Bihar", "Goa", "Kerala", "Tamil Nadu"].map((s) => ({ value: s, label: s }));
+    const states = ["Andhra Pradesh", "Assam", "Bihar", "Goa", "Kerala", "Tamil Nadu"].map((s) => ({
+      value: s,
+      label: s,
+    }));
     render(
       <div role="dialog">
-        <SearchSelect value="Tamil Nadu" options={states} onChange={() => undefined} ariaLabel="State" />
+        <SearchSelect
+          value="Tamil Nadu"
+          options={states}
+          onChange={() => undefined}
+          ariaLabel="State"
+        />
       </div>,
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "State" }));
@@ -48,7 +59,16 @@ describe("master form fixes", () => {
   });
 
   it("2. supplier address headings are full-width rows, not inside a field cell", () => {
-    render(<MasterWorkspace slug="suppliers" records={[]} lookups={lookups} canCreate canEdit canDelete />);
+    render(
+      <MasterWorkspace
+        slug="suppliers"
+        records={[]}
+        lookups={lookups}
+        canCreate
+        canEdit
+        canDelete
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
     for (const title of ["Corporate Address", "Factory Address"]) {
       const heading = within(screen.getByRole("dialog")).getByText(title);
@@ -58,15 +78,35 @@ describe("master form fixes", () => {
   });
 
   it("3. phone fields keep only digits (optional +) and at most 15 digits", () => {
-    render(<MasterWorkspace slug="suppliers" records={[]} lookups={lookups} canCreate canEdit canDelete />);
+    render(
+      <MasterWorkspace
+        slug="suppliers"
+        records={[]}
+        lookups={lookups}
+        canCreate
+        canEdit
+        canDelete
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
-    const phone = within(screen.getByRole("dialog")).getAllByPlaceholderText(/10–15 digits/)[0] as HTMLInputElement;
+    const phone = within(screen.getByRole("dialog")).getAllByPlaceholderText(
+      /10–15 digits/,
+    )[0] as HTMLInputElement;
     fireEvent.change(phone, { target: { value: "+91 98765-43210 99999" } });
     expect(phone.value).toBe("+919876543210999");
   });
 
   it("4. Item list follows the category's QC setting and says so", () => {
-    render(<MasterWorkspace slug="item-characteristics" records={[]} lookups={lookups} canCreate canEdit canDelete />);
+    render(
+      <MasterWorkspace
+        slug="item-characteristics"
+        records={[]}
+        lookups={lookups}
+        canCreate
+        canEdit
+        canDelete
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/QC Characteristics Applicable = Yes/)).toBeTruthy();
@@ -76,24 +116,45 @@ describe("master form fixes", () => {
     expect(names).not.toContain("Drive Belt");
   });
 
-  it("equipment notes sit in the same row as Equipment Type; other long text boxes stay full width", () => {
-    const { unmount } = render(<MasterWorkspace slug="machines" records={[]} lookups={lookups} canCreate canEdit canDelete />);
+  it("equipment notes sit in the same row as Equipment Type", () => {
+    const { unmount } = render(
+      <MasterWorkspace
+        slug="machines"
+        records={[]}
+        lookups={lookups}
+        canCreate
+        canEdit
+        canDelete
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
     const notes = within(screen.getByRole("dialog")).getByPlaceholderText(/Equipment Description/);
     // Spans two of the three columns, so it shares the row with Equipment Type (one column).
     expect(notes.closest("div[class*='col-span']")?.className).toMatch(/lg:col-span-2/);
     expect(notes.closest("div[class*='col-span']")?.className).not.toMatch(/lg:col-span-3/);
     unmount();
-
-    render(<MasterWorkspace slug="customers" records={[]} lookups={lookups} canCreate canEdit canDelete />);
-    fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
-    const billing = within(screen.getByRole("dialog")).getByPlaceholderText(/Billing Address/);
-    expect(billing.closest("div[class*='col-span']")?.className).toMatch(/lg:col-span-3/);
   });
 
   it("equipment tabs (schedules, components, dependencies) show in View only, not in Add or Edit", () => {
-    const machine = { id: "EQ0001", name: "Mixer 1", category: "Mixer", active: true, maintenanceSchedules: [], components: [], sectionDependencies: [] };
-    render(<MasterWorkspace slug="machines" records={[machine]} lookups={lookups} canCreate canEdit canDelete />);
+    const machine = {
+      id: "EQ0001",
+      name: "Mixer 1",
+      category: "Mixer",
+      active: true,
+      maintenanceSchedules: [],
+      components: [],
+      sectionDependencies: [],
+    };
+    render(
+      <MasterWorkspace
+        slug="machines"
+        records={[machine]}
+        lookups={lookups}
+        canCreate
+        canEdit
+        canDelete
+      />,
+    );
     const tabs = () => screen.queryByRole("tab", { name: "Maintenance Schedules" });
 
     fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
@@ -116,14 +177,31 @@ describe("master form fixes", () => {
     const lk: MasterLookups = {
       ...lookups,
       uoms: [{ id: "UOM0001", name: "Kilogram", symbol: "kg", decimals: 3, active: true }],
-      itemCategories: [{ id: "IC0001", name: "Raw Material", qcCharacteristics: true, active: true }],
+      itemCategories: [
+        { id: "IC0001", name: "Raw Material", qcCharacteristics: true, active: true },
+      ],
       items: [
-        { id: "ITM0027", name: "Floor Cleaner Bulk", type: "Semi-Finished Goods", uom: "kg", active: true },
+        {
+          id: "ITM0027",
+          name: "Floor Cleaner Bulk",
+          type: "Semi-Finished Goods",
+          uom: "kg",
+          active: true,
+        },
         { id: "ITM0029", name: "Floral Fragrance", type: "Raw Material", uom: "kg", active: true },
       ],
     };
-    const bom = { id: "BOM0002", type: "Semi-Finished Goods", parent: "ITM0027", qty: "500", active: true, lines: [{ item: "ITM0029", qty: "5" }] };
-    render(<MasterWorkspace slug="boms" records={[bom]} lookups={lk} canCreate canEdit canDelete />);
+    const bom = {
+      id: "BOM0002",
+      type: "Semi-Finished Goods",
+      parent: "ITM0027",
+      qty: "500",
+      active: true,
+      lines: [{ item: "ITM0029", qty: "5" }],
+    };
+    render(
+      <MasterWorkspace slug="boms" records={[bom]} lookups={lk} canCreate canEdit canDelete />,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "View BOM Master BOM0002" }));
     const view = screen.getByRole("dialog");
@@ -141,7 +219,37 @@ describe("master form fixes", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(within(screen.getByRole("dialog")).queryAllByRole("combobox").length).toBeGreaterThan(0);
-    expect(within(screen.getByRole("dialog")).queryAllByRole("spinbutton").length).toBeGreaterThan(0);
+    expect(within(screen.getByRole("dialog")).queryAllByRole("spinbutton").length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getByRole("dialog").querySelector("[class*='bg-primary/5']")).toBeNull(); // no tiles while editing
+  });
+
+  it("customer form has structured Billing and Shipping address blocks, like Branch Master", () => {
+    render(
+      <MasterWorkspace
+        slug="customers"
+        records={[]}
+        lookups={lookups}
+        canCreate
+        canEdit
+        canDelete
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("Billing Address").className).toMatch(/col-span-full/);
+    expect(dialog.getByText("Shipping Address (optional)").className).toMatch(/col-span-full/);
+    for (const label of [
+      "Billing Address – Line 1",
+      "Billing City / Town",
+      "Billing State / Union Territory",
+      "Billing PIN Code",
+      "Shipping Address – Line 1",
+      "Shipping PIN Code",
+    ]) {
+      expect(dialog.getByText(label)).toBeTruthy();
+    }
+    expect(dialog.queryByPlaceholderText(/Billing Address$/)).toBeNull(); // the old single text box is gone
   });
 });

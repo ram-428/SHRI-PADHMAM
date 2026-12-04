@@ -18,6 +18,7 @@ const saveSchema = z.object({
   maintenanceSchedules: rows.optional(),
   components: rows.optional(),
   sectionDependencies: rows.optional(),
+  warehouses: rows.optional(),
 });
 const deleteSchema = z.object({ slug: z.enum(MASTER_SLUGS), id: z.string().trim().min(1).max(32) });
 const numberingSchema = z.object({ document: z.string().max(8), startSerial: z.string().trim().max(9) });
