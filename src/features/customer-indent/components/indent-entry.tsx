@@ -9,10 +9,12 @@ import { toast } from "sonner";
 import { Field, MiniTable, Notice, PageTitle, SelectBox, StatusPill } from "@/components/mfg/kit";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/constants/routes";
 import { SearchSelect } from "@/features/masters/components/search-select";
+import { formatDate } from "@/utils/format";
 
 import { saveIndentAction } from "../actions";
 import {
@@ -233,9 +235,13 @@ export function IndentEntry({
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Indent date" required={!readOnly}>
             {readOnly ? (
-              <span className="text-primary text-sm font-semibold">{date}</span>
+              <span className="text-primary text-sm font-semibold">{formatDate(date)}</span>
             ) : (
-              <Input type="date" value={date} onChange={(e) => touch(setDate, e.target.value)} />
+              <DateInput
+                value={date}
+                aria-label="Indent date"
+                onChange={(iso) => touch(setDate, iso)}
+              />
             )}
           </Field>
           <Field label="Customer" required={!readOnly}>
@@ -478,9 +484,7 @@ export function IndentEntry({
               <Button asChild variant="outline">
                 <Link href={ROUTES.CUSTOMER_INDENT}>Back to list</Link>
               </Button>
-              {detail && canEdit ? (
-                <Button onClick={() => setEditing(true)}>Edit</Button>
-              ) : null}
+              {detail && canEdit ? <Button onClick={() => setEditing(true)}>Edit</Button> : null}
               {detail && locked && canCreate ? (
                 <Button asChild>
                   <Link href={entryHref({ customer: detail.customer, month: detail.month })}>

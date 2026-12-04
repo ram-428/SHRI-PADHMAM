@@ -9,6 +9,7 @@ import { FormField } from "@/components/forms/form-field";
 import { FormSection } from "@/components/forms/form-section";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -222,7 +223,7 @@ export function UserFormDialog({
         mode === "create"
           ? "A temporary password is generated and emailed with the sign-in link. It expires in 1 day. The person must change it on first sign-in."
           : mode === "edit"
-          ? "The person signs in with this email address. A one-time password is emailed to them and expires in 1 day. They must choose their own password on first sign-in."
+            ? "The person signs in with this email address. A one-time password is emailed to them and expires in 1 day. They must choose their own password on first sign-in."
             : undefined
       }
       size="lg"
@@ -335,12 +336,18 @@ export function UserFormDialog({
               />
             </FormField>
             <FormField htmlFor="joinDate" label="Join date" error={errors.joinDate?.message}>
-              <Input
-                id="joinDate"
-                type="date"
-                disabled={readOnly || isSubmitting}
-                aria-invalid={errors.joinDate ? true : undefined}
-                {...register("joinDate")}
+              <Controller
+                control={control}
+                name="joinDate"
+                render={({ field }) => (
+                  <DateInput
+                    id="joinDate"
+                    value={field.value ?? ""}
+                    onChange={field.onChange}
+                    disabled={readOnly || isSubmitting}
+                    aria-invalid={errors.joinDate ? true : undefined}
+                  />
+                )}
               />
             </FormField>
           </FormSection>

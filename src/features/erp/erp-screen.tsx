@@ -24,11 +24,13 @@ import {
 } from "@/components/mfg/kit";
 import { ActionIcons } from "@/components/tables/action-icons";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { useBranchStore } from "@/stores/branch-store";
 import { useMasterOptions } from "@/stores/master-options-store";
+import { formatDate, formatDateTime } from "@/utils/format";
 
 import { num } from "./calcs";
 import {
@@ -50,7 +52,8 @@ const fmtNum = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits:
 
 function format(col: Col, value: Cell) {
   if (typeof value === "number") return fmtNum(value);
-  if (col.type === "datetime" && value) return value.replace("T", " ");
+  if (col.type === "date" && value) return formatDate(value);
+  if (col.type === "datetime" && value) return formatDateTime(value);
   return value === "" ? "—" : value;
 }
 
@@ -324,7 +327,7 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
     const draft = { ...editing.draft };
     if (statusCol && action !== "Saved") draft[statusCol.key] = action;
     const id = text(draft[idKey]) || `#${editing.index}`;
-    const stamp = new Date().toLocaleString("en-IN");
+    const stamp = formatDateTime(new Date());
     const others = editing.index < 0 ? all : all.filter((_, i) => i !== editing.index);
     const nextRows = [draft, ...others];
     const changes =
@@ -332,7 +335,8 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
         ? table.cols
             .filter((c) => c.type !== "calc" && text(original[c.key]) !== text(draft[c.key]))
             .map(
-              (c) => `${c.label}: ${text(original[c.key]) || "—"} → ${text(draft[c.key]) || "—"}`,
+              (c) =>
+                `${c.label}: ${text(format(c, original[c.key] ?? "")) || "—"} → ${text(format(c, draft[c.key] ?? "")) || "—"}`,
             )
         : [];
     const entry =
@@ -392,7 +396,7 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
     const ok = await commit(
       key,
       all.filter((_, i) => i !== deleting),
-      { id, entry: `Deleted — ${new Date().toLocaleString("en-IN")}` },
+      { id, entry: `Deleted — ${formatDateTime(new Date())}` },
     );
     if (ok) toast.success(`Deleted ${table.label} ${id}`);
     setDeleting(null);
@@ -433,10 +437,10 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
         {dateCol ? (
           <>
             <FilterField label="From date">
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <DateInput value={from} aria-label="From date" onChange={setFrom} />
             </FilterField>
             <FilterField label="To date">
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              <DateInput value={to} aria-label="To date" onChange={setTo} />
             </FilterField>
           </>
         ) : null}
@@ -644,16 +648,22 @@ function TableView({ slug, tableIndex, table: source, openId }: TableViewProps) 
                     </Field>
                   );
                 }
+                if (col.type === "date") {
+                  return (
+                    <Field key={col.key} {...common}>
+                      <DateInput
+                        value={String(value)}
+                        disabled={lock}
+                        aria-label={col.label}
+                        onChange={(iso) => set(col.key, iso)}
+                      />
+                    </Field>
+                  );
+                }
                 return (
                   <Field key={col.key} {...common}>
                     <Input
-                      type={
-                        col.type === "date"
-                          ? "date"
-                          : col.type === "datetime"
-                            ? "datetime-local"
-                            : "text"
-                      }
+                      type={col.type === "datetime" ? "datetime-local" : "text"}
                       value={String(value)}
                       disabled={lock}
                       onChange={(e) => set(col.key, e.target.value)}
