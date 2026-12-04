@@ -298,9 +298,24 @@ describe("master form fixes", () => {
     fireEvent.click(screen.getByRole("button", { name: "View Customer Master CUS0007" }));
     const view = within(screen.getByRole("dialog"));
     expect(view.getByText("Warehouses")).toBeTruthy();
+    expect(view.getByText("Warehouses").querySelector("svg")).toBeTruthy(); // section header has an icon
     expect(view.getByText("WH North")).toBeTruthy();
     expect(view.getByText("Hosur")).toBeTruthy();
     expect(view.getByText("635109")).toBeTruthy();
+    // The address is one line, and each field name has an icon.
+    expect(view.getByText("12 Main Road, Chennai, Tamil Nadu - 600001, India")).toBeTruthy();
+    expect(view.queryByText("Address Line 1")).toBeNull();
+    for (const name of [
+      "Master Code",
+      "Company Name",
+      "Contact Number",
+      "Email Address",
+      "Status",
+      "Address",
+    ]) {
+      const label = view.getAllByText(name).find((e) => e.tagName === "LABEL");
+      expect(label?.querySelector("svg"), name).toBeTruthy();
+    }
     // Dates are shown as DD-MM-YYYY.
     expect(view.getByText("01-01-2026")).toBeTruthy();
     expect(view.getByText("31-12-2026")).toBeTruthy();

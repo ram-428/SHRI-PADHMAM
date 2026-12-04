@@ -121,6 +121,7 @@ export function Field({
   error,
   children,
   className,
+  icon,
 }: {
   label: string;
   required?: boolean;
@@ -128,10 +129,13 @@ export function Field({
   error?: string | null;
   children: ReactNode;
   className?: string;
+  /** Small icon shown before the label (used by the View popups). */
+  icon?: ReactNode;
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
       <Label required={required} className="text-xs">
+        {icon}
         {label}
       </Label>
       {withPlaceholder(children, label)}

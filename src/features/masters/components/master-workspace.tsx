@@ -1,6 +1,30 @@
 "use client";
 
-import { PlusIcon } from "lucide-react";
+import {
+  AlignLeftIcon,
+  Building2Icon,
+  CalendarIcon,
+  CircleCheckIcon,
+  CogIcon,
+  GitBranchIcon,
+  LayersIcon,
+  PackageIcon,
+  WarehouseIcon,
+  WrenchIcon,
+  HashIcon,
+  IndianRupeeIcon,
+  LandmarkIcon,
+  Link2Icon,
+  ListChecksIcon,
+  MailIcon,
+  MapPinIcon,
+  PhoneIcon,
+  PlusIcon,
+  ReceiptTextIcon,
+  TagIcon,
+  UserRoundIcon,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -69,6 +93,67 @@ const ADDRESS_HEADINGS: Readonly<Record<string, string>> = {
   "suppliers:factoryAddress1": "Factory Address",
   "customers:address1": "Address",
 };
+
+/** Address blocks of each master, shown as ONE line in View. `prefix` is the field-name prefix. */
+function addressGroups(
+  slug: string,
+  fields: readonly MasterField[],
+): { title: string; keys: string[] }[] {
+  const has = new Set(fields.map((f) => f.key));
+  const block = (title: string, prefix: string) => {
+    const cap = (k: string) => (prefix ? k.charAt(0).toUpperCase() + k.slice(1) : k);
+    const keys = ["address1", "address2", "city", "district", "state", "pincode", "country"].map(
+      (k) => `${prefix}${cap(k)}`,
+    );
+    return { title, keys: keys.filter((k) => has.has(k)) };
+  };
+  if (slug === "suppliers")
+    return [block("Corporate Address", "corp"), block("Factory Address", "factory")];
+  if (has.has("address1"))
+    return [block(slug === "companies" ? "Registered Address" : "Address", "")];
+  return [];
+}
+
+/** One-line address: "Line 1, Line 2, City, District, State - PIN, Country". */
+function addressLine(values: Record<string, string>, keys: string[]): string {
+  const pick = (suffix: string) =>
+    (values[keys.find((k) => k.toLowerCase().endsWith(suffix)) ?? ""] ?? "").trim();
+  const place = [pick("address1"), pick("address2"), pick("city"), pick("district"), pick("state")]
+    .filter(Boolean)
+    .join(", ");
+  const pin = pick("pincode");
+  const withPin = pin ? (place ? `${place} - ${pin}` : pin) : place;
+  return [withPin, pick("country") || (keys.length ? "India" : "")].filter(Boolean).join(", ");
+}
+
+const FIELD_ICON_BY_KEY: [RegExp, LucideIcon][] = [
+  [/gst/i, ReceiptTextIcon],
+  [/mail/i, MailIcon],
+  [/phone|mobile/i, PhoneIcon],
+  [/^(contact|primaryName|secondaryName)$/i, UserRoundIcon],
+  [/mrp|price|amount|credit|advance/i, IndianRupeeIcon],
+  [/bank|ifsc|account/i, LandmarkIcon],
+];
+
+/** Icon shown before a field name in the View popups. */
+function fieldIcon(slug: string, field: MasterField): LucideIcon {
+  const byKey = FIELD_ICON_BY_KEY.find(([re]) => re.test(field.key));
+  if (byKey) return byKey[1];
+  const t = field.type;
+  if (t === "email") return MailIcon;
+  if (t === "phone" || t === "mobile10") return PhoneIcon;
+  if (t === "date" || t === "months") return CalendarIcon;
+  if (t === "number") return HashIcon;
+  if (t === "textarea") return AlignLeftIcon;
+  if (t === "pincode" || t === "indianStates" || t === "india") return MapPinIcon;
+  if (t.startsWith("choice:")) return ListChecksIcon;
+  if (t.startsWith("ref:") || t.startsWith("cat:")) return Link2Icon;
+  if (field.key === "name" && ["customers", "suppliers", "branches", "companies"].includes(slug))
+    return Building2Icon;
+  return TagIcon;
+}
+
+const iconNode = (Icon: LucideIcon) => <Icon className="size-3.5 shrink-0" aria-hidden="true" />;
 
 /** Masters whose popup holds wide child tables keep the large popup; the rest use a compact one. */
 const WIDE_POPUP: ReadonlySet<string> = new Set([
@@ -494,10 +579,11 @@ export function MasterWorkspace({
   const viewing = draft.mode === "view";
   /** Classes for one field in View mode (plain text with a coloured field name). */
   const viewBox = viewing ? VIEW_PLAIN : undefined;
+  const groups = addressGroups(slug, def.fields);
   // Status is its own tile; on the Customer Master it sits right after the contract dates.
   const statusField = (
     <div className={cn(viewBox)}>
-      <Field label="Status">
+      <Field label="Status" icon={viewing ? iconNode(CircleCheckIcon) : undefined}>
         {viewing ? (
           <ViewText>{draft.active ? "Active" : "Inactive"}</ViewText>
         ) : (
@@ -767,6 +853,7 @@ export function MasterWorkspace({
               <Field
                 label={slug === "branches" ? "Branch Code" : "Master Code"}
                 hint={viewing ? undefined : "Read-only"}
+                icon={viewing ? iconNode(HashIcon) : undefined}
               >
                 {viewing ? (
                   <ViewText>{draft.id}</ViewText>
@@ -775,11 +862,24 @@ export function MasterWorkspace({
                 )}
               </Field>
             </div>
-            {def.fields.map((field) =>
-              hidden(field.key) ? null : (
+            {def.fields.map((field) => {
+              if (hidden(field.key)) return null;
+              // View: each address block is a single line (shown at the block's first field).
+              const group = viewing ? groups.find((g) => g.keys.includes(field.key)) : undefined;
+              if (group) {
+                if (group.keys[0] !== field.key) return null;
+                return (
+                  <div key={field.key} className={cn("col-span-full", viewBox)}>
+                    <Field label={group.title} icon={iconNode(MapPinIcon)}>
+                      <ViewText>{addressLine(v, group.keys)}</ViewText>
+                    </Field>
+                  </div>
+                );
+              }
+              return (
                 <Fragment key={field.key}>
                   {/* Section heading on its own full-width row, so the address fields stay aligned. */}
-                  {ADDRESS_HEADINGS[`${slug}:${field.key}`] ? (
+                  {!viewing && ADDRESS_HEADINGS[`${slug}:${field.key}`] ? (
                     <h3
                       className={cn(
                         "border-border col-span-full border-t text-sm font-semibold",
@@ -799,6 +899,7 @@ export function MasterWorkspace({
                   >
                     <Field
                       label={label(field)}
+                      icon={viewing ? iconNode(fieldIcon(slug, field)) : undefined}
                       required={
                         !viewing &&
                         (field.required ||
@@ -823,8 +924,8 @@ export function MasterWorkspace({
                   </div>
                   {slug === "customers" && field.key === "contractEnd" ? statusField : null}
                 </Fragment>
-              ),
-            )}
+              );
+            })}
             {slug === "customers" ? null : statusField}
           </div>
 
@@ -913,6 +1014,7 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
     <section className="space-y-3">
       <SubHead
         title="Warehouses"
+        icon={WarehouseIcon}
         hint={
           readOnly
             ? undefined
@@ -1029,11 +1131,24 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
   );
 }
 
-function SubHead({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
+function SubHead({
+  title,
+  hint,
+  action,
+  icon: Icon,
+}: {
+  title: string;
+  hint?: string;
+  action?: ReactNode;
+  icon?: LucideIcon;
+}) {
   return (
     <div className="border-border flex flex-wrap items-end justify-between gap-2 border-t pt-3">
       <div>
-        <h3 className="text-sm font-semibold">{title}</h3>
+        <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+          {Icon ? <Icon className="text-primary size-4" aria-hidden="true" /> : null}
+          {title}
+        </h3>
         {hint ? <p className="text-muted-foreground text-xs">{hint}</p> : null}
       </div>
       {action}
@@ -1106,6 +1221,7 @@ function MappedCharacteristics({
     <section className="space-y-3">
       <SubHead
         title="Characteristics"
+        icon={ListChecksIcon}
         hint={`From Item Characteristics Mapping ${mapping.mappingId}. Read-only here.`}
         action={
           <Link
@@ -1136,6 +1252,7 @@ function ItemSpecs({ draft, lookups, readOnly, patch }: ChildProps) {
     <section className="space-y-3">
       <SubHead
         title="Characteristics"
+        icon={ListChecksIcon}
         hint="Characteristic = Master dropdown · Standard = item-specific value. GRN Incoming QC later shows these as read-only and Quality enters the Observation."
         action={
           !readOnly ? (
@@ -1240,6 +1357,7 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
     <section className="space-y-3">
       <SubHead
         title="Supplier Items, Lead Times & Prices"
+        icon={PackageIcon}
         hint="Editable child table · price history kept per supplier-item"
       />
       {!readOnly ? (
@@ -1418,6 +1536,7 @@ function BomLines({ draft, lookups, readOnly, patch }: ChildProps) {
     <section className="space-y-3">
       <SubHead
         title="BOM Components"
+        icon={LayersIcon}
         hint="Item UOM populated automatically. A Finished Goods BOM may include a Semi-Finished Item (its own BOM is maintained separately). Saving a BOM does not move stock."
       />
       {!readOnly ? (
@@ -1573,6 +1692,7 @@ function EquipmentTabs({ draft, lookups, readOnly, patch }: ChildProps) {
         <>
           <SubHead
             title="Preventive Maintenance Schedules"
+            icon={WrenchIcon}
             hint="What maintenance is due and how often. Maintenance execution is recorded in a separate transaction."
             action={addBtn("Add Schedule", () =>
               set("schedules", [
@@ -1658,6 +1778,7 @@ function EquipmentTabs({ draft, lookups, readOnly, patch }: ChildProps) {
         <>
           <SubHead
             title="Equipment Components / Spares"
+            icon={CogIcon}
             hint="Select spare / component items from the Item Master. Replacement history belongs to maintenance transactions."
             action={addBtn("Add Component", () =>
               set("components", [...draft.components, { itemId: "", qty: "1", notes: "" }]),
@@ -1723,6 +1844,7 @@ function EquipmentTabs({ draft, lookups, readOnly, patch }: ChildProps) {
         <>
           <SubHead
             title="Section Dependencies"
+            icon={GitBranchIcon}
             hint="Linked production sections or other equipment, as reference information. Dependency control rules still need stakeholder validation."
             action={addBtn("Add Dependency", () =>
               set("deps", [
