@@ -21,6 +21,7 @@ import {
 import { ActionIcons } from "@/components/tables/action-icons";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
+import { formatDate } from "@/utils/format";
 
 import { deleteIndentAction } from "../actions";
 import { monthLabel, type IndentListItem } from "../definitions";
@@ -60,7 +61,7 @@ export function ManageIndents({
       (!customer || i.customer === customer) &&
       (!status || i.status === status) &&
       (!search ||
-        `${i.no} ${i.customerName} ${monthLabel(i.month)} ${i.date}`
+        `${i.no} ${i.customerName} ${monthLabel(i.month)} ${i.date} ${formatDate(i.date)}`
           .toLowerCase()
           .includes(search.toLowerCase())),
   );
@@ -72,7 +73,7 @@ export function ManageIndents({
       sort: (r) => r.no,
       render: (r) => <span className="font-medium tabular-nums">{r.no}</span>,
     },
-    { key: "date", header: "Entry Date", sort: (r) => r.date, render: (r) => r.date },
+    { key: "date", header: "Entry Date", sort: (r) => r.date, render: (r) => formatDate(r.date) },
     {
       key: "customer",
       header: "Customer",

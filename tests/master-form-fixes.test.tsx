@@ -213,16 +213,19 @@ describe("master form fixes", () => {
     expect(within(view).getByText("Floral Fragrance")).toBeTruthy(); // component row, as text
     expect(within(view).getByText("5")).toBeTruthy(); // component quantity, as text
     expect(within(view).queryByText("*")).toBeNull(); // no "required" asterisks while viewing
-    // Each viewed field is a tinted tile whose name is shown in the accent colour.
-    const tile = within(view).getByText("Semi-Finished Item").closest("div[class*='bg-primary/5']");
-    expect(tile?.className).toMatch(/\[&_label\]:text-primary/);
+    // Viewed fields are plain text (no boxes); the field names are shown in the accent colour.
+    expect(screen.getByRole("dialog").querySelector("[class*='bg-primary/5']")).toBeNull();
+    const accent = Array.from(screen.getByRole("dialog").querySelectorAll("div")).find((d) =>
+      d.className.includes("[&_label]:text-primary"),
+    );
+    expect(accent?.textContent).toContain("Master Code");
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(within(screen.getByRole("dialog")).queryAllByRole("combobox").length).toBeGreaterThan(0);
     expect(within(screen.getByRole("dialog")).queryAllByRole("spinbutton").length).toBeGreaterThan(
       0,
     );
-    expect(screen.getByRole("dialog").querySelector("[class*='bg-primary/5']")).toBeNull(); // no tiles while editing
+    expect(screen.getByRole("dialog").querySelector("[class*='bg-primary/5']")).toBeNull(); // no boxes while editing
   });
 
   const customerRecord = {
@@ -239,7 +242,15 @@ describe("master form fixes", () => {
     state: "Tamil Nadu",
     pincode: "600001",
     country: "India",
-    warehouses: [{ name: "WH North", address1: "Plot 5", city: "Hosur", state: "Tamil Nadu", pincode: "635109" }],
+    warehouses: [
+      {
+        name: "WH North",
+        address1: "Plot 5",
+        city: "Hosur",
+        state: "Tamil Nadu",
+        pincode: "635109",
+      },
+    ],
     active: true,
   };
   const renderCustomers = (records: unknown[] = []) =>
@@ -267,8 +278,16 @@ describe("master form fixes", () => {
     fireEvent.change(phone, { target: { value: "98765-43210 99" } });
     expect(phone.value).toBe("9876543210");
     // Order: GST Number, Contract Valid From, Contract Valid Until, Status, then the address.
-    const order = ["GST Number", "Contract Valid From", "Contract Valid Until", "Status", "Address Line 1"];
-    const labels = Array.from(screen.getByRole("dialog").querySelectorAll("label")).map((l) => l.textContent ?? "");
+    const order = [
+      "GST Number",
+      "Contract Valid From",
+      "Contract Valid Until",
+      "Status",
+      "Address Line 1",
+    ];
+    const labels = Array.from(screen.getByRole("dialog").querySelectorAll("label")).map(
+      (l) => l.textContent ?? "",
+    );
     const at = order.map((o) => labels.findIndex((l) => l.startsWith(o)));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
@@ -282,6 +301,11 @@ describe("master form fixes", () => {
     expect(view.getByText("WH North")).toBeTruthy();
     expect(view.getByText("Hosur")).toBeTruthy();
     expect(view.getByText("635109")).toBeTruthy();
+    // Dates are shown as DD-MM-YYYY.
+    expect(view.getByText("01-01-2026")).toBeTruthy();
+    expect(view.getByText("31-12-2026")).toBeTruthy();
+    expect(screen.getByRole("dialog").querySelector("[class*='bg-primary/5']")).toBeNull();
+    expect(view.getByText("Company Name").closest("div[class*='text-primary']")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const edit = within(screen.getByRole("dialog"));
@@ -289,7 +313,9 @@ describe("master form fixes", () => {
     const entry = edit.getByText("Warehouse Name", { selector: "label" }).closest("section")!;
     expect(within(entry as HTMLElement).getAllByText("*")).toHaveLength(1);
     // Adding with only a name works.
-    fireEvent.change(within(entry as HTMLElement).getAllByRole("textbox")[0]!, { target: { value: "WH South" } });
+    fireEvent.change(within(entry as HTMLElement).getAllByRole("textbox")[0]!, {
+      target: { value: "WH South" },
+    });
     fireEvent.click(within(entry as HTMLElement).getByRole("button", { name: /Add Warehouse/ }));
     expect(within(entry as HTMLElement).getByText("WH South")).toBeTruthy();
   });

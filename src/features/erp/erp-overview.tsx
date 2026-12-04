@@ -1,6 +1,7 @@
 import { AlertTriangleIcon, Building2Icon, ClipboardListIcon, FactoryIcon, ShieldCheckIcon, TruckIcon, UsersIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import { formatDateTime } from "@/utils/format";
 import { cn } from "@/lib/utils";
 
 import { completionPct, freeStock, pendingSupply, shortage } from "./calcs";
@@ -422,7 +423,7 @@ export function ErpOverview({ branchName, demandRows, mrpRows, stockRows, indent
                         <span className="text-muted-foreground block text-xs">{a.actorName ?? "System"}</span>
                       </span>
                       <time className="text-muted-foreground shrink-0 text-xs tabular-nums" dateTime={a.createdAt}>
-                        {new Date(a.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+                        {formatDateTime(a.createdAt)}
                       </time>
                     </li>
                   ))}

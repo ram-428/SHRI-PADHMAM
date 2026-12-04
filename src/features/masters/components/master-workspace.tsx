@@ -30,9 +30,11 @@ import {
 import { ActionIcons } from "@/components/tables/action-icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/utils/format";
 
 import { deleteMasterAction, saveMasterAction } from "../actions";
 import {
@@ -68,15 +70,23 @@ const ADDRESS_HEADINGS: Readonly<Record<string, string>> = {
   "customers:address1": "Address",
 };
 
-/** View mode: each field is a light tile with its name in the accent colour and the value in dark text. */
-const VIEW_TILE =
-  "border-primary/15 bg-primary/5 rounded-lg border px-3 py-2.5 [&_label]:text-primary [&_label]:font-semibold";
+/** Masters whose popup holds wide child tables keep the large popup; the rest use a compact one. */
+const WIDE_POPUP: ReadonlySet<string> = new Set([
+  "supplier-maps",
+  "boms",
+  "item-characteristics",
+  "machines",
+  "items",
+]);
+
+/** View mode: no boxes — just the field name in the accent colour above its value. */
+const VIEW_PLAIN = "[&_label]:text-primary [&_label]:font-semibold";
 
 /** Plain value shown instead of a disabled input when a record is viewed. */
 function ViewText({ children }: { children?: ReactNode }) {
   const empty = children === undefined || children === null || children === "";
   return (
-    <span className="text-foreground text-sm font-medium break-words whitespace-pre-wrap">
+    <span className="text-foreground text-[13px] font-medium break-words whitespace-pre-wrap">
       {empty ? "—" : children}
     </span>
   );
@@ -173,6 +183,7 @@ export function MasterWorkspace({
       return lookups.suppliers.find((s) => s.id === value)?.name ?? text(value);
     if (key === "parent" || key === "item") return itemName(value);
     if (key === "branch") return lookups.branches.find((b) => b.id === value)?.name ?? text(value);
+    if (def.fields.find((f) => f.key === key)?.type === "date") return formatDate(text(value));
     return text(value) || "—";
   };
 
@@ -282,14 +293,6 @@ export function MasterWorkspace({
       ),
     },
   ];
-
-  const expiring =
-    slug === "customers"
-      ? records
-          .map((c) => ({ c, days: daysUntil(text(c.contractEnd)) }))
-          .filter((x): x is { c: MasterRecord; days: number } => x.days !== null && x.days <= 30)
-          .sort((a, b) => a.days - b.days)
-      : [];
 
   // ---------------------------------------------------------------- form state
   function open(record: MasterRecord | null, mode: "view" | "edit" = "edit") {
@@ -434,25 +437,6 @@ export function MasterWorkspace({
           ) : undefined
         }
       />
-      <Notice>{def.note}</Notice>
-      {slug === "customers" ? (
-        <Notice tone={expiring.some((x) => x.days < 0) ? "warning" : "info"}>
-          <strong>Customer contract alerts</strong> — contracts ending within 30 days or already
-          expired.
-          {expiring.length ? (
-            <ul className="mt-1 list-disc pl-5">
-              {expiring.map(({ c, days }) => (
-                <li key={c.id}>
-                  {text(c.name)} — {text(c.contractEnd)} (
-                  {days < 0 ? "Expired" : days === 0 ? "Expires today" : `${days} days remaining`})
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <span> None at the moment.</span>
-          )}
-        </Notice>
-      ) : null}
       <Card className="space-y-3 p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SearchBox value={query} onChange={setQuery} placeholder="Search list…" />
@@ -508,9 +492,11 @@ export function MasterWorkspace({
   const v = draft.values;
   /** Viewing a record: show plain text instead of disabled inputs. */
   const viewing = draft.mode === "view";
+  /** Classes for one field in View mode (plain text with a coloured field name). */
+  const viewBox = viewing ? VIEW_PLAIN : undefined;
   // Status is its own tile; on the Customer Master it sits right after the contract dates.
   const statusField = (
-    <div className={cn(viewing && VIEW_TILE)}>
+    <div className={cn(viewBox)}>
       <Field label="Status">
         {viewing ? (
           <ViewText>{draft.active ? "Active" : "Inactive"}</ViewText>
@@ -550,6 +536,7 @@ export function MasterWorkspace({
     const t = field.type;
     if (t === "singlecompany") return lookups.company?.name ?? "";
     if (t === "india") return "India";
+    if (t === "date") return raw ? formatDate(raw) : "—";
     if (t === "months") return MONTHS.find((m) => m.value === raw)?.label ?? raw;
     if (t === "ref:suppliers") return lookups.suppliers.find((x) => x.id === raw)?.name ?? raw;
     if (t === "symbols") {
@@ -703,9 +690,13 @@ export function MasterWorkspace({
       );
     const dayLocked =
       slug === "companies" && field.key === "startDay" && v.yearType !== "Custom Year";
+    if (t === "date")
+      return (
+        <DateInput value={value} disabled={readOnly} onChange={set} aria-label={field.label} />
+      );
     return (
       <Input
-        type={t === "number" ? "number" : t === "email" ? "email" : t === "date" ? "date" : "text"}
+        type={t === "number" ? "number" : t === "email" ? "email" : "text"}
         min={t === "number" ? 0 : undefined}
         step={t === "number" ? "any" : undefined}
         value={value}
@@ -737,9 +728,9 @@ export function MasterWorkspace({
         onOpenChange={(isOpen) => {
           if (!isOpen && !pending) setDraft(null);
         }}
-        size="xl"
+        size={WIDE_POPUP.has(slug) ? "xl" : "lg"}
         title={`${draft.id ? (readOnly ? "View" : "Edit") : "Create"} ${def.title}${draft.id ? ` · ${draft.id}` : ""}`}
-        description="Master codes are generated by the ERP when you save."
+        description={viewing ? undefined : "Master codes are generated by the ERP when you save."}
         footer={
           <>
             <Button variant="outline" onClick={() => setDraft(null)} disabled={pending}>
@@ -760,14 +751,19 @@ export function MasterWorkspace({
       >
         <div
           className={cn(
-            "space-y-6",
+            viewing ? "space-y-3" : "space-y-6",
             viewing &&
-              "[&_[data-slot=label]]:text-base [&_[data-slot=label]]:text-[#1e4b8f] dark:[&_[data-slot=label]]:text-[#d6e6fb]",
+              "[&_[data-slot=label]]:text-xs [&_[data-slot=label]]:text-[#1e4b8f] dark:[&_[data-slot=label]]:text-[#d6e6fb]",
           )}
         >
           {error ? <Notice tone="destructive">{error}</Notice> : null}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div className={cn(viewing && VIEW_TILE)}>
+          <div
+            className={cn(
+              "grid sm:grid-cols-2 lg:grid-cols-3",
+              viewing ? "gap-x-4 gap-y-2" : "gap-4",
+            )}
+          >
+            <div className={cn(viewBox)}>
               <Field
                 label={slug === "branches" ? "Branch Code" : "Master Code"}
                 hint={viewing ? undefined : "Read-only"}
@@ -784,7 +780,12 @@ export function MasterWorkspace({
                 <Fragment key={field.key}>
                   {/* Section heading on its own full-width row, so the address fields stay aligned. */}
                   {ADDRESS_HEADINGS[`${slug}:${field.key}`] ? (
-                    <h3 className="border-border col-span-full mt-2 border-t pt-4 text-sm font-semibold">
+                    <h3
+                      className={cn(
+                        "border-border col-span-full border-t text-sm font-semibold",
+                        viewing ? "mt-0.5 pt-2" : "mt-2 pt-4",
+                      )}
+                    >
                       {ADDRESS_HEADINGS[`${slug}:${field.key}`]}
                     </h3>
                   ) : null}
@@ -793,7 +794,7 @@ export function MasterWorkspace({
                       // Long text boxes take a full row — except equipment notes, which sit beside Equipment Type.
                       field.type === "textarea" &&
                         (slug === "machines" ? "lg:col-span-2" : "sm:col-span-2 lg:col-span-3"),
-                      viewing && VIEW_TILE,
+                      viewBox,
                     )}
                   >
                     <Field
@@ -1030,7 +1031,7 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
 
 function SubHead({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
-    <div className="border-border flex flex-wrap items-end justify-between gap-2 border-t pt-5">
+    <div className="border-border flex flex-wrap items-end justify-between gap-2 border-t pt-3">
       <div>
         <h3 className="text-sm font-semibold">{title}</h3>
         {hint ? <p className="text-muted-foreground text-xs">{hint}</p> : null}
@@ -1270,10 +1271,10 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
             />
           </Field>
           <Field label="Effective From">
-            <Input
-              type="date"
+            <DateInput
               value={entry.effectiveFrom}
-              onChange={(e) => setEntry((x) => ({ ...x, effectiveFrom: e.target.value }))}
+              aria-label="Effective from"
+              onChange={(iso) => setEntry((x) => ({ ...x, effectiveFrom: iso }))}
             />
           </Field>
           <Button variant="outline" onClick={add}>
@@ -1335,16 +1336,16 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
             </td>
             <td className="px-3 py-2">
               {readOnly ? (
-                <ViewText>{l.effectiveFrom}</ViewText>
+                <ViewText>{formatDate(l.effectiveFrom)}</ViewText>
               ) : (
-                <input
-                  aria-label="Effective from"
-                  className={cn(cellInput, "min-w-36")}
-                  type="date"
-                  value={l.effectiveFrom}
-                  disabled={readOnly}
-                  onChange={(e) => update(i, { effectiveFrom: e.target.value })}
-                />
+                <div className="min-w-40">
+                  <DateInput
+                    aria-label="Effective from"
+                    value={l.effectiveFrom}
+                    disabled={readOnly}
+                    onChange={(iso) => update(i, { effectiveFrom: iso })}
+                  />
+                </div>
               )}
             </td>
             <td className="px-3 py-2">
@@ -1382,8 +1383,8 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
             {(history.priceHistory ?? []).map((h, i) => (
               <tr key={i}>
                 <td className="px-3 py-2 tabular-nums">{h.price}</td>
-                <td className="px-3 py-2">{h.effectiveFrom}</td>
-                <td className="px-3 py-2">{h.effectiveTo || "—"}</td>
+                <td className="px-3 py-2">{formatDate(h.effectiveFrom)}</td>
+                <td className="px-3 py-2">{formatDate(h.effectiveTo)}</td>
               </tr>
             ))}
           </Table>
