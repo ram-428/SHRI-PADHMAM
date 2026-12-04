@@ -1,6 +1,26 @@
 import { BRANCH_MESSAGES } from "@/constants/messages";
 import { PERMISSIONS } from "@/constants/permissions";
-import { MASTER_DEFS, PHONE_PATTERN, ERP_DOCUMENTS, decimalPlaces, uomDecimals, numberingYear, INDIAN_STATES, type BomLine, type ComponentRow, type DependencyRow, type MasterContext, type MasterLookups, type MasterRecord, type MasterSlug, type ScheduleRow, type SpecRow, type SupplierLine, type WarehouseRow } from "@/features/masters/definitions";
+import {
+  MASTER_DEFS,
+  PHONE_PATTERN,
+  MOBILE10_PATTERN,
+  ERP_DOCUMENTS,
+  decimalPlaces,
+  uomDecimals,
+  numberingYear,
+  INDIAN_STATES,
+  type BomLine,
+  type ComponentRow,
+  type DependencyRow,
+  type MasterContext,
+  type MasterLookups,
+  type MasterRecord,
+  type MasterSlug,
+  type ScheduleRow,
+  type SpecRow,
+  type SupplierLine,
+  type WarehouseRow,
+} from "@/features/masters/definitions";
 import { assertPermission } from "@/lib/authorization";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import type { ActorContext } from "@/types/session";
@@ -95,10 +115,15 @@ async function all(slug: MasterSlug): Promise<MasterRecord[]> {
 export async function listMaster(slug: MasterSlug, branchCode?: string): Promise<MasterRecord[]> {
   if (slug === "companies") return [companyRecord(await org())];
   if (slug === "branches") {
-    const [o, branches] = await Promise.all([org(), (await db()).branches.find().sort({ updatedAt: -1, createdAt: -1, code: -1 }).toArray()]);
+    const [o, branches] = await Promise.all([
+      org(),
+      (await db()).branches.find().sort({ updatedAt: -1, createdAt: -1, code: -1 }).toArray(),
+    ]);
     return branches.map((b) => branchRecord(b, o.name));
   }
-  const records = (await (await db()).master(slug).find().sort({ updatedAt: -1, createdAt: -1, id: -1 }).toArray()).map((d) => strip(d)!);
+  const records = (
+    await (await db()).master(slug).find().sort({ updatedAt: -1, createdAt: -1, id: -1 }).toArray()
+  ).map((d) => strip(d)!);
   if (slug === "item-characteristics") {
     const items = new Map((await all("items")).map((i) => [i.id, i]));
     return records.map((r) => {
@@ -106,11 +131,23 @@ export async function listMaster(slug: MasterSlug, branchCode?: string): Promise
       return { ...r, itemCode: text(r.item), itemName: text(item?.name), type: text(item?.type) };
     });
   }
-  return slug === "machines" && branchCode ? records.filter((r) => r.branch === branchCode) : records;
+  return slug === "machines" && branchCode
+    ? records.filter((r) => r.branch === branchCode)
+    : records;
 }
 
 export async function getLookups(): Promise<MasterLookups> {
-  const [o, branches, uoms, itemCategories, productCategories, equipmentCategories, characteristics, items, suppliers] = await Promise.all([
+  const [
+    o,
+    branches,
+    uoms,
+    itemCategories,
+    productCategories,
+    equipmentCategories,
+    characteristics,
+    items,
+    suppliers,
+  ] = await Promise.all([
     org(),
     (await db()).branches.find().sort({ createdAt: 1 }).toArray(),
     all("uoms"),
@@ -125,9 +162,19 @@ export async function getLookups(): Promise<MasterLookups> {
   return {
     company: { id: o.code, name: o.name },
     branches: branches.map((b) => ({ id: b.code, name: b.name, active: b.status === "ACTIVE" })),
-    uoms: uoms.map((r) => ({ ...pick(r), symbol: text(r.symbol), decimals: Number(r.decimals ?? 3) })),
-    itemCategories: itemCategories.map((r) => ({ ...pick(r), qcCharacteristics: r.qcCharacteristics !== "No" })),
-    productCategories: productCategories.map((r) => ({ ...pick(r), itemCategory: text(r.itemCategory) })),
+    uoms: uoms.map((r) => ({
+      ...pick(r),
+      symbol: text(r.symbol),
+      decimals: Number(r.decimals ?? 3),
+    })),
+    itemCategories: itemCategories.map((r) => ({
+      ...pick(r),
+      qcCharacteristics: r.qcCharacteristics !== "No",
+    })),
+    productCategories: productCategories.map((r) => ({
+      ...pick(r),
+      itemCategory: text(r.itemCategory),
+    })),
     equipmentCategories: equipmentCategories.map(pick),
     characteristics: characteristics.map(pick),
     items: items.map((r) => ({ ...pick(r), type: text(r.type), uom: text(r.uom) })),
@@ -139,7 +186,12 @@ export async function getLookups(): Promise<MasterLookups> {
 export async function getMasterContext(actor: ActorContext): Promise<MasterContext> {
   const o = await org();
   const branch = await getSelectedBranch(actor);
-  return { branchCode: branch.code, branchName: branch.name, companyName: o.name, numberingYear: numberingYear(companyRecord(o)) };
+  return {
+    branchCode: branch.code,
+    branchName: branch.name,
+    companyName: o.name,
+    numberingYear: numberingYear(companyRecord(o)),
+  };
 }
 
 // ---------------------------------------------------------------- shared checks
@@ -150,29 +202,44 @@ function nextCode(prefix: string, ids: string[]): string {
 }
 
 /** Required fields, emails, numbers and PIN codes, as declared in the master definition. */
-function checkFields(slug: MasterSlug, input: Record<string, unknown>, optional: readonly string[] = []) {
+function checkFields(
+  slug: MasterSlug,
+  input: Record<string, unknown>,
+  optional: readonly string[] = [],
+) {
   for (const field of MASTER_DEFS[slug].fields) {
     const value = text(input[field.key]);
     if (field.type === "singlecompany" || field.type === "india") continue;
-    if (field.required && !optional.includes(field.key) && !value) fail(`${field.label} is required.`);
+    if (field.required && !optional.includes(field.key) && !value)
+      fail(`${field.label} is required.`);
     if (!value) continue;
-    if (field.type === "email" && !EMAIL.test(value)) fail(`${field.label} is not a valid email address.`);
-    if (field.type === "number" && (!Number.isFinite(Number(value)) || Number(value) < 0)) fail(`${field.label} must be a number of zero or more.`);
-    if (field.type === "pincode" && !PINCODE.test(value)) fail(`${field.label}: enter a valid 6-digit Indian PIN Code.`);
-    if (field.type === "phone" && !PHONE_PATTERN.test(value.replace(/[\s-]/g, ""))) fail(`${field.label} must be 10 to 15 digits (an optional leading + is allowed).`);
-    if (field.type.startsWith("choice:") && !field.type.slice(7).split("|").includes(value)) fail(`${field.label}: choose one of the listed values.`);
+    if (field.type === "email" && !EMAIL.test(value))
+      fail(`${field.label} is not a valid email address.`);
+    if (field.type === "number" && (!Number.isFinite(Number(value)) || Number(value) < 0))
+      fail(`${field.label} must be a number of zero or more.`);
+    if (field.type === "pincode" && !PINCODE.test(value))
+      fail(`${field.label}: enter a valid 6-digit Indian PIN Code.`);
+    if (field.type === "mobile10" && !MOBILE10_PATTERN.test(value))
+      fail(`${field.label} must be exactly 10 digits.`);
+    if (field.type === "phone" && !PHONE_PATTERN.test(value.replace(/[\s-]/g, "")))
+      fail(`${field.label} must be 10 to 15 digits (an optional leading + is allowed).`);
+    if (field.type.startsWith("choice:") && !field.type.slice(7).split("|").includes(value))
+      fail(`${field.label}: choose one of the listed values.`);
   }
 }
 
 /** Plain field values from the input (only fields declared for this master). */
 function values(slug: MasterSlug, input: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const field of MASTER_DEFS[slug].fields) out[field.key] = field.type === "india" ? "India" : text(input[field.key]);
+  for (const field of MASTER_DEFS[slug].fields)
+    out[field.key] = field.type === "india" ? "India" : text(input[field.key]);
   return out;
 }
 
 async function uniqueName(slug: MasterSlug, name: string, id: string | null, message: string) {
-  const clash = (await all(slug)).find((r) => r.id !== id && lower(r.name) === name.toLocaleLowerCase());
+  const clash = (await all(slug)).find(
+    (r) => r.id !== id && lower(r.name) === name.toLocaleLowerCase(),
+  );
   if (clash) fail(message);
 }
 
@@ -192,7 +259,10 @@ export interface SaveMasterInput {
   sectionDependencies?: unknown[];
 }
 
-export async function saveMaster(actor: ActorContext, input: SaveMasterInput): Promise<{ id: string }> {
+export async function saveMaster(
+  actor: ActorContext,
+  input: SaveMasterInput,
+): Promise<{ id: string }> {
   const { slug } = input;
   if (slug === "companies") return saveCompany(actor, input);
   if (slug === "branches") return saveBranch(actor, input);
@@ -211,16 +281,33 @@ export async function saveMaster(actor: ActorContext, input: SaveMasterInput): P
 
   if (existing) await col.updateOne({ id }, { $set: { ...doc, updatedAt: now } });
   else await col.insertOne({ ...doc, createdAt: now, updatedAt: now } as MasterDoc);
-  await audit(actor, existing ? "UPDATE" : "CREATE", MASTER_DEFS[slug].title, id, `${existing ? "Updated" : "Created"} ${MASTER_DEFS[slug].title} ${id}${vals.name ? ` · ${String(vals.name)}` : ""}`);
+  await audit(
+    actor,
+    existing ? "UPDATE" : "CREATE",
+    MASTER_DEFS[slug].title,
+    id,
+    `${existing ? "Updated" : "Created"} ${MASTER_DEFS[slug].title} ${id}${vals.name ? ` · ${String(vals.name)}` : ""}`,
+  );
   return { id };
 }
 
-async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string, vals: Record<string, unknown>, input: SaveMasterInput, existing: MasterDoc | null): Promise<Record<string, unknown>> {
+async function validateBySlug(
+  actor: ActorContext,
+  slug: MasterSlug,
+  id: string,
+  vals: Record<string, unknown>,
+  input: SaveMasterInput,
+  existing: MasterDoc | null,
+): Promise<Record<string, unknown>> {
   const col = await db();
   switch (slug) {
     case "uoms": {
       checkFields(slug, vals);
-      const clash = (await all("uoms")).find((r) => r.id !== id && (lower(r.name) === lower(vals.name) || lower(r.symbol) === lower(vals.symbol)));
+      const clash = (await all("uoms")).find(
+        (r) =>
+          r.id !== id &&
+          (lower(r.name) === lower(vals.name) || lower(r.symbol) === lower(vals.symbol)),
+      );
       if (clash) fail("Duplicate UOM Name / Symbol.");
       return { decimals: Number(vals.decimals) };
     }
@@ -229,22 +316,47 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
       checkFields(slug, vals);
       await uniqueName(slug, text(vals.name), id, "This category already exists.");
       if (slug === "item-categories" && existing && vals.qcCharacteristics === "No") {
-        const itemsOfCategory = (await all("items")).filter((i) => i.type === existing.name).map((i) => i.id);
-        if ((await col.master("item-characteristics").countDocuments({ item: { $in: itemsOfCategory } })) > 0) {
-          fail("Items of this category have an Item Characteristics Mapping. Remove those mappings before setting QC Characteristics Applicable to No.");
+        const itemsOfCategory = (await all("items"))
+          .filter((i) => i.type === existing.name)
+          .map((i) => i.id);
+        if (
+          (await col
+            .master("item-characteristics")
+            .countDocuments({ item: { $in: itemsOfCategory } })) > 0
+        ) {
+          fail(
+            "Items of this category have an Item Characteristics Mapping. Remove those mappings before setting QC Characteristics Applicable to No.",
+          );
         }
       }
       if (slug === "product-categories") {
-        if (!(await all("item-categories")).some((c) => c.name === vals.itemCategory)) fail("Choose an Item Category from the Item Category Master.");
+        if (!(await all("item-categories")).some((c) => c.name === vals.itemCategory))
+          fail("Choose an Item Category from the Item Category Master.");
         // Items already in this family must stay in the mapped item category.
-        if (existing && existing.itemCategory !== vals.itemCategory && (await col.master("items").countDocuments({ family: existing.name, type: { $ne: vals.itemCategory } })) > 0) {
-          fail(`Items of category ${text(existing.itemCategory)} use this product category. Change those items first.`);
+        if (
+          existing &&
+          existing.itemCategory !== vals.itemCategory &&
+          (await col
+            .master("items")
+            .countDocuments({ family: existing.name, type: { $ne: vals.itemCategory } })) > 0
+        ) {
+          fail(
+            `Items of category ${text(existing.itemCategory)} use this product category. Change those items first.`,
+          );
         }
       }
       // Items (and product families) store the category name, so a rename is applied to them too.
       if (existing && existing.name !== vals.name) {
-        await col.master("items").updateMany({ [slug === "item-categories" ? "type" : "family"]: existing.name }, { $set: { [slug === "item-categories" ? "type" : "family"]: vals.name } });
-        if (slug === "item-categories") await col.master("product-categories").updateMany({ itemCategory: existing.name }, { $set: { itemCategory: vals.name } });
+        await col
+          .master("items")
+          .updateMany(
+            { [slug === "item-categories" ? "type" : "family"]: existing.name },
+            { $set: { [slug === "item-categories" ? "type" : "family"]: vals.name } },
+          );
+        if (slug === "item-categories")
+          await col
+            .master("product-categories")
+            .updateMany({ itemCategory: existing.name }, { $set: { itemCategory: vals.name } });
       }
       return {};
     }
@@ -252,8 +364,16 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
       checkFields(slug, vals);
       await uniqueName(slug, text(vals.name), id, "This equipment category already exists.");
       // Machines store the category name, so a rename is applied to them too.
-      if (existing && existing.name !== vals.name) await col.master("machines").updateMany({ category: existing.name }, { $set: { category: vals.name } });
-      if (existing && existing.active !== false && !input.active && (await col.master("machines").countDocuments({ category: existing.name })) > 0) {
+      if (existing && existing.name !== vals.name)
+        await col
+          .master("machines")
+          .updateMany({ category: existing.name }, { $set: { category: vals.name } });
+      if (
+        existing &&
+        existing.active !== false &&
+        !input.active &&
+        (await col.master("machines").countDocuments({ category: existing.name })) > 0
+      ) {
         fail("Machines use this equipment category. Change those machines first.");
       }
       return {};
@@ -261,11 +381,26 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
     case "characteristics": {
       checkFields(slug, vals);
       await uniqueName(slug, text(vals.name), id, "This Characteristic already exists.");
-      if (existing && existing.active !== false && !input.active && (await col.master("item-characteristics").countDocuments({ "specifications.characteristicId": id })) > 0) {
-        fail("This Characteristic is mapped to an item. Remove its mapping before deactivating it.");
+      if (
+        existing &&
+        existing.active !== false &&
+        !input.active &&
+        (await col
+          .master("item-characteristics")
+          .countDocuments({ "specifications.characteristicId": id })) > 0
+      ) {
+        fail(
+          "This Characteristic is mapped to an item. Remove its mapping before deactivating it.",
+        );
       }
       if (existing && existing.name !== vals.name) {
-        await col.master("item-characteristics").updateMany({ "specifications.characteristicId": id }, { $set: { "specifications.$[s].characteristic": vals.name } }, { arrayFilters: [{ "s.characteristicId": id }] });
+        await col
+          .master("item-characteristics")
+          .updateMany(
+            { "specifications.characteristicId": id },
+            { $set: { "specifications.$[s].characteristic": vals.name } },
+            { arrayFilters: [{ "s.characteristicId": id }] },
+          );
       }
       return {};
     }
@@ -277,13 +412,9 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
       return validateSupplier(vals);
     case "customers": {
       checkFields(slug, vals);
-      if (text(vals.contractEnd) < text(vals.contractStart)) fail("Contract Valid Until must be on or after Contract Valid From.");
-      // Shipping address is optional, but once started it needs the same core fields as the billing address.
-      const shippingParts = ["shippingAddress1", "shippingCity", "shippingState", "shippingPincode"] as const;
-      if (shippingParts.some((k) => text(vals[k])) && shippingParts.some((k) => !text(vals[k]))) {
-        fail("Shipping Address: enter Address Line 1, City / Town, State / Union Territory and PIN Code, or leave the whole shipping address empty.");
-      }
-      // Warehouses: the customer's delivery locations (child table).
+      if (text(vals.contractEnd) < text(vals.contractStart))
+        fail("Contract Valid Until must be on or after Contract Valid From.");
+      // Warehouses: the customer's delivery locations (child table). Only the name is mandatory.
       const warehouses = ((input.warehouses ?? []) as WarehouseRow[]).map((w) => ({
         name: text(w.name),
         address1: text(w.address1),
@@ -296,12 +427,13 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
       warehouses.forEach((w, i) => {
         const who = `Warehouse ${i + 1}${w.name ? ` (${w.name})` : ""}`;
         if (!w.name) fail(`${who}: Warehouse Name is required.`);
-        if (!w.address1) fail(`${who}: Address Line 1 is required.`);
-        if (!w.city) fail(`${who}: City / Town is required.`);
-        if (!(INDIAN_STATES as readonly string[]).includes(w.state)) fail(`${who}: choose a State / Union Territory.`);
-        if (!PINCODE.test(w.pincode)) fail(`${who}: enter a valid 6-digit Indian PIN Code.`);
+        if (w.state && !(INDIAN_STATES as readonly string[]).includes(w.state))
+          fail(`${who}: choose a State / Union Territory from the list.`);
+        if (w.pincode && !PINCODE.test(w.pincode))
+          fail(`${who}: enter a valid 6-digit Indian PIN Code.`);
       });
-      if (new Set(warehouses.map((w) => w.name.toLowerCase())).size !== warehouses.length) fail("A warehouse name can be used only once per customer.");
+      if (new Set(warehouses.map((w) => w.name.toLowerCase())).size !== warehouses.length)
+        fail("A warehouse name can be used only once per customer.");
       return { warehouses };
     }
     case "supplier-maps":
@@ -310,15 +442,20 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
       return validateBom(id, vals, input);
     case "machines": {
       checkFields(slug, vals);
-      if (!(await all("equipment-categories")).some((c) => c.name === vals.category)) fail("Choose an Equipment Category from the Equipment Category Master.");
+      if (!(await all("equipment-categories")).some((c) => c.name === vals.category))
+        fail("Choose an Equipment Category from the Equipment Category Master.");
       const schedules = (input.maintenanceSchedules ?? []) as ScheduleRow[];
       const components = (input.components ?? []) as ComponentRow[];
       const deps = (input.sectionDependencies ?? []) as DependencyRow[];
-      if (schedules.some((x) => !text(x.activity))) fail("Enter a maintenance activity for every schedule row.");
+      if (schedules.some((x) => !text(x.activity)))
+        fail("Enter a maintenance activity for every schedule row.");
       const itemIds = new Set((await all("items")).map((r) => r.id));
-      if (components.some((x) => !itemIds.has(text(x.itemId)) || !(Number(x.qty) > 0))) fail("Select a valid component and quantity in every component row.");
-      if (deps.some((x) => !text(x.reference))) fail("Enter a section/equipment reference in every dependency row.");
-      const clean = <T extends object>(rows: T[], keys: (keyof T)[]) => rows.map((r) => Object.fromEntries(keys.map((k) => [k, text(r[k])])));
+      if (components.some((x) => !itemIds.has(text(x.itemId)) || !(Number(x.qty) > 0)))
+        fail("Select a valid component and quantity in every component row.");
+      if (deps.some((x) => !text(x.reference)))
+        fail("Enter a section/equipment reference in every dependency row.");
+      const clean = <T extends object>(rows: T[], keys: (keyof T)[]) =>
+        rows.map((r) => Object.fromEntries(keys.map((k) => [k, text(r[k])])));
       return {
         // Equipment belongs to the branch it was created in (the signed-in user's branch).
         branch: existing?.branch ?? (await getSelectedBranch(actor)).code,
@@ -334,79 +471,154 @@ async function validateBySlug(actor: ActorContext, slug: MasterSlug, id: string,
 
 async function validateItem(id: string, vals: Record<string, unknown>) {
   checkFields("items", vals);
-  const [categories, families, uoms, items] = await Promise.all([all("item-categories"), all("product-categories"), all("uoms"), all("items")]);
-  if (!categories.some((c) => c.name === vals.type)) fail("Choose an Item Category from the Item Category Master.");
-  if (!uoms.some((u) => u.symbol === vals.uom)) fail("Choose a UOM from the Unit of Measure Master.");
+  const [categories, families, uoms, items] = await Promise.all([
+    all("item-categories"),
+    all("product-categories"),
+    all("uoms"),
+    all("items"),
+  ]);
+  if (!categories.some((c) => c.name === vals.type))
+    fail("Choose an Item Category from the Item Category Master.");
+  if (!uoms.some((u) => u.symbol === vals.uom))
+    fail("Choose a UOM from the Unit of Measure Master.");
   // Product Category: only families mapped to this item category; required when the category has any.
   const mapped = families.filter((c) => c.itemCategory === vals.type && c.active !== false);
   if (!mapped.length) vals.family = "";
   else {
     if (!vals.family) fail(`Choose a Product Category for ${String(vals.type)}.`);
-    if (!families.some((c) => c.name === vals.family && c.itemCategory === vals.type)) fail(`Choose a Product Category mapped to ${String(vals.type)} in the Product Category Master.`);
+    if (!families.some((c) => c.name === vals.family && c.itemCategory === vals.type))
+      fail(
+        `Choose a Product Category mapped to ${String(vals.type)} in the Product Category Master.`,
+      );
   }
   // MRP applies to finished goods only. SAP FER Code is kept for every category.
   if (vals.type !== "Finished Goods") vals.mrp = "";
-  if (vals.fer && items.some((x) => x.id !== id && x.fer === vals.fer)) fail("SAP FER Code already exists.");
+  if (vals.fer && items.some((x) => x.id !== id && x.fer === vals.fer))
+    fail("SAP FER Code already exists.");
   // An item with characteristics must stay in a category that carries specifications.
-  if (categories.find((c) => c.name === vals.type)?.qcCharacteristics === "No" && (await (await db()).master("item-characteristics").countDocuments({ item: id })) > 0) {
-    fail("This item has an Item Characteristics Mapping. Remove that mapping before moving it to this category.");
+  if (
+    categories.find((c) => c.name === vals.type)?.qcCharacteristics === "No" &&
+    (await (await db()).master("item-characteristics").countDocuments({ item: id })) > 0
+  ) {
+    fail(
+      "This item has an Item Characteristics Mapping. Remove that mapping before moving it to this category.",
+    );
   }
   return {};
 }
 
 /** One mapping per item: reusable Characteristics with the item's own Standard for each. */
-async function validateItemCharacteristics(id: string, vals: Record<string, unknown>, input: SaveMasterInput) {
+async function validateItemCharacteristics(
+  id: string,
+  vals: Record<string, unknown>,
+  input: SaveMasterInput,
+) {
   checkFields("item-characteristics", vals);
-  const [items, characteristics, mappings] = await Promise.all([all("items"), all("characteristics"), all("item-characteristics")]);
+  const [items, characteristics, mappings] = await Promise.all([
+    all("items"),
+    all("characteristics"),
+    all("item-characteristics"),
+  ]);
   const item = items.find((i) => i.id === vals.item);
   if (!item) fail("Choose an Item from the Item Master.");
   const category = (await all("item-categories")).find((c) => c.name === item!.type);
-  if (category?.qcCharacteristics === "No") fail(`QC characteristics are not applicable to ${text(item!.type)} items. Set "QC Characteristics Applicable" to Yes in the Item Category Master first.`);
-  if (mappings.some((m) => m.id !== id && m.item === vals.item)) fail("This item already has a characteristics mapping. Open and edit that record.");
-  const specs = ((input.specifications ?? []) as SpecRow[]).map((r) => ({ characteristicId: text(r.characteristicId), standard: text(r.standard) }));
+  if (category?.qcCharacteristics === "No")
+    fail(
+      `QC characteristics are not applicable to ${text(item!.type)} items. Set "QC Characteristics Applicable" to Yes in the Item Category Master first.`,
+    );
+  if (mappings.some((m) => m.id !== id && m.item === vals.item))
+    fail("This item already has a characteristics mapping. Open and edit that record.");
+  const specs = ((input.specifications ?? []) as SpecRow[]).map((r) => ({
+    characteristicId: text(r.characteristicId),
+    standard: text(r.standard),
+  }));
   if (!specs.length) fail("Map at least one Characteristic.");
   const byId = new Map(characteristics.map((c) => [c.id, c]));
-  if (specs.some((r) => !byId.has(r.characteristicId) || !r.standard)) fail("Select a Characteristic from Master and enter its Standard for each row.");
-  if (new Set(specs.map((r) => r.characteristicId)).size !== specs.length) fail("The same Characteristic cannot be mapped twice to one item.");
-  return { specifications: specs.map((r) => ({ ...r, characteristic: text(byId.get(r.characteristicId)?.name) })) };
+  if (specs.some((r) => !byId.has(r.characteristicId) || !r.standard))
+    fail("Select a Characteristic from Master and enter its Standard for each row.");
+  if (new Set(specs.map((r) => r.characteristicId)).size !== specs.length)
+    fail("The same Characteristic cannot be mapped twice to one item.");
+  return {
+    specifications: specs.map((r) => ({
+      ...r,
+      characteristic: text(byId.get(r.characteristicId)?.name),
+    })),
+  };
 }
 
 async function validateSupplier(vals: Record<string, unknown>) {
   const credit = vals.paymentType === "Credit / Delayed Payment";
   checkFields("suppliers", vals);
   if (credit) {
-    if (vals.creditDays === "" || !Number.isInteger(Number(vals.creditDays)) || Number(vals.creditDays) < 0) fail("Enter a valid credit period in days.");
+    if (
+      vals.creditDays === "" ||
+      !Number.isInteger(Number(vals.creditDays)) ||
+      Number(vals.creditDays) < 0
+    )
+      fail("Enter a valid credit period in days.");
     vals.advancePercent = "";
   } else if (vals.paymentType === "Advance Payment") {
-    if (!(Number(vals.advancePercent) > 0) || Number(vals.advancePercent) > 100) fail("Enter an advance percentage between 1 and 100.");
+    if (!(Number(vals.advancePercent) > 0) || Number(vals.advancePercent) > 100)
+      fail("Enter an advance percentage between 1 and 100.");
     vals.creditDays = "";
   } else fail("Choose the Payment Terms.");
   return {};
 }
 
-async function validateSupplierMap(id: string, vals: Record<string, unknown>, input: SaveMasterInput, existing: MasterDoc | null) {
+async function validateSupplierMap(
+  id: string,
+  vals: Record<string, unknown>,
+  input: SaveMasterInput,
+  existing: MasterDoc | null,
+) {
   checkFields("supplier-maps", vals);
-  const [suppliers, items, maps] = await Promise.all([all("suppliers"), all("items"), all("supplier-maps")]);
-  if (!suppliers.some((s) => s.id === vals.supplier)) fail("Choose a Supplier from the Supplier Master.");
-  if (maps.some((m) => m.id !== id && m.supplier === vals.supplier)) fail("Supplier already has an item mapping. Open and edit that record.");
-  const lines = ((input.lines ?? []) as SupplierLine[]).map((l) => ({ item: text(l.item), lead: text(l.lead), price: text(l.price), effectiveFrom: text(l.effectiveFrom) }));
+  const [suppliers, items, maps] = await Promise.all([
+    all("suppliers"),
+    all("items"),
+    all("supplier-maps"),
+  ]);
+  if (!suppliers.some((s) => s.id === vals.supplier))
+    fail("Choose a Supplier from the Supplier Master.");
+  if (maps.some((m) => m.id !== id && m.supplier === vals.supplier))
+    fail("Supplier already has an item mapping. Open and edit that record.");
+  const lines = ((input.lines ?? []) as SupplierLine[]).map((l) => ({
+    item: text(l.item),
+    lead: text(l.lead),
+    price: text(l.price),
+    effectiveFrom: text(l.effectiveFrom),
+  }));
   if (!lines.length) fail("Add at least one item in the child table.");
   const itemNames = new Map(items.map((i) => [i.id, text(i.name)]));
-  if (lines.some((l) => !itemNames.has(l.item))) fail("Every row needs an item from the Item Master.");
-  if (new Set(lines.map((l) => l.item)).size !== lines.length) fail("An item can appear only once per supplier.");
-  if (lines.some((l) => l.lead === "" || !Number.isInteger(Number(l.lead)) || Number(l.lead) < 0)) fail("Each item needs a valid lead time in whole days.");
+  if (lines.some((l) => !itemNames.has(l.item)))
+    fail("Every row needs an item from the Item Master.");
+  if (new Set(lines.map((l) => l.item)).size !== lines.length)
+    fail("An item can appear only once per supplier.");
+  if (lines.some((l) => l.lead === "" || !Number.isInteger(Number(l.lead)) || Number(l.lead) < 0))
+    fail("Each item needs a valid lead time in whole days.");
   const prior = new Map(((existing?.lines ?? []) as SupplierLine[]).map((l) => [l.item, l]));
   const saved = lines.map((l) => {
     if (l.price !== "") {
-      if (!Number.isFinite(Number(l.price)) || Number(l.price) < 0 || !l.effectiveFrom) fail("Every supplier price must have a valid Effective From date.");
+      if (!Number.isFinite(Number(l.price)) || Number(l.price) < 0 || !l.effectiveFrom)
+        fail("Every supplier price must have a valid Effective From date.");
     } else if (l.effectiveFrom) fail("Enter the price for each Effective From date.");
     const before = prior.get(l.item);
     let priceHistory = structuredClone(before?.priceHistory ?? []);
-    const changed = before && (text(before.price) !== l.price || text(before.effectiveFrom) !== l.effectiveFrom);
+    const changed =
+      before && (text(before.price) !== l.price || text(before.effectiveFrom) !== l.effectiveFrom);
     if (before && changed && text(before.price) !== "") {
       // A new price keeps the previous one in history, and must start later.
-      if (l.effectiveFrom && before.effectiveFrom && l.effectiveFrom <= before.effectiveFrom) fail(`New Effective From must be later than the previous date for ${itemNames.get(l.item)}.`);
-      priceHistory = [...priceHistory, { price: text(before.price), effectiveFrom: text(before.effectiveFrom) || "Not specified", effectiveTo: l.effectiveFrom }];
+      if (l.effectiveFrom && before.effectiveFrom && l.effectiveFrom <= before.effectiveFrom)
+        fail(
+          `New Effective From must be later than the previous date for ${itemNames.get(l.item)}.`,
+        );
+      priceHistory = [
+        ...priceHistory,
+        {
+          price: text(before.price),
+          effectiveFrom: text(before.effectiveFrom) || "Not specified",
+          effectiveTo: l.effectiveFrom,
+        },
+      ];
     }
     return { ...l, priceHistory };
   });
@@ -418,28 +630,55 @@ async function validateBom(id: string, vals: Record<string, unknown>, input: Sav
   if (!(Number(vals.qty) > 0)) fail("BOM Quantity must be greater than zero.");
   const [items, boms] = await Promise.all([all("items"), all("boms")]);
   const parent = items.find((i) => i.id === vals.parent);
-  if (!parent || parent.type !== vals.type) fail("Choose a Product / Semi-Finished Item of the selected Item Type.");
-  if (input.active && boms.some((b) => b.id !== id && b.parent === vals.parent && b.active !== false)) fail("An active BOM already exists for this product / semi-finished item.");
-  const lines = ((input.lines ?? []) as BomLine[]).map((l) => ({ item: text(l.item), qty: text(l.qty) }));
+  if (!parent || parent.type !== vals.type)
+    fail("Choose a Product / Semi-Finished Item of the selected Item Type.");
+  if (
+    input.active &&
+    boms.some((b) => b.id !== id && b.parent === vals.parent && b.active !== false)
+  )
+    fail("An active BOM already exists for this product / semi-finished item.");
+  const lines = ((input.lines ?? []) as BomLine[]).map((l) => ({
+    item: text(l.item),
+    qty: text(l.qty),
+  }));
   if (!lines.length) fail("Add at least one item in the child table.");
   const itemIds = new Set(items.map((i) => i.id));
-  if (lines.some((l) => !itemIds.has(l.item))) fail("Every component must be an item from the Item Master.");
-  if (new Set(lines.map((l) => l.item)).size !== lines.length) fail("A component can appear only once in a BOM.");
-  if (lines.some((l) => !(Number(l.qty) > 0))) fail("Every component quantity must be greater than zero.");
-  if (lines.some((l) => l.item === vals.parent)) fail("Circular BOM: the product cannot be its own component.");
+  if (lines.some((l) => !itemIds.has(l.item)))
+    fail("Every component must be an item from the Item Master.");
+  if (new Set(lines.map((l) => l.item)).size !== lines.length)
+    fail("A component can appear only once in a BOM.");
+  if (lines.some((l) => !(Number(l.qty) > 0)))
+    fail("Every component quantity must be greater than zero.");
+  if (lines.some((l) => l.item === vals.parent))
+    fail("Circular BOM: the product cannot be its own component.");
   // Quantities may not have more decimals than the item's UOM allows (kg = 3, Number = 0 …).
   const uoms = await all("uoms");
   const uomList = uoms.map((u) => ({ symbol: text(u.symbol), decimals: Number(u.decimals ?? 3) }));
   const checkDecimals = (qty: unknown, itemRec: MasterRecord | undefined, what: string) => {
     const dp = uomDecimals(uomList, text(itemRec?.uom));
-    if (decimalPlaces(qty) > dp) fail(`${what}: ${text(itemRec?.uom) || "this UOM"} allows ${dp === 0 ? "whole numbers only" : `at most ${dp} decimal place${dp === 1 ? "" : "s"}`} (entered ${text(qty)}).`);
+    if (decimalPlaces(qty) > dp)
+      fail(
+        `${what}: ${text(itemRec?.uom) || "this UOM"} allows ${dp === 0 ? "whole numbers only" : `at most ${dp} decimal place${dp === 1 ? "" : "s"}`} (entered ${text(qty)}).`,
+      );
   };
   checkDecimals(vals.qty, parent, "BOM Quantity");
-  for (const l of lines) checkDecimals(l.qty, items.find((i) => i.id === l.item), `Quantity of ${text(items.find((i) => i.id === l.item)?.name)}`);
+  for (const l of lines)
+    checkDecimals(
+      l.qty,
+      items.find((i) => i.id === l.item),
+      `Quantity of ${text(items.find((i) => i.id === l.item)?.name)}`,
+    );
 
   // Circular dependency across BOMs (A uses B, B uses A …).
-  const graph = new Map<string, string[]>(boms.filter((b) => b.id !== id && b.active !== false).map((b) => [String(b.parent), ((b.lines ?? []) as BomLine[]).map((l) => l.item)]));
-  graph.set(String(vals.parent), lines.map((l) => l.item));
+  const graph = new Map<string, string[]>(
+    boms
+      .filter((b) => b.id !== id && b.active !== false)
+      .map((b) => [String(b.parent), ((b.lines ?? []) as BomLine[]).map((l) => l.item)]),
+  );
+  graph.set(
+    String(vals.parent),
+    lines.map((l) => l.item),
+  );
   const visit = (node: string, path: string[]): string[] | null => {
     if (path.includes(node)) return [...path, node];
     for (const next of graph.get(node) ?? []) {
@@ -449,7 +688,10 @@ async function validateBom(id: string, vals: Record<string, unknown>, input: Sav
     return null;
   };
   const cycle = visit(String(vals.parent), []);
-  if (cycle) fail(`Circular BOM dependency detected: ${cycle.map((x) => `${x} · ${text(items.find((i) => i.id === x)?.name)}`).join(" → ")}. Remove the circular reference before saving.`);
+  if (cycle)
+    fail(
+      `Circular BOM dependency detected: ${cycle.map((x) => `${x} · ${text(items.find((i) => i.id === x)?.name)}`).join(" → ")}. Remove the circular reference before saving.`,
+    );
   return { lines };
 }
 
@@ -461,10 +703,14 @@ async function saveCompany(actor: ActorContext, input: SaveMasterInput): Promise
   if (vals.yearType === "Calendar Year") Object.assign(vals, { startMonth: "1", startDay: "1" });
   if (vals.yearType === "Financial Year") Object.assign(vals, { startMonth: "4", startDay: "1" });
   checkFields("companies", vals);
-  if (!(Number(vals.startDay) >= 1 && Number(vals.startDay) <= 28)) fail("Select a numbering-year start day between 1 and 28.");
-  if (!(Number(vals.startMonth) >= 1 && Number(vals.startMonth) <= 12)) fail("Select a numbering-year start month.");
+  if (!(Number(vals.startDay) >= 1 && Number(vals.startDay) <= 28))
+    fail("Select a numbering-year start day between 1 and 28.");
+  if (!(Number(vals.startMonth) >= 1 && Number(vals.startMonth) <= 12))
+    fail("Select a numbering-year start month.");
   const o = await org();
-  await (await db()).organization.updateOne(
+  await (
+    await db()
+  ).organization.updateOne(
     {},
     {
       $set: {
@@ -497,12 +743,23 @@ async function saveBranch(actor: ActorContext, input: SaveMasterInput): Promise<
   const status = input.active ? "ACTIVE" : "INACTIVE";
   const existing = input.id ? await col.branches.findOne({ code: input.id }) : null;
   if (input.id && !existing) throw new NotFoundError();
-  if (await col.branches.findOne({ name: new RegExp(`^${vals.name!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"), ...(existing ? { publicId: { $ne: existing.publicId } } : {}) })) fail(BRANCH_MESSAGES.NAME_TAKEN);
+  if (
+    await col.branches.findOne({
+      name: new RegExp(`^${vals.name!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+      ...(existing ? { publicId: { $ne: existing.publicId } } : {}),
+    })
+  )
+    fail(BRANCH_MESSAGES.NAME_TAKEN);
   if (existing && existing.status === "ACTIVE" && status === "INACTIVE") {
     if (existing.isHeadOffice) fail(BRANCH_MESSAGES.HEAD_OFFICE_DEACTIVATE);
-    if (existing.publicId === actor.user.branch.publicId) fail(BRANCH_MESSAGES.OWN_BRANCH_DEACTIVATE);
-    if ((await col.branches.countDocuments({ status: "ACTIVE" })) <= 1) fail(BRANCH_MESSAGES.LAST_BRANCH);
-    if ((await col.users.countDocuments({ branchPublicId: existing.publicId, status: "ACTIVE" })) > 0) fail(BRANCH_MESSAGES.USERS_ASSIGNED_DEACTIVATE);
+    if (existing.publicId === actor.user.branch.publicId)
+      fail(BRANCH_MESSAGES.OWN_BRANCH_DEACTIVATE);
+    if ((await col.branches.countDocuments({ status: "ACTIVE" })) <= 1)
+      fail(BRANCH_MESSAGES.LAST_BRANCH);
+    if (
+      (await col.users.countDocuments({ branchPublicId: existing.publicId, status: "ACTIVE" })) > 0
+    )
+      fail(BRANCH_MESSAGES.USERS_ASSIGNED_DEACTIVATE);
   }
   const fields = {
     name: vals.name!,
@@ -525,12 +782,30 @@ async function saveBranch(actor: ActorContext, input: SaveMasterInput): Promise<
   } as const;
   if (existing) {
     await col.branches.updateOne({ publicId: existing.publicId }, { $set: fields });
-    await audit(actor, existing.status !== status ? (input.active ? "ACTIVATE" : "DEACTIVATE") : "UPDATE", "Branch", existing.publicId, `Updated branch ${fields.name}`);
+    await audit(
+      actor,
+      existing.status !== status ? (input.active ? "ACTIVATE" : "DEACTIVATE") : "UPDATE",
+      "Branch",
+      existing.publicId,
+      `Updated branch ${fields.name}`,
+    );
     return { id: existing.code };
   }
-  const code = nextCode("SP", (await col.branches.find({}, { projection: { code: 1 } }).toArray()).map((b) => b.code));
+  const code = nextCode(
+    "SP",
+    (await col.branches.find({}, { projection: { code: 1 } }).toArray()).map((b) => b.code),
+  );
   const publicId = newPublicId("brn");
-  await col.branches.insertOne({ ...fields, publicId, code, type: "REGIONAL_OFFICE", isHeadOffice: false, email: null, phone: null, createdAt: new Date() });
+  await col.branches.insertOne({
+    ...fields,
+    publicId,
+    code,
+    type: "REGIONAL_OFFICE",
+    isHeadOffice: false,
+    email: null,
+    phone: null,
+    createdAt: new Date(),
+  });
   await audit(actor, "CREATE", "Branch", publicId, `Created branch ${fields.name} (${code})`);
   return { id: code };
 }
@@ -543,24 +818,59 @@ export interface NumberingRow {
 
 /** Starting sequences for the selected branch, one row per predefined ERP document. */
 export async function listNumbering(actor: ActorContext): Promise<NumberingRow[]> {
-  const saved = await (await db()).master("number-settings").find({ branch: (await getSelectedBranch(actor)).code }).toArray();
-  return ERP_DOCUMENTS.map(([document, title]) => ({ document, title, startSerial: String(saved.find((s) => s.document === document)?.startSerial ?? "1") }));
+  const saved = await (
+    await db()
+  )
+    .master("number-settings")
+    .find({ branch: (await getSelectedBranch(actor)).code })
+    .toArray();
+  return ERP_DOCUMENTS.map(([document, title]) => ({
+    document,
+    title,
+    startSerial: String(saved.find((s) => s.document === document)?.startSerial ?? "1"),
+  }));
 }
 
-export async function saveNumbering(actor: ActorContext, document: string, startSerial: string): Promise<{ id: string }> {
+export async function saveNumbering(
+  actor: ActorContext,
+  document: string,
+  startSerial: string,
+): Promise<{ id: string }> {
   assertPermission(actor, PERMISSIONS.MASTERS.EDIT);
   if (!ERP_DOCUMENTS.some(([d]) => d === document)) fail("Unrecognized transaction type.");
-  if (!/^[0-9]{1,9}$/.test(startSerial) || Number(startSerial) < 1) fail("Starting Sequence must be a positive whole number.");
+  if (!/^[0-9]{1,9}$/.test(startSerial) || Number(startSerial) < 1)
+    fail("Starting Sequence must be a positive whole number.");
   const col = (await db()).master("number-settings");
   const branch = (await getSelectedBranch(actor)).code;
   const existing = await col.findOne({ branch, document });
   const now = new Date();
-  if (existing) await col.updateOne({ id: existing.id }, { $set: { startSerial: String(Number(startSerial)), active: true, updatedAt: now } });
+  if (existing)
+    await col.updateOne(
+      { id: existing.id },
+      { $set: { startSerial: String(Number(startSerial)), active: true, updatedAt: now } },
+    );
   else {
-    const id = nextCode("NUM", (await col.find({}, { projection: { id: 1 } }).toArray()).map((d) => d.id));
-    await col.insertOne({ id, branch, document, startSerial: String(Number(startSerial)), active: true, createdAt: now, updatedAt: now });
+    const id = nextCode(
+      "NUM",
+      (await col.find({}, { projection: { id: 1 } }).toArray()).map((d) => d.id),
+    );
+    await col.insertOne({
+      id,
+      branch,
+      document,
+      startSerial: String(Number(startSerial)),
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    });
   }
-  await audit(actor, "UPDATE", "Document Numbering", null, `Starting sequence for ${branch} ${document} set to ${Number(startSerial)}`);
+  await audit(
+    actor,
+    "UPDATE",
+    "Document Numbering",
+    null,
+    `Starting sequence for ${branch} ${document} set to ${Number(startSerial)}`,
+  );
   return { id: document };
 }
 
@@ -568,13 +878,25 @@ export async function saveNumbering(actor: ActorContext, document: string, start
  * Values for ERP transaction dropdowns, from the Masters: "ITM0029 Floral Fragrance",
  * "CUS0001 Sample Customer A", … Only active records are offered.
  */
-export async function getErpMasterOptions(): Promise<Record<"materials" | "skus" | "customers" | "suppliers" | "machines" | "uoms", string[]>> {
-  const [items, customers, suppliers, machines, uoms] = await Promise.all([all("items"), all("customers"), all("suppliers"), all("machines"), all("uoms")]);
+export async function getErpMasterOptions(): Promise<
+  Record<"materials" | "skus" | "customers" | "suppliers" | "machines" | "uoms", string[]>
+> {
+  const [items, customers, suppliers, machines, uoms] = await Promise.all([
+    all("items"),
+    all("customers"),
+    all("suppliers"),
+    all("machines"),
+    all("uoms"),
+  ]);
   const label = (r: MasterRecord) => `${r.id} ${text(r.name)}`;
   const live = (rows: MasterRecord[]) => rows.filter((r) => r.active !== false);
   return {
-    materials: live(items).filter((i) => i.type !== "Finished Goods").map(label),
-    skus: live(items).filter((i) => i.type === "Finished Goods").map(label),
+    materials: live(items)
+      .filter((i) => i.type !== "Finished Goods")
+      .map(label),
+    skus: live(items)
+      .filter((i) => i.type === "Finished Goods")
+      .map(label),
     customers: live(customers).map(label),
     suppliers: live(suppliers).map(label),
     machines: live(machines).map(label),
@@ -594,23 +916,39 @@ async function usedBy(slug: MasterSlug, record: MasterDoc): Promise<string | nul
       return (await count("items", { uom: record.symbol })) ? "Items use this UOM." : null;
     case "item-categories":
       if (await count("items", { type: record.name })) return "Items belong to this category.";
-      return (await count("product-categories", { itemCategory: record.name })) ? "Product categories are mapped to it." : null;
+      return (await count("product-categories", { itemCategory: record.name }))
+        ? "Product categories are mapped to it."
+        : null;
     case "product-categories":
-      return (await count("items", { family: record.name })) ? "Items belong to this product category." : null;
+      return (await count("items", { family: record.name }))
+        ? "Items belong to this product category."
+        : null;
     case "equipment-categories":
-      return (await count("machines", { category: record.name })) ? "Machines use this equipment category." : null;
+      return (await count("machines", { category: record.name }))
+        ? "Machines use this equipment category."
+        : null;
     case "characteristics":
-      return (await count("item-characteristics", { "specifications.characteristicId": id })) ? "It is mapped to an item in Item Characteristics Mapping." : null;
+      return (await count("item-characteristics", { "specifications.characteristicId": id }))
+        ? "It is mapped to an item in Item Characteristics Mapping."
+        : null;
     case "items":
-      if (await count("boms", { $or: [{ parent: id }, { "lines.item": id }] })) return "It is used in a BOM.";
-      if (await count("supplier-maps", { "lines.item": id })) return "It is mapped to a supplier in Supplier–Item Mapping.";
-      if (await count("item-characteristics", { item: id })) return "It has an Item Characteristics Mapping.";
-      if (await count("machines", { "components.itemId": id })) return "It is a component of a machine.";
+      if (await count("boms", { $or: [{ parent: id }, { "lines.item": id }] }))
+        return "It is used in a BOM.";
+      if (await count("supplier-maps", { "lines.item": id }))
+        return "It is mapped to a supplier in Supplier–Item Mapping.";
+      if (await count("item-characteristics", { item: id }))
+        return "It has an Item Characteristics Mapping.";
+      if (await count("machines", { "components.itemId": id }))
+        return "It is a component of a machine.";
       return null;
     case "suppliers":
-      return (await count("supplier-maps", { supplier: id })) ? "It has a Supplier–Item Mapping." : null;
+      return (await count("supplier-maps", { supplier: id }))
+        ? "It has a Supplier–Item Mapping."
+        : null;
     case "customers":
-      return (await col.customerIndents.countDocuments({ customer: id })) ? "Customer indents exist for it." : null;
+      return (await col.customerIndents.countDocuments({ customer: id }))
+        ? "Customer indents exist for it."
+        : null;
     default:
       return null;
   }
@@ -620,7 +958,11 @@ async function usedBy(slug: MasterSlug, record: MasterDoc): Promise<string | nul
  * Permanently deletes a master record. Records still used by other masters are
  * refused (deactivate them instead). Company and Document Numbering cannot be deleted.
  */
-export async function deleteMaster(actor: ActorContext, slug: MasterSlug, id: string): Promise<null> {
+export async function deleteMaster(
+  actor: ActorContext,
+  slug: MasterSlug,
+  id: string,
+): Promise<null> {
   if (slug === "companies" || slug === "number-settings") fail("This master cannot be deleted.");
   const col = await db();
   if (slug === "branches") {
@@ -630,19 +972,34 @@ export async function deleteMaster(actor: ActorContext, slug: MasterSlug, id: st
     if (branch.isHeadOffice) fail(BRANCH_MESSAGES.HEAD_OFFICE_DELETE);
     if (branch.publicId === actor.user.branch.publicId) fail(BRANCH_MESSAGES.OWN_BRANCH_DELETE);
     if ((await col.branches.countDocuments()) <= 1) fail(BRANCH_MESSAGES.LAST_BRANCH);
-    if ((await col.users.countDocuments({ branchPublicId: branch.publicId })) > 0) fail(BRANCH_MESSAGES.USERS_ASSIGNED_DELETE);
-    if ((await col.master("machines").countDocuments({ branch: branch.code })) > 0) fail("Equipment belongs to this branch. Move or delete it first.");
+    if ((await col.users.countDocuments({ branchPublicId: branch.publicId })) > 0)
+      fail(BRANCH_MESSAGES.USERS_ASSIGNED_DELETE);
+    if ((await col.master("machines").countDocuments({ branch: branch.code })) > 0)
+      fail("Equipment belongs to this branch. Move or delete it first.");
     await col.branches.deleteOne({ publicId: branch.publicId });
     await col.master("number-settings").deleteMany({ branch: branch.code });
-    await audit(actor, "DELETE", "Branch", branch.publicId, `Deleted branch ${branch.name} (${branch.code})`);
+    await audit(
+      actor,
+      "DELETE",
+      "Branch",
+      branch.publicId,
+      `Deleted branch ${branch.name} (${branch.code})`,
+    );
     return null;
   }
   assertPermission(actor, PERMISSIONS.MASTERS.DELETE);
   const record = await col.master(slug).findOne({ id });
   if (!record) throw new NotFoundError();
   const reason = await usedBy(slug, record);
-  if (reason) fail(`Cannot delete ${id}: ${reason} Remove that link first, or set the record to Inactive.`);
+  if (reason)
+    fail(`Cannot delete ${id}: ${reason} Remove that link first, or set the record to Inactive.`);
   await col.master(slug).deleteOne({ id });
-  await audit(actor, "DELETE", MASTER_DEFS[slug].title, id, `Deleted ${MASTER_DEFS[slug].title} ${id}${record.name ? ` · ${String(record.name)}` : ""}`);
+  await audit(
+    actor,
+    "DELETE",
+    MASTER_DEFS[slug].title,
+    id,
+    `Deleted ${MASTER_DEFS[slug].title} ${id}${record.name ? ` · ${String(record.name)}` : ""}`,
+  );
   return null;
 }
