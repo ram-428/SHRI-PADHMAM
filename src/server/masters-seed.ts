@@ -396,20 +396,13 @@ export async function seedMastersOnce(col: Collections): Promise<void> {
       phone: "",
       email: "",
       gst: "",
-      billingAddress1: "",
-      billingAddress2: "",
-      billingCity: "",
-      billingDistrict: "",
-      billingState: "",
-      billingPincode: "",
-      billingCountry: "India",
-      shippingAddress1: "",
-      shippingAddress2: "",
-      shippingCity: "",
-      shippingDistrict: "",
-      shippingState: "",
-      shippingPincode: "",
-      shippingCountry: "India",
+      address1: "",
+      address2: "",
+      city: "",
+      district: "",
+      state: "",
+      pincode: "",
+      country: "India",
       warehouses: [],
       contractStart: "",
       contractEnd: "",
@@ -575,51 +568,47 @@ export async function seedEquipmentCategories(col: Collections): Promise<void> {
 }
 
 /**
- * Customers used to have free-text Billing and Shipping addresses. The text becomes Address Line 1 of the new
- * structured billing / shipping address and the old fields are removed. Safe to run on every start.
+ * Customers used to have free-text (and later structured) Billing / Shipping addresses. The billing address becomes
+ * the customer's single Address, and the shipping fields are removed. Safe to run on every start.
  */
 export async function migrateCustomerAddresses(col: Collections): Promise<void> {
   const customers = col.master("customers");
-  // An earlier draft of this change used a single un-prefixed address; fold it into billing.
-  const unprefixed: Record<string, string> = {
-    address1: "billingAddress1",
-    address2: "billingAddress2",
-    city: "billingCity",
-    district: "billingDistrict",
-    state: "billingState",
-    pincode: "billingPincode",
+  const billingKeys: Record<string, string> = {
+    billingAddress1: "address1",
+    billingAddress2: "address2",
+    billingCity: "city",
+    billingDistrict: "district",
+    billingState: "state",
+    billingPincode: "pincode",
   };
-  for (const c of await customers
-    .find({
-      $or: [
-        { billing: { $exists: true } },
-        { shipping: { $exists: true } },
-        { address1: { $exists: true } },
-      ],
-    })
-    .toArray()) {
+  const old = {
+    $or: [
+      { billing: { $exists: true } },
+      { shipping: { $exists: true } },
+      { billingAddress1: { $exists: true } },
+      { shippingAddress1: { $exists: true } },
+      { country: { $exists: false } },
+    ],
+  };
+  for (const c of await customers.find(old).toArray()) {
     const set: Record<string, unknown> = {
-      billingCountry: "India",
-      shippingCountry: "India",
+      country: "India",
       warehouses: Array.isArray(c.warehouses) ? c.warehouses : [],
     };
     const unset: Record<string, ""> = {};
-    for (const [oldKey, newKey] of Object.entries(unprefixed)) {
+    for (const [oldKey, newKey] of Object.entries(billingKeys)) {
       if (c[oldKey] !== undefined) {
         if (!c[newKey]) set[newKey] = c[oldKey];
         unset[oldKey] = "";
       }
     }
-    if (c.country !== undefined) unset.country = "";
     if (c.billing !== undefined) {
-      if (!c.billingAddress1 && !set.billingAddress1)
-        set.billingAddress1 = String(c.billing ?? "").trim();
+      if (!c.address1 && !set.address1) set.address1 = String(c.billing ?? "").trim();
       unset.billing = "";
     }
-    if (c.shipping !== undefined) {
-      if (!c.shippingAddress1) set.shippingAddress1 = String(c.shipping ?? "").trim();
-      unset.shipping = "";
-    }
+    for (const key of Object.keys(c))
+      if (key === "shipping" || key.startsWith("shipping") || key === "billingCountry")
+        unset[key] = "";
     await customers.updateOne(
       { id: c.id },
       { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) },

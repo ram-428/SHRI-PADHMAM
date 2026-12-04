@@ -225,31 +225,72 @@ describe("master form fixes", () => {
     expect(screen.getByRole("dialog").querySelector("[class*='bg-primary/5']")).toBeNull(); // no tiles while editing
   });
 
-  it("customer form has structured Billing and Shipping address blocks, like Branch Master", () => {
+  const customerRecord = {
+    id: "CUS0007",
+    name: "Acme Retail",
+    contact: "Priya",
+    phone: "9876543210",
+    email: "",
+    gst: "",
+    contractStart: "2026-01-01",
+    contractEnd: "2026-12-31",
+    address1: "12 Main Road",
+    city: "Chennai",
+    state: "Tamil Nadu",
+    pincode: "600001",
+    country: "India",
+    warehouses: [{ name: "WH North", address1: "Plot 5", city: "Hosur", state: "Tamil Nadu", pincode: "635109" }],
+    active: true,
+  };
+  const renderCustomers = (records: unknown[] = []) =>
     render(
       <MasterWorkspace
         slug="customers"
-        records={[]}
+        records={records as never}
         lookups={lookups}
         canCreate
         canEdit
         canDelete
       />,
     );
+
+  it("customer form has one Address block (no Billing / Shipping) and Status under the contract dates", () => {
+    renderCustomers();
     fireEvent.click(screen.getByRole("button", { name: /Add New/ }));
     const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByText("Billing Address").className).toMatch(/col-span-full/);
-    expect(dialog.getByText("Shipping Address (optional)").className).toMatch(/col-span-full/);
-    for (const label of [
-      "Billing Address – Line 1",
-      "Billing City / Town",
-      "Billing State / Union Territory",
-      "Billing PIN Code",
-      "Shipping Address – Line 1",
-      "Shipping PIN Code",
-    ]) {
-      expect(dialog.getByText(label)).toBeTruthy();
-    }
-    expect(dialog.queryByPlaceholderText(/Billing Address$/)).toBeNull(); // the old single text box is gone
+    const heading = dialog.getAllByText("Address").find((e) => e.tagName === "H3");
+    expect(heading?.className).toMatch(/col-span-full/);
+    expect(dialog.queryByText(/Billing/)).toBeNull();
+    expect(dialog.queryByText(/Shipping/)).toBeNull();
+    // Contact Number allows 10 digits only.
+    const phone = dialog.getByPlaceholderText(/10-digit number/) as HTMLInputElement;
+    fireEvent.change(phone, { target: { value: "98765-43210 99" } });
+    expect(phone.value).toBe("9876543210");
+    // Order: GST Number, Contract Valid From, Contract Valid Until, Status, then the address.
+    const order = ["GST Number", "Contract Valid From", "Contract Valid Until", "Status", "Address Line 1"];
+    const labels = Array.from(screen.getByRole("dialog").querySelectorAll("label")).map((l) => l.textContent ?? "");
+    const at = order.map((o) => labels.findIndex((l) => l.startsWith(o)));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it("warehouse details are shown when viewing a customer, and only the Warehouse Name is mandatory", () => {
+    renderCustomers([customerRecord]);
+    fireEvent.click(screen.getByRole("button", { name: "View Customer Master CUS0007" }));
+    const view = within(screen.getByRole("dialog"));
+    expect(view.getByText("Warehouses")).toBeTruthy();
+    expect(view.getByText("WH North")).toBeTruthy();
+    expect(view.getByText("Hosur")).toBeTruthy();
+    expect(view.getByText("635109")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const edit = within(screen.getByRole("dialog"));
+    // Only Warehouse Name carries the required asterisk inside the warehouse entry.
+    const entry = edit.getByText("Warehouse Name", { selector: "label" }).closest("section")!;
+    expect(within(entry as HTMLElement).getAllByText("*")).toHaveLength(1);
+    // Adding with only a name works.
+    fireEvent.change(within(entry as HTMLElement).getAllByRole("textbox")[0]!, { target: { value: "WH South" } });
+    fireEvent.click(within(entry as HTMLElement).getByRole("button", { name: /Add Warehouse/ }));
+    expect(within(entry as HTMLElement).getByText("WH South")).toBeTruthy();
   });
 });

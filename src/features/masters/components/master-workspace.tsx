@@ -65,8 +65,7 @@ const text = (v: unknown) => String(v ?? "");
 const ADDRESS_HEADINGS: Readonly<Record<string, string>> = {
   "suppliers:corpAddress1": "Corporate Address",
   "suppliers:factoryAddress1": "Factory Address",
-  "customers:billingAddress1": "Billing Address",
-  "customers:shippingAddress1": "Shipping Address (optional)",
+  "customers:address1": "Address",
 };
 
 /** View mode: each field is a light tile with its name in the accent colour and the value in dark text. */
@@ -136,6 +135,9 @@ interface Draft {
   components: ComponentRow[];
   deps: DependencyRow[];
   warehouses: WarehouseRow[];
+  /** Warehouse being typed (not yet added to the table) and the row being edited, if any. */
+  whEntry: WarehouseRow;
+  whEditing: number | null;
 }
 
 function daysUntil(date: string): number | null {
@@ -318,6 +320,8 @@ export function MasterWorkspace({
       components: structuredClone((record?.components as ComponentRow[] | undefined) ?? []),
       deps: structuredClone((record?.sectionDependencies as DependencyRow[] | undefined) ?? []),
       warehouses: structuredClone((record?.warehouses as WarehouseRow[] | undefined) ?? []),
+      whEntry: EMPTY_WAREHOUSE,
+      whEditing: null,
     });
   }
 
@@ -345,6 +349,21 @@ export function MasterWorkspace({
   function save() {
     if (!draft) return;
     setError(null);
+    // A warehouse that was typed but not yet added with "Add Warehouse" is added now, so it is never lost.
+    let warehouses = draft.warehouses;
+    if (slug === "customers" && Object.values(draft.whEntry).some((x) => x.trim())) {
+      const w = trimWarehouse(draft.whEntry);
+      const problem = warehouseProblem(w, draft.warehouses, draft.whEditing);
+      if (problem) {
+        setError(problem);
+        toast.error(problem);
+        return;
+      }
+      warehouses =
+        draft.whEditing === null
+          ? [...draft.warehouses, w]
+          : draft.warehouses.map((r, i) => (i === draft.whEditing ? w : r));
+    }
     startTransition(async () => {
       const result = await saveMasterAction({
         slug,
@@ -367,9 +386,7 @@ export function MasterWorkspace({
         sectionDependencies:
           slug === "machines" ? (draft.deps as unknown as Record<string, unknown>[]) : undefined,
         warehouses:
-          slug === "customers"
-            ? (draft.warehouses as unknown as Record<string, unknown>[])
-            : undefined,
+          slug === "customers" ? (warehouses as unknown as Record<string, unknown>[]) : undefined,
       });
       if (!result.success) {
         const message =
@@ -491,6 +508,26 @@ export function MasterWorkspace({
   const v = draft.values;
   /** Viewing a record: show plain text instead of disabled inputs. */
   const viewing = draft.mode === "view";
+  // Status is its own tile; on the Customer Master it sits right after the contract dates.
+  const statusField = (
+    <div className={cn(viewing && VIEW_TILE)}>
+      <Field label="Status">
+        {viewing ? (
+          <ViewText>{draft.active ? "Active" : "Inactive"}</ViewText>
+        ) : (
+          <SelectBox
+            value={draft.active ? "true" : "false"}
+            disabled={readOnly || slug === "companies"}
+            onChange={(e) => patch({ active: e.target.value === "true" })}
+          >
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
+          </SelectBox>
+        )}
+      </Field>
+    </div>
+  );
+
   const isFg = v.type === "Finished Goods";
   // Product Category appears only when the item's category has product families mapped to it.
   const hasFamilies = lookups.productCategories.some((c) => c.itemCategory === v.type && c.active);
@@ -550,6 +587,18 @@ export function MasterWorkspace({
             const plus = raw.startsWith("+") ? "+" : "";
             set(plus + raw.replace(/\+/g, "").slice(0, 15));
           }}
+        />
+      );
+    if (t === "mobile10")
+      return (
+        <Input
+          value={value}
+          disabled={readOnly}
+          type="tel"
+          inputMode="numeric"
+          maxLength={10}
+          placeholder="10-digit number, e.g. 9876543210"
+          onChange={(e) => set(e.target.value.replace(/\D/g, "").slice(0, 10))}
         />
       );
     if (t === "pincode")
@@ -771,25 +820,11 @@ export function MasterWorkspace({
                       {control(field)}
                     </Field>
                   </div>
+                  {slug === "customers" && field.key === "contractEnd" ? statusField : null}
                 </Fragment>
               ),
             )}
-            <div className={cn(viewing && VIEW_TILE)}>
-              <Field label="Status">
-                {viewing ? (
-                  <ViewText>{draft.active ? "Active" : "Inactive"}</ViewText>
-                ) : (
-                  <SelectBox
-                    value={draft.active ? "true" : "false"}
-                    disabled={readOnly || slug === "companies"}
-                    onChange={(e) => patch({ active: e.target.value === "true" })}
-                  >
-                    <option value="true">Active</option>
-                    <option value="false">Inactive</option>
-                  </SelectBox>
-                )}
-              </Field>
-            </div>
+            {slug === "customers" ? null : statusField}
           </div>
 
           {slug === "item-characteristics" ? (
@@ -836,38 +871,52 @@ const EMPTY_WAREHOUSE: WarehouseRow = {
   pincode: "",
 };
 
+const trimWarehouse = (w: WarehouseRow): WarehouseRow =>
+  Object.fromEntries(Object.entries(w).map(([k, x]) => [k, x.trim()])) as unknown as WarehouseRow;
+
+/** Only the Warehouse Name is mandatory; PIN Code is checked when it is entered. */
+function warehouseProblem(
+  w: WarehouseRow,
+  rows: WarehouseRow[],
+  editing: number | null,
+): string | null {
+  if (!w.name) return "Enter the Warehouse Name.";
+  if (w.pincode && !/^[1-9][0-9]{5}$/.test(w.pincode)) return "Enter a valid 6-digit PIN Code.";
+  if (rows.some((r, i) => i !== editing && r.name.toLowerCase() === w.name.toLowerCase()))
+    return "A warehouse with this name already exists for this customer.";
+  return null;
+}
+
 /** Customer Master › Warehouses: the customer's delivery locations (child table). */
 function Warehouses({ draft, readOnly, patch }: ChildProps) {
   const rows = draft.warehouses;
-  const [entry, setEntry] = useState<WarehouseRow>(EMPTY_WAREHOUSE);
-  const [editing, setEditing] = useState<number | null>(null);
+  const entry = draft.whEntry;
+  const editing = draft.whEditing;
   const [err, setErr] = useState<string | null>(null);
-  const set = (key: keyof WarehouseRow, value: string) => setEntry((e) => ({ ...e, [key]: value }));
+  const set = (key: keyof WarehouseRow, value: string) =>
+    patch({ whEntry: { ...entry, [key]: value } });
 
   function submit() {
-    const w = Object.fromEntries(
-      Object.entries(entry).map(([k, v]) => [k, v.trim()]),
-    ) as unknown as WarehouseRow;
-    if (!w.name) return setErr("Enter the Warehouse Name.");
-    if (!w.address1) return setErr("Enter Address Line 1.");
-    if (!w.city) return setErr("Enter the City / Town.");
-    if (!w.state) return setErr("Choose the State / Union Territory.");
-    if (!/^[1-9][0-9]{5}$/.test(w.pincode)) return setErr("Enter a valid 6-digit PIN Code.");
-    if (rows.some((r, i) => i !== editing && r.name.toLowerCase() === w.name.toLowerCase()))
-      return setErr("A warehouse with this name already exists for this customer.");
+    const w = trimWarehouse(entry);
+    const problem = warehouseProblem(w, rows, editing);
+    if (problem) return setErr(problem);
     setErr(null);
     patch({
       warehouses: editing === null ? [...rows, w] : rows.map((r, i) => (i === editing ? w : r)),
+      whEntry: EMPTY_WAREHOUSE,
+      whEditing: null,
     });
-    setEntry(EMPTY_WAREHOUSE);
-    setEditing(null);
   }
 
   return (
     <section className="space-y-3">
       <SubHead
         title="Warehouses"
-        hint="Delivery locations of this customer. Add as many as needed."
+        hint={
+          readOnly
+            ? undefined
+            : "Delivery locations of this customer. Only the Warehouse Name is mandatory. Click Add Warehouse after filling each one."
+        }
       />
       {!readOnly ? (
         <div className="space-y-3">
@@ -875,19 +924,19 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
             <Field label="Warehouse Name" required>
               <Input value={entry.name} onChange={(e) => set("name", e.target.value)} />
             </Field>
-            <Field label="Address Line 1" required>
+            <Field label="Address Line 1">
               <Input value={entry.address1} onChange={(e) => set("address1", e.target.value)} />
             </Field>
             <Field label="Address Line 2">
               <Input value={entry.address2} onChange={(e) => set("address2", e.target.value)} />
             </Field>
-            <Field label="City / Town" required>
+            <Field label="City / Town">
               <Input value={entry.city} onChange={(e) => set("city", e.target.value)} />
             </Field>
             <Field label="District">
               <Input value={entry.district} onChange={(e) => set("district", e.target.value)} />
             </Field>
-            <Field label="State / Union Territory" required>
+            <Field label="State / Union Territory">
               <SearchSelect
                 value={entry.state}
                 onChange={(v) => set("state", v)}
@@ -896,7 +945,7 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
                 options={INDIAN_STATES.map((st) => ({ value: st, label: st }))}
               />
             </Field>
-            <Field label="PIN Code" required>
+            <Field label="PIN Code">
               <Input
                 value={entry.pincode}
                 inputMode="numeric"
@@ -915,8 +964,7 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
               <Button
                 variant="ghost"
                 onClick={() => {
-                  setEntry(EMPTY_WAREHOUSE);
-                  setEditing(null);
+                  patch({ whEntry: EMPTY_WAREHOUSE, whEditing: null });
                   setErr(null);
                 }}
               >
@@ -942,19 +990,18 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
           <tr key={`${w.name}-${i}`}>
             <td className="px-3 py-2 font-medium">{w.name}</td>
             <td className="px-3 py-2">
-              {[w.address1, w.address2, w.district].filter(Boolean).join(", ")}
+              {[w.address1, w.address2, w.district].filter(Boolean).join(", ") || "—"}
             </td>
-            <td className="px-3 py-2">{w.city}</td>
-            <td className="px-3 py-2">{w.state}</td>
-            <td className="px-3 py-2 tabular-nums">{w.pincode}</td>
+            <td className="px-3 py-2">{w.city || "—"}</td>
+            <td className="px-3 py-2">{w.state || "—"}</td>
+            <td className="px-3 py-2 tabular-nums">{w.pincode || "—"}</td>
             {readOnly ? null : (
               <td className="px-3 py-2 whitespace-nowrap">
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    setEntry(w);
-                    setEditing(i);
+                    patch({ whEntry: w, whEditing: i });
                     setErr(null);
                   }}
                 >
@@ -963,13 +1010,12 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    patch({ warehouses: rows.filter((_, j) => j !== i) });
-                    if (editing === i) {
-                      setEntry(EMPTY_WAREHOUSE);
-                      setEditing(null);
-                    }
-                  }}
+                  onClick={() =>
+                    patch({
+                      warehouses: rows.filter((_, j) => j !== i),
+                      ...(editing === i ? { whEntry: EMPTY_WAREHOUSE, whEditing: null } : {}),
+                    })
+                  }
                 >
                   Remove
                 </Button>

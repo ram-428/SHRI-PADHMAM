@@ -218,16 +218,9 @@ describe("masters (prototype v13)", () => {
     expect((await listMaster("uoms"))[0]?.name).toBe("Gram");
   });
 
-  it("Customer Master: Billing address required, Shipping optional, Warehouses as a child table", async () => {
+  it("Customer Master: one Address, 10-digit contact number, Warehouses as a child table", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const { listMaster } = await import("@/server/services/masters");
-    const billing = {
-      billingAddress1: "12 Main Road",
-      billingCity: "Chennai",
-      billingState: "Tamil Nadu",
-      billingPincode: "600001",
-      billingCountry: "India",
-    };
     const base = {
       name: "Acme Retail",
       contact: "Priya",
@@ -235,38 +228,47 @@ describe("masters (prototype v13)", () => {
       email: "acme@example.com",
       contractStart: "2026-01-01",
       contractEnd: "2026-12-31",
-      ...billing,
+      address1: "12 Main Road",
+      city: "Chennai",
+      state: "Tamil Nadu",
+      pincode: "600001",
+      country: "India",
     };
-    const warehouse = { name: "WH North", address1: "Plot 5", city: "Hosur", state: "Tamil Nadu", pincode: "635109" };
 
-    // Billing address is required.
-    expect((await save({ slug: "customers", values: { ...base, billingAddress1: "" } })).success).toBe(false);
-    // Shipping is optional, but cannot be half filled.
-    expect(errorOf(await save({ slug: "customers", values: { ...base, shippingAddress1: "Dock 3" } }))).toMatch(/Shipping Address/);
-    // Contract dates must be in order.
+    // The address is required, the contact number must be exactly 10 digits, contract dates must be in order.
+    expect((await save({ slug: "customers", values: { ...base, address1: "" } })).success).toBe(false);
+    expect(errorOf(await save({ slug: "customers", values: { ...base, phone: "+919876543210" } }))).toMatch(/exactly 10 digits/);
+    expect(errorOf(await save({ slug: "customers", values: { ...base, phone: "98765" } }))).toMatch(/exactly 10 digits/);
     expect(errorOf(await save({ slug: "customers", values: { ...base, contractEnd: "2025-01-01" } }))).toMatch(/Contract Valid Until/);
-    // A warehouse needs a valid PIN code.
-    expect((await save({ slug: "customers", values: base, warehouses: [{ ...warehouse, pincode: "12" }] })).success).toBe(false);
+    // Only the warehouse name is mandatory; a PIN code, when given, must be valid.
+    expect(errorOf(await save({ slug: "customers", values: base, warehouses: [{ name: "" , city: "Hosur" }] }))).toMatch(/Warehouse Name is required/);
+    expect(errorOf(await save({ slug: "customers", values: base, warehouses: [{ name: "WH", pincode: "12" }] }))).toMatch(/PIN Code/);
 
-    const saved = await save({ slug: "customers", values: base, warehouses: [warehouse] });
+    const saved = await save({ slug: "customers", values: base, warehouses: [{ name: "WH North" }, { name: "WH South", city: "Hosur", state: "Tamil Nadu", pincode: "635109" }] });
     expect(saved.success).toBe(true);
     const rec = (await listMaster("customers")).find((c) => c.name === "Acme Retail")!;
-    expect((rec.warehouses as { name: string }[]).map((w) => w.name)).toEqual(["WH North"]);
-    expect([rec.billingCity, rec.contractStart, rec.contractEnd]).toEqual(["Chennai", "2026-01-01", "2026-12-31"]);
+    expect((rec.warehouses as { name: string }[]).map((w) => w.name)).toEqual(["WH North", "WH South"]);
+    expect([rec.city, rec.contractStart, rec.contractEnd]).toEqual(["Chennai", "2026-01-01", "2026-12-31"]);
   });
 
-  it("migrates old free-text Billing / Shipping addresses into the structured address fields", async () => {
+  it("migrates old Billing / Shipping addresses into the single Address and drops Shipping", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const { db } = await import("@/server/db");
     const { migrateCustomerAddresses } = await import("@/server/masters-seed");
     const col = await db();
-    await col.master("customers").insertOne({ id: "CUSOLD", name: "Legacy", billing: "1 Old Street", shipping: "2 Depot Lane", active: true } as never);
+    await col.master("customers").insertMany([
+      { id: "CUSOLD", name: "Legacy", billing: "1 Old Street", shipping: "2 Depot Lane", active: true },
+      { id: "CUSMID", name: "Mid", billingAddress1: "9 New Road", billingCity: "Salem", shippingAddress1: "5 Dock", shippingCity: "Erode", active: true },
+    ] as never);
     await migrateCustomerAddresses(col);
-    const rec = (await col.master("customers").findOne({ id: "CUSOLD" })) as Record<string, unknown>;
-    expect([rec.billingAddress1, rec.shippingAddress1, rec.billingCountry]).toEqual(["1 Old Street", "2 Depot Lane", "India"]);
-    expect(rec.billing).toBeUndefined();
-    expect(rec.shipping).toBeUndefined();
-    expect(rec.warehouses).toEqual([]);
+    const old = (await col.master("customers").findOne({ id: "CUSOLD" })) as Record<string, unknown>;
+    expect([old.address1, old.country]).toEqual(["1 Old Street", "India"]);
+    expect(old.billing).toBeUndefined();
+    expect(old.shipping).toBeUndefined();
+    expect(old.warehouses).toEqual([]);
+    const mid = (await col.master("customers").findOne({ id: "CUSMID" })) as Record<string, unknown>;
+    expect([mid.address1, mid.city]).toEqual(["9 New Road", "Salem"]);
+    expect(Object.keys(mid).filter((k) => /shipping|billing/i.test(k))).toEqual([]);
   });
 
   it("Equipment Category Master feeds the Machine / Equipment form", async () => {

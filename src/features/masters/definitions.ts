@@ -33,7 +33,25 @@ export type MasterSlug = (typeof MASTER_SLUGS)[number];
  * - phone        10–15 digits, optional leading "+"
  * - indianStates, months, pincode (6-digit), india (fixed "India"), singlecompany (read-only)
  */
-export type FieldType = "text" | "email" | "phone" | "number" | "date" | "textarea" | "pincode" | "india" | "indianStates" | "months" | "symbols" | "bomparent" | "specitem" | "singlecompany" | `choice:${string}` | `ref:${MasterSlug}` | `cat:${MasterSlug}`;
+export type FieldType =
+  | "text"
+  | "email"
+  | "phone"
+  | "mobile10"
+  | "number"
+  | "date"
+  | "textarea"
+  | "pincode"
+  | "india"
+  | "indianStates"
+  | "months"
+  | "symbols"
+  | "bomparent"
+  | "specitem"
+  | "singlecompany"
+  | `choice:${string}`
+  | `ref:${MasterSlug}`
+  | `cat:${MasterSlug}`;
 
 export interface MasterField {
   readonly key: string;
@@ -53,7 +71,12 @@ export interface MasterDef {
   readonly note: string;
 }
 
-const f = (key: string, label: string, type: FieldType = "text", required = false): MasterField => ({ key, label, type, required });
+const f = (
+  key: string,
+  label: string,
+  type: FieldType = "text",
+  required = false,
+): MasterField => ({ key, label, type, required });
 
 const address = (prefix: string, title: string, required: boolean): MasterField[] => [
   f(`${prefix}Address1`, `${title}Address – Line 1`, "text", required),
@@ -125,7 +148,11 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     slug: "uoms",
     title: "Unit of Measure Master",
     prefix: "UOM",
-    fields: [f("name", "UOM Name", "text", true), f("symbol", "UOM Symbol", "text", true), f("decimals", "Decimal Places", "choice:0|1|2|3", true)],
+    fields: [
+      f("name", "UOM Name", "text", true),
+      f("symbol", "UOM Symbol", "text", true),
+      f("decimals", "Decimal Places", "choice:0|1|2|3", true),
+    ],
     cols: ["id", "name", "symbol", "decimals"],
     note: "UOM codes are automatic. Decimal Places limits quantities entered in this UOM (e.g. kg = 3 → 10.125; Number = 0 → whole numbers only). No alternate UOM or conversion factors.",
   },
@@ -155,7 +182,10 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     slug: "item-categories",
     title: "Item Category Master",
     prefix: "IC",
-    fields: [f("name", "Item Category Name", "text", true), f("qcCharacteristics", "QC Characteristics Applicable", "choice:Yes|No", true)],
+    fields: [
+      f("name", "Item Category Name", "text", true),
+      f("qcCharacteristics", "QC Characteristics Applicable", "choice:Yes|No", true),
+    ],
     cols: ["id", "name", "qcCharacteristics"],
     note: "Classification for Raw Material, Packing Material, Bulk Chemical, Semi-Finished Goods, Finished Goods and Spares. Items of categories with QC Characteristics Applicable = Yes can be mapped in Item Characteristics Mapping.",
   },
@@ -206,22 +236,31 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     fields: [
       f("name", "Company Name", "text", true),
       f("contact", "Contact Person Name", "text", true),
-      f("phone", "Contact Number", "phone"),
+      f("phone", "Contact Number", "mobile10"),
       f("email", "Email Address", "email"),
       f("gst", "GST Number"),
-      ...address("billing", "Billing ", true),
-      ...address("shipping", "Shipping ", false),
       f("contractStart", "Contract Valid From", "date", true),
       f("contractEnd", "Contract Valid Until", "date", true),
+      // Status is shown right after the contract dates (see the form), then the address.
+      f("address1", "Address Line 1", "text", true),
+      f("address2", "Address Line 2"),
+      f("city", "City / Town", "text", true),
+      f("district", "District"),
+      f("state", "State / Union Territory", "indianStates", true),
+      f("pincode", "PIN Code", "pincode", true),
+      f("country", "Country", "india"),
     ],
     cols: ["id", "name", "contact", "phone", "contractStart", "contractEnd"],
-    note: "The Customer Indent dropdown selects customer Company Name. Billing and Shipping addresses use the Indian format (like Branch Master); Shipping is optional. Delivery locations are kept in the Warehouses table. Contract validity dates are mandatory and contracts expiring within 30 days are highlighted.",
+    note: "The Customer Indent dropdown selects customer Company Name. The address uses the Indian format (like Branch Master). Delivery locations are kept in the Warehouses table; only the Warehouse Name is mandatory there. Contract validity dates are mandatory and contracts expiring within 30 days are highlighted.",
   },
   "product-categories": {
     slug: "product-categories",
     title: "Product Category Master",
     prefix: "PC",
-    fields: [f("itemCategory", "Item Category", "cat:item-categories", true), f("name", "Product Family", "text", true)],
+    fields: [
+      f("itemCategory", "Item Category", "cat:item-categories", true),
+      f("name", "Product Family", "text", true),
+    ],
     cols: ["id", "name", "itemCategory"],
     note: "Product families (e.g. Floor Cleaner, Glass Cleaner) are mapped to an Item Category. In Item Master, the Product Category list shows only the families mapped to the item's category.",
   },
@@ -229,7 +268,11 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     slug: "boms",
     title: "BOM Master",
     prefix: "BOM",
-    fields: [f("type", "Item Type", "choice:Finished Goods|Semi-Finished Goods", true), f("parent", "Product / Semi-Finished Item", "bomparent", true), f("qty", "BOM Quantity", "number", true)],
+    fields: [
+      f("type", "Item Type", "choice:Finished Goods|Semi-Finished Goods", true),
+      f("parent", "Product / Semi-Finished Item", "bomparent", true),
+      f("qty", "BOM Quantity", "number", true),
+    ],
     cols: ["id", "type", "parent", "qty"],
     note: "Auto BOM code. One BOM per selected Product or Semi-Finished Item; component UOM is fetched from Item Master. Circular dependencies are blocked.",
   },
@@ -248,7 +291,11 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     fields: [
       f("name", "Equipment Name", "text", true),
       f("category", "Equipment Category", "cat:equipment-categories", true),
-      f("equipmentType", "Equipment Type", "choice:Production Equipment|Support Equipment|Utility Equipment"),
+      f(
+        "equipmentType",
+        "Equipment Type",
+        "choice:Production Equipment|Support Equipment|Utility Equipment",
+      ),
       f("description", "Equipment Description / Notes", "textarea"),
     ],
     cols: ["id", "name", "category", "equipmentType", "branch"],
@@ -259,15 +306,63 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
 /** Masters menu, grouped as in the prototype. */
 export const MASTER_GROUPS: readonly (readonly [string, readonly MasterSlug[]])[] = [
   ["Organization & Administration", ["companies", "branches", "number-settings", "uoms"]],
-  ["Purchasing & Inventory", ["suppliers", "item-categories", "characteristics", "items", "item-characteristics", "supplier-maps"]],
+  [
+    "Purchasing & Inventory",
+    [
+      "suppliers",
+      "item-categories",
+      "characteristics",
+      "items",
+      "item-characteristics",
+      "supplier-maps",
+    ],
+  ],
   ["Customers & Product Families", ["customers", "product-categories"]],
   ["Manufacturing & Stores", ["boms", "equipment-categories", "machines"]],
 ];
 
 export const masterHref = (slug: MasterSlug) => `/master/${slug}`;
-export const isMasterSlug = (value: string): value is MasterSlug => (MASTER_SLUGS as readonly string[]).includes(value);
+export const isMasterSlug = (value: string): value is MasterSlug =>
+  (MASTER_SLUGS as readonly string[]).includes(value);
 
-export const INDIAN_STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands", "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"] as const;
+export const INDIAN_STATES = [
+  "Andhra Pradesh",
+  "Arunachal Pradesh",
+  "Assam",
+  "Bihar",
+  "Chhattisgarh",
+  "Goa",
+  "Gujarat",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jharkhand",
+  "Karnataka",
+  "Kerala",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Manipur",
+  "Meghalaya",
+  "Mizoram",
+  "Nagaland",
+  "Odisha",
+  "Punjab",
+  "Rajasthan",
+  "Sikkim",
+  "Tamil Nadu",
+  "Telangana",
+  "Tripura",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal",
+  "Andaman and Nicobar Islands",
+  "Chandigarh",
+  "Dadra and Nagar Haveli and Daman and Diu",
+  "Delhi",
+  "Jammu and Kashmir",
+  "Ladakh",
+  "Lakshadweep",
+  "Puducherry",
+] as const;
 
 /** Predefined ERP transaction types for document numbering. */
 export const ERP_DOCUMENTS: readonly (readonly [string, string])[] = [
@@ -281,20 +376,33 @@ export const ERP_DOCUMENTS: readonly (readonly [string, string])[] = [
 ];
 
 /** Default QC-characteristics setting for categories created before the setting existed (prototype rule). */
-export const SPEC_APPLICABLE = ["Raw Material", "Packing Material", "Bulk Chemical", "Finished Goods"] as const;
+export const SPEC_APPLICABLE = [
+  "Raw Material",
+  "Packing Material",
+  "Bulk Chemical",
+  "Finished Goods",
+] as const;
 
 /** Phone numbers: 10–15 digits, optionally starting with "+". */
 export const PHONE_PATTERN = /^\+?\d{10,15}$/;
 
+/** Mobile / contact numbers that must be exactly 10 digits. */
+export const MOBILE10_PATTERN = /^\d{10}$/;
+
 /** Decimal places allowed for a UOM symbol (3 when the UOM is not in the master). */
-export function uomDecimals(uoms: readonly { symbol: string; decimals?: number }[], symbol: string | undefined): number {
+export function uomDecimals(
+  uoms: readonly { symbol: string; decimals?: number }[],
+  symbol: string | undefined,
+): number {
   const d = uoms.find((u) => u.symbol === symbol)?.decimals;
   return typeof d === "number" && d >= 0 ? d : 3;
 }
 
 /** Number of digits after the decimal point in a typed quantity. */
 export function decimalPlaces(value: unknown): number {
-  const fraction = String(value ?? "").trim().split(".")[1];
+  const fraction = String(value ?? "")
+    .trim()
+    .split(".")[1];
   return fraction ? fraction.length : 0;
 }
 
@@ -380,10 +488,12 @@ export interface MasterContext {
 /** Two-digit numbering year from the company's numbering-year settings. */
 export function numberingYear(cfg: Readonly<Record<string, unknown>>, now = new Date()): string {
   const type = String(cfg.yearType ?? "Financial Year");
-  const month = type === "Calendar Year" ? 1 : type === "Financial Year" ? 4 : Number(cfg.startMonth || 1);
+  const month =
+    type === "Calendar Year" ? 1 : type === "Financial Year" ? 4 : Number(cfg.startMonth || 1);
   const day = type === "Custom Year" ? Number(cfg.startDay || 1) : 1;
   let year = now.getFullYear();
-  if (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day)) year -= 1;
+  if (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day))
+    year -= 1;
   if (type === "Calendar Year") year = now.getFullYear();
   if (cfg.yearLabel === "Ending Year" && type !== "Calendar Year") year += 1;
   return String(year).slice(-2);
