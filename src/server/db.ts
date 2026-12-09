@@ -1,18 +1,36 @@
 import { MongoClient, type Collection, type Db, type Document } from "mongodb";
 
-import type { AuditLogDoc, BranchDoc, CustomerIndentDoc, ErpTableDoc, FileDoc, MasterDoc, NotificationDoc, OrganizationDoc, PasswordResetDoc, RoleDoc, SessionDoc, UserDoc } from "./models";
+import type {
+  AuditLogDoc,
+  BranchDoc,
+  CustomerIndentDoc,
+  ErpTableDoc,
+  FileDoc,
+  MasterDoc,
+  NotificationDoc,
+  OrganizationDoc,
+  PasswordResetDoc,
+  RoleDoc,
+  SessionDoc,
+  UserDoc,
+} from "./models";
 
 /**
  * One MongoClient per server process. In development Next.js reloads modules on
  * every edit, so the client is cached on globalThis to avoid opening a new pool
  * each time.
  */
-const globalForMongo = globalThis as unknown as { __mongoClient?: Promise<MongoClient>; __mongoReady?: Promise<void> };
+const globalForMongo = globalThis as unknown as {
+  __mongoClient?: Promise<MongoClient>;
+  __mongoReady?: Promise<void>;
+};
 
 function mongoUri(): string {
   const uri = process.env.MONGODB_URI;
   if (!uri) {
-    throw new Error("MONGODB_URI is not set. Copy .env.example to .env.local and point it at your MongoDB server.");
+    throw new Error(
+      "MONGODB_URI is not set. Copy .env.example to .env.local and point it at your MongoDB server.",
+    );
   }
   return uri;
 }
@@ -24,7 +42,13 @@ export function dbName(): string {
 function client(): Promise<MongoClient> {
   // Give up after 10 s (instead of 30 s) so a blocked network shows up as a clear error, and
   // forget a failed attempt so the next request retries instead of failing forever.
-  globalForMongo.__mongoClient ??= new MongoClient(mongoUri(), { maxPoolSize: 10, serverSelectionTimeoutMS: 10_000 })
+  globalForMongo.__mongoClient ??= new MongoClient(mongoUri(), {
+    maxPoolSize: 10,
+    // Keep a few connections open: opening one to Atlas (TLS + auth) takes seconds, so a burst of
+    // parallel queries would otherwise wait for new connections.
+    minPoolSize: 4,
+    serverSelectionTimeoutMS: 10_000,
+  })
     .connect()
     .catch((error: unknown) => {
       globalForMongo.__mongoClient = undefined;
@@ -94,21 +118,43 @@ async function ensureIndexes(col: Collections): Promise<void> {
   ]);
 }
 
-/** Typed collections. Indexes and the first-run seed are applied once per process. */
+/**
+ * Bump this whenever an index, seed or migration below changes. A database that already ran this
+ * version skips them all (one query instead of dozens) — which matters with a remote database.
+ */
+const SCHEMA_VERSION = 1;
+
+/** Typed collections. Indexes and the first-run seed are applied once per database version. */
 export async function db(): Promise<Collections> {
   const mongo = await client();
-  const col = collections(mongo.db(dbName()));
+  const database = mongo.db(dbName());
+  const col = collections(database);
   globalForMongo.__mongoReady ??= (async () => {
+    const meta = database.collection<{ _id: string; version: number }>("_meta");
+    const done = await meta.findOne({ _id: "schema" });
+    if ((done?.version ?? 0) >= SCHEMA_VERSION) return;
     await ensureIndexes(col);
     const { seedIfEmpty } = await import("./seed");
     await seedIfEmpty(col);
-    const { backfillMasterSettings, mapProductCategoriesToItemCategory, migrateCustomerAddresses, moveItemSpecsToMappings, seedEquipmentCategories, seedMastersOnce } = await import("./masters-seed");
+    const {
+      backfillMasterSettings,
+      mapProductCategoriesToItemCategory,
+      migrateCustomerAddresses,
+      moveItemSpecsToMappings,
+      seedEquipmentCategories,
+      seedMastersOnce,
+    } = await import("./masters-seed");
     await seedMastersOnce(col);
     await moveItemSpecsToMappings(col);
     await mapProductCategoriesToItemCategory(col);
     await backfillMasterSettings(col);
     await migrateCustomerAddresses(col);
     await seedEquipmentCategories(col);
+    await meta.updateOne(
+      { _id: "schema" },
+      { $set: { version: SCHEMA_VERSION } },
+      { upsert: true },
+    );
   })().catch((error: unknown) => {
     globalForMongo.__mongoReady = undefined;
     throw error;

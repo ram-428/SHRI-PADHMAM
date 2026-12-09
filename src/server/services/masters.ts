@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { BRANCH_MESSAGES } from "@/constants/messages";
 import { PERMISSIONS } from "@/constants/permissions";
 import {
@@ -95,16 +97,20 @@ function branchRecord(b: BranchDoc, companyName: string): MasterRecord {
   };
 }
 
-async function org(): Promise<OrganizationDoc> {
+/** The company record, read once per request (the layout and the page both need it). */
+const org = cache(async (): Promise<OrganizationDoc> => {
   const o = await (await db()).organization.findOne({});
   if (!o) throw new NotFoundError();
   return o;
-}
+});
 
 async function all(slug: MasterSlug): Promise<MasterRecord[]> {
   const docs = await (await db()).master(slug).find().sort({ id: 1 }).toArray();
   return docs.map((d) => strip(d)!);
 }
+
+/** Same as `all`, but read once per page render — for the lookups the layout and the page both load. Never use it inside a save. */
+const allOnce = cache(all);
 
 // ---------------------------------------------------------------- reads
 
@@ -149,14 +155,14 @@ export async function getLookups(): Promise<MasterLookups> {
     suppliers,
   ] = await Promise.all([
     org(),
-    (await db()).branches.find().sort({ createdAt: 1 }).toArray(),
-    all("uoms"),
-    all("item-categories"),
-    all("product-categories"),
-    all("equipment-categories"),
-    all("characteristics"),
-    all("items"),
-    all("suppliers"),
+    db().then((c) => c.branches.find().sort({ createdAt: 1 }).toArray()),
+    allOnce("uoms"),
+    allOnce("item-categories"),
+    allOnce("product-categories"),
+    allOnce("equipment-categories"),
+    allOnce("characteristics"),
+    allOnce("items"),
+    allOnce("suppliers"),
   ]);
   const pick = (r: MasterRecord) => ({ id: r.id, name: text(r.name), active: r.active !== false });
   return {
@@ -270,10 +276,14 @@ export async function saveMaster(
   assertPermission(actor, input.id ? PERMISSIONS.MASTERS.EDIT : PERMISSIONS.MASTERS.CREATE);
 
   const col = (await db()).master(slug);
-  const existing = input.id ? await col.findOne({ id: input.id }) : null;
+  // Independent reads, so they go out together (each one costs a network round trip).
+  const [existing, idDocs] = await Promise.all([
+    input.id ? col.findOne({ id: input.id }) : Promise.resolve(null),
+    // Codes are only needed for a new record.
+    input.id ? Promise.resolve([]) : col.find({}, { projection: { id: 1 } }).toArray(),
+  ]);
   if (input.id && !existing) throw new NotFoundError();
-  const ids = (await col.find({}, { projection: { id: 1 } }).toArray()).map((d) => d.id);
-  const id = existing?.id ?? nextCode(MASTER_DEFS[slug].prefix, ids);
+  const id = existing?.id ?? nextCode(MASTER_DEFS[slug].prefix, idDocs.map((d) => d.id));
   const vals: Record<string, unknown> = values(slug, input.values);
   const extra = await validateBySlug(actor, slug, id, vals, input, existing);
   const now = new Date();
@@ -423,6 +433,7 @@ async function validateBySlug(
         district: text(w.district),
         state: text(w.state),
         pincode: text(w.pincode),
+        gst: text(w.gst),
       }));
       warehouses.forEach((w, i) => {
         const who = `Warehouse ${i + 1}${w.name ? ` (${w.name})` : ""}`;
@@ -882,11 +893,11 @@ export async function getErpMasterOptions(): Promise<
   Record<"materials" | "skus" | "customers" | "suppliers" | "machines" | "uoms", string[]>
 > {
   const [items, customers, suppliers, machines, uoms] = await Promise.all([
-    all("items"),
-    all("customers"),
-    all("suppliers"),
-    all("machines"),
-    all("uoms"),
+    allOnce("items"),
+    allOnce("customers"),
+    allOnce("suppliers"),
+    allOnce("machines"),
+    allOnce("uoms"),
   ]);
   const label = (r: MasterRecord) => `${r.id} ${text(r.name)}`;
   const live = (rows: MasterRecord[]) => rows.filter((r) => r.active !== false);

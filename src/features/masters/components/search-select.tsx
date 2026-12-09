@@ -177,7 +177,7 @@ export function SearchSelect({
             if (pick) choose(pick.value);
           }
         }}
-        className="border-input bg-surface text-foreground hover:border-ring/40 focus-visible:border-ring focus-visible:ring-ring/25 disabled:bg-muted flex h-10 w-full rounded-lg border py-1 pr-9 pl-3 text-sm shadow-xs transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70"
+        className="border-input bg-surface text-foreground hover:border-ring/40 focus-visible:border-ring focus-visible:ring-ring/25 disabled:bg-muted flex h-10 w-full rounded-sm border py-1 pr-9 pl-3 text-sm shadow-xs transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70"
       />
       <ChevronDownIcon
         className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
