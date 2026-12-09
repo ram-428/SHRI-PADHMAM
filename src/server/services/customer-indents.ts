@@ -192,12 +192,16 @@ export async function saveIndent(
   );
   const col = await db();
   const branch = await getSelectedBranch(actor);
-  const existing = input.publicId
-    ? await col.customerIndents.findOne({ publicId: input.publicId, branchCode: branch.code })
-    : null;
+  // Independent reads go out together: each one is a network round trip.
+  const [existing, { customers, skus, allSkus }, context] = await Promise.all([
+    input.publicId
+      ? col.customerIndents.findOne({ publicId: input.publicId, branchCode: branch.code })
+      : Promise.resolve(null),
+    masterLists(),
+    input.publicId ? Promise.resolve(null) : getMasterContext(actor),
+  ]);
   if (input.publicId && !existing) throw new NotFoundError();
 
-  const { customers, skus, allSkus } = await masterLists();
   validate(
     { ...input, customer: text(input.customer), month: text(input.month) },
     new Set(customers.map((c) => c.id)),
@@ -237,7 +241,7 @@ export async function saveIndent(
     return { publicId: existing.publicId, no: existing.no, status: input.status };
   }
 
-  const year = (await getMasterContext(actor)).numberingYear;
+  const year = (context ?? (await getMasterContext(actor))).numberingYear;
   const publicId = newPublicId("ind");
   for (let attempt = 0; ; attempt += 1) {
     const seq = await nextSequence(branch.code, year);

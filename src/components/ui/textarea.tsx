@@ -14,7 +14,7 @@ export function Textarea({
       placeholder={placeholder}
       data-slot="textarea"
       className={cn(
-        "border-input bg-surface flex w-full rounded-lg border px-3 py-2 text-sm shadow-xs transition-[border-color,box-shadow] duration-200",
+        "border-input bg-surface flex w-full rounded-sm border px-3 py-2 text-sm shadow-xs transition-[border-color,box-shadow] duration-200",
         "placeholder:text-muted-foreground",
         "hover:border-ring/40",
         "focus-visible:border-ring focus-visible:ring-ring/25 focus-visible:ring-2 focus-visible:outline-none",

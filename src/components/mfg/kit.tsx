@@ -157,7 +157,7 @@ export function SelectBox({
   return (
     <select
       className={cn(
-        "border-input bg-surface text-foreground flex h-10 w-full appearance-none rounded-lg border bg-[length:1rem] bg-[right_0.625rem_center] bg-no-repeat py-1 pr-9 pl-3 text-sm shadow-xs transition-[border-color,box-shadow]",
+        "border-input bg-surface text-foreground flex h-10 w-full appearance-none rounded-sm border bg-[length:1rem] bg-[right_0.625rem_center] bg-no-repeat py-1 pr-9 pl-3 text-sm shadow-xs transition-[border-color,box-shadow]",
         "bg-[url('data:image/svg+xml;utf8,<svg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%236b7280%22%20stroke-width=%222.5%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22><path%20d=%22m6%209%206%206%206-6%22/></svg>')]",
         "[&>option]:bg-surface [&>option]:text-foreground",
         "hover:border-ring/40 focus-visible:border-ring focus-visible:ring-ring/25 focus-visible:ring-2 focus-visible:outline-none",

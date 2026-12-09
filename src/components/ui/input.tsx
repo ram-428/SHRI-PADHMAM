@@ -11,7 +11,7 @@ export function Input({ className, type = "text", placeholder, ...props }: React
       placeholder={placeholder ?? (NO_PLACEHOLDER_TYPES.has(type) ? undefined : "Enter the value")}
       data-slot="input"
       className={cn(
-        "border-input bg-surface flex h-10 w-full rounded-lg border px-3 py-1 text-sm shadow-xs transition-[border-color,box-shadow] duration-200",
+        "border-input bg-surface flex h-10 w-full rounded-sm border px-3 py-1 text-sm shadow-xs transition-[border-color,box-shadow] duration-200",
         "placeholder:text-muted-foreground",
         "hover:border-ring/40",
         "focus-visible:border-ring focus-visible:ring-ring/25 focus-visible:ring-2 focus-visible:outline-none",

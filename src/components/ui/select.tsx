@@ -20,7 +20,7 @@ export function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "border-input bg-surface flex w-full items-center justify-between gap-2 rounded-lg border px-3 text-sm shadow-xs transition-[border-color,box-shadow] duration-200",
+        "border-input bg-surface flex w-full items-center justify-between gap-2 rounded-sm border px-3 text-sm shadow-xs transition-[border-color,box-shadow] duration-200",
         size === "sm" ? "h-8" : "h-10",
         "data-placeholder:text-muted-foreground",
         "hover:border-ring/40",

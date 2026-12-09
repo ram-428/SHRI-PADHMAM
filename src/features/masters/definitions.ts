@@ -433,6 +433,8 @@ export interface WarehouseRow {
   district: string;
   state: string;
   pincode: string;
+  /** Optional GST number of this warehouse. */
+  gst: string;
 }
 export interface BomLine {
   item: string;

@@ -9,6 +9,8 @@ import {
   GitBranchIcon,
   LayersIcon,
   PackageIcon,
+  PencilIcon,
+  Trash2Icon,
   WarehouseIcon,
   WrenchIcon,
   HashIcon,
@@ -162,6 +164,7 @@ const WIDE_POPUP: ReadonlySet<string> = new Set([
   "item-characteristics",
   "machines",
   "items",
+  "customers",
 ]);
 
 /** View mode: no boxes — just the field name in the accent colour above its value. */
@@ -258,6 +261,14 @@ export function MasterWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [deleting, setDeleting] = useState<MasterRecord | null>(null);
+  // The list shown on screen. A save or delete updates it at once, while the server re-reads the page in the
+  // background; when the fresh server data arrives it replaces this copy.
+  const [rows, setRows] = useState(records);
+  const [serverRows, setServerRows] = useState(records);
+  if (records !== serverRows) {
+    setServerRows(records);
+    setRows(records);
+  }
 
   const itemName = (id: unknown) => {
     const item = lookups.items.find((i) => i.id === id);
@@ -273,7 +284,7 @@ export function MasterWorkspace({
   };
 
   // ---------------------------------------------------------------- list
-  const visible = records.filter(
+  const visible = rows.filter(
     (r) => !query || JSON.stringify(r).toLowerCase().includes(query.toLowerCase()),
   );
   const hasLines = slug === "supplier-maps" || slug === "boms";
@@ -486,6 +497,29 @@ export function MasterWorkspace({
         return;
       }
       toast.success(`Saved ${def.title} ${result.data.id} successfully`);
+      // Show the saved record in the list straight away (newest first), then let the server confirm it.
+      const savedId = result.data.id;
+      const saved: MasterRecord = {
+        ...rows.find((r) => r.id === savedId),
+        ...draft.values,
+        id: savedId,
+        active: draft.active,
+        ...(hasLines ? { lines: draft.lines } : {}),
+        ...(slug === "item-characteristics" ? { specifications: draft.specs } : {}),
+        ...(slug === "machines"
+          ? {
+              maintenanceSchedules: draft.schedules,
+              components: draft.components,
+              sectionDependencies: draft.deps,
+            }
+          : {}),
+        ...(slug === "customers" ? { warehouses } : {}),
+      } as MasterRecord;
+      setRows((current) =>
+        current.some((r) => r.id === savedId)
+          ? current.map((r) => (r.id === savedId ? saved : r))
+          : [saved, ...current],
+      );
       setDraft(null);
       router.refresh();
     });
@@ -501,13 +535,14 @@ export function MasterWorkspace({
         return;
       }
       toast.success(`Deleted ${def.title} ${target.id}`);
+      setRows((current) => current.filter((r) => r.id !== target.id));
       setDeleting(null);
       router.refresh();
     });
   }
 
   // ---------------------------------------------------------------- list screen
-  const singleCompany = slug === "companies" && records.length > 0;
+  const singleCompany = slug === "companies" && rows.length > 0;
   const listView = (
     <div className="space-y-5">
       <PageTitle
@@ -754,7 +789,7 @@ export function MasterWorkspace({
       }));
     if (t === "specitem") {
       // Items whose category carries specifications, not already mapped in another record.
-      const mapped = new Set(records.filter((r) => r.id !== draft?.id).map((r) => String(r.item)));
+      const mapped = new Set(rows.filter((r) => r.id !== draft?.id).map((r) => String(r.item)));
       options = lookups.items
         .filter((i) => qcCategory(i.type))
         .filter((i) => i.id === value || (i.active && !mapped.has(i.id)))
@@ -845,7 +880,8 @@ export function MasterWorkspace({
           {error ? <Notice tone="destructive">{error}</Notice> : null}
           <div
             className={cn(
-              "grid sm:grid-cols-2 lg:grid-cols-3",
+              "grid sm:grid-cols-2",
+              slug === "customers" ? "lg:grid-cols-4" : "lg:grid-cols-3",
               viewing ? "gap-x-4 gap-y-2" : "gap-4",
             )}
           >
@@ -971,10 +1007,15 @@ const EMPTY_WAREHOUSE: WarehouseRow = {
   district: "",
   state: "",
   pincode: "",
+  gst: "",
 };
 
-const trimWarehouse = (w: WarehouseRow): WarehouseRow =>
-  Object.fromEntries(Object.entries(w).map(([k, x]) => [k, x.trim()])) as unknown as WarehouseRow;
+const trimWarehouse = (w: WarehouseRow): WarehouseRow => ({
+  ...EMPTY_WAREHOUSE,
+  ...(Object.fromEntries(
+    Object.entries(w).map(([k, x]) => [k, (x ?? "").trim()]),
+  ) as unknown as WarehouseRow),
+});
 
 /** Only the Warehouse Name is mandatory; PIN Code is checked when it is entered. */
 function warehouseProblem(
@@ -1023,7 +1064,7 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
       />
       {!readOnly ? (
         <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Warehouse Name" required>
               <Input value={entry.name} onChange={(e) => set("name", e.target.value)} />
             </Field>
@@ -1057,6 +1098,13 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
                 onChange={(e) => set("pincode", e.target.value.replace(/\D/g, ""))}
               />
             </Field>
+            <Field label="GST Number">
+              <Input
+                value={entry.gst ?? ""}
+                maxLength={15}
+                onChange={(e) => set("gst", e.target.value.toUpperCase())}
+              />
+            </Field>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={submit}>
@@ -1085,6 +1133,7 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
           "City / Town",
           "State",
           "PIN Code",
+          "GST Number",
           ...(readOnly ? [] : [""]),
         ]}
         empty="No warehouses added yet."
@@ -1098,21 +1147,28 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
             <td className="px-3 py-2">{w.city || "—"}</td>
             <td className="px-3 py-2">{w.state || "—"}</td>
             <td className="px-3 py-2 tabular-nums">{w.pincode || "—"}</td>
+            <td className="px-3 py-2 tabular-nums">{w.gst || "—"}</td>
             {readOnly ? null : (
               <td className="px-3 py-2 whitespace-nowrap">
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="icon"
+                  className="text-primary hover:text-primary size-8"
+                  aria-label={`Edit warehouse ${w.name}`}
+                  title="Edit"
                   onClick={() => {
-                    patch({ whEntry: w, whEditing: i });
+                    patch({ whEntry: { ...EMPTY_WAREHOUSE, ...w }, whEditing: i });
                     setErr(null);
                   }}
                 >
-                  Edit
+                  <PencilIcon className="size-4" />
                 </Button>
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="icon"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive size-8"
+                  aria-label={`Remove warehouse ${w.name}`}
+                  title="Remove"
                   onClick={() =>
                     patch({
                       warehouses: rows.filter((_, j) => j !== i),
@@ -1120,7 +1176,7 @@ function Warehouses({ draft, readOnly, patch }: ChildProps) {
                     })
                   }
                 >
-                  Remove
+                  <Trash2Icon className="size-4" />
                 </Button>
               </td>
             )}
