@@ -18,6 +18,8 @@ export const PERMISSION_MODULES = {
   MASTERS: "masters",
   /** Customer Indent: monthly demand and the firm-month weekly supply schedule. */
   CUSTOMER_INDENT: "customer_indent",
+  /** Purchase Orders: raise, approve and issue orders on suppliers. */
+  PURCHASE_ORDER: "purchase_order",
   /** General Settings (theme / accent). Stable key — do not rename. */
   SETTINGS: "settings",
   PROFILE: "profile",
@@ -34,6 +36,7 @@ export const PERMISSION_GROUPS = {
   CUSTOMER_MANAGEMENT: "customer_management",
   MASTERS: "masters",
   CUSTOMER_INDENT: "customer_indent",
+  PURCHASE: "purchase",
   SETTINGS: "settings",
 } as const;
 
@@ -45,6 +48,7 @@ export const PERMISSION_GROUP_ORDER = [
   PERMISSION_GROUPS.CUSTOMER_MANAGEMENT,
   PERMISSION_GROUPS.MASTERS,
   PERMISSION_GROUPS.CUSTOMER_INDENT,
+  PERMISSION_GROUPS.PURCHASE,
   PERMISSION_GROUPS.SETTINGS,
 ] as const satisfies readonly PermissionGroupId[];
 
@@ -54,6 +58,7 @@ export const PERMISSION_GROUP_LABELS: Readonly<Record<PermissionGroupId, string>
   customer_management: "Customer Management",
   masters: "Masters",
   customer_indent: "Customer Indent",
+  purchase: "Purchase",
   settings: "Settings",
 };
 
@@ -131,6 +136,13 @@ export const PERMISSIONS = {
     CREATE: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_INDENT, PERMISSION_ACTIONS.CREATE),
     EDIT: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_INDENT, PERMISSION_ACTIONS.EDIT),
     DELETE: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_INDENT, PERMISSION_ACTIONS.DELETE),
+  },
+  PURCHASE_ORDER: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.PURCHASE_ORDER, PERMISSION_ACTIONS.VIEW),
+    CREATE: buildPermissionKey(PERMISSION_MODULES.PURCHASE_ORDER, PERMISSION_ACTIONS.CREATE),
+    EDIT: buildPermissionKey(PERMISSION_MODULES.PURCHASE_ORDER, PERMISSION_ACTIONS.EDIT),
+    APPROVE: buildPermissionKey(PERMISSION_MODULES.PURCHASE_ORDER, PERMISSION_ACTIONS.APPROVE),
+    EXPORT: buildPermissionKey(PERMISSION_MODULES.PURCHASE_ORDER, PERMISSION_ACTIONS.EXPORT),
   },
   SETTINGS: {
     VIEW: buildPermissionKey(PERMISSION_MODULES.SETTINGS, PERMISSION_ACTIONS.VIEW),
@@ -243,6 +255,14 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     description: "Enter, review, edit and delete draft customer indents (monthly demand and weekly supply)",
     order: 1,
     actions: actionsFromGroup(PERMISSIONS.CUSTOMER_INDENT),
+  },
+  {
+    module: PERMISSION_MODULES.PURCHASE_ORDER,
+    group: PERMISSION_GROUPS.PURCHASE,
+    label: "Purchase Order",
+    description: "Raise, approve, issue and cancel purchase orders on suppliers",
+    order: 1,
+    actions: actionsFromGroup(PERMISSIONS.PURCHASE_ORDER),
   },
   {
     module: PERMISSION_MODULES.SETTINGS,

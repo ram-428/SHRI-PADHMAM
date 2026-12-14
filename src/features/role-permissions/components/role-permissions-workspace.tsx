@@ -81,6 +81,7 @@ const GROUP_ICONS: Readonly<Record<PermissionGroupId, NavIconName>> = {
   customer_management: "customer-management",
   masters: "masters",
   customer_indent: "customer-management",
+  purchase: "purchase",
   settings: "settings",
 };
 
@@ -93,6 +94,7 @@ const MODULE_ICONS: Readonly<Record<PermissionModule, NavIconName>> = {
   customers: "customers",
   masters: "masters",
   customer_indent: "customer-management",
+  purchase_order: "purchase",
   settings: "general-settings",
   profile: "profile",
   security: "security",

@@ -10,6 +10,7 @@ import type {
   NotificationDoc,
   OrganizationDoc,
   PasswordResetDoc,
+  PurchaseOrderDoc,
   RoleDoc,
   SessionDoc,
   UserDoc,
@@ -73,6 +74,7 @@ export interface Collections {
   erpTables: Collection<ErpTableDoc>;
   files: Collection<FileDoc>;
   customerIndents: Collection<CustomerIndentDoc>;
+  purchaseOrders: Collection<PurchaseOrderDoc>;
   /** Generic master collection, e.g. master("items") → "master_items". */
   master: (slug: string) => Collection<MasterDoc>;
 }
@@ -91,6 +93,7 @@ function collections(db: Db): Collections {
     erpTables: c<ErpTableDoc>("erp_tables"),
     files: c<FileDoc>("files"),
     customerIndents: c<CustomerIndentDoc>("customer_indents"),
+    purchaseOrders: c<PurchaseOrderDoc>("purchase_orders"),
     master: (slug) => c<MasterDoc>(`master_${slug.replace(/-/g, "_")}`),
   };
 }
@@ -115,6 +118,9 @@ async function ensureIndexes(col: Collections): Promise<void> {
     col.customerIndents.createIndex({ publicId: 1 }, { unique: true }),
     col.customerIndents.createIndex({ branchCode: 1, year: 1, seq: 1 }, { unique: true }),
     col.customerIndents.createIndex({ branchCode: 1, createdAt: -1 }),
+    col.purchaseOrders.createIndex({ publicId: 1 }, { unique: true }),
+    col.purchaseOrders.createIndex({ branchCode: 1, year: 1, seq: 1 }, { unique: true }),
+    col.purchaseOrders.createIndex({ branchCode: 1, createdAt: -1 }),
   ]);
 }
 
@@ -122,7 +128,7 @@ async function ensureIndexes(col: Collections): Promise<void> {
  * Bump this whenever an index, seed or migration below changes. A database that already ran this
  * version skips them all (one query instead of dozens) — which matters with a remote database.
  */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /** Typed collections. Indexes and the first-run seed are applied once per database version. */
 export async function db(): Promise<Collections> {

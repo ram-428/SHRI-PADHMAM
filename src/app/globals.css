@@ -1424,3 +1424,33 @@
   --ring-fill: #5b93f5;
   color: #e8f1fb;
 }
+
+/*
+ * Printing a purchase order: only the element marked .po-print goes on paper. Everything
+ * that is not it, inside it or around it is removed, so no blank pages are left behind.
+ */
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+
+  body:has(.po-print) :not(:has(.po-print), .po-print, .po-print *) {
+    display: none !important;
+  }
+
+  body:has(.po-print),
+  body:has(.po-print) :has(.po-print),
+  body:has(.po-print) .po-print {
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+}

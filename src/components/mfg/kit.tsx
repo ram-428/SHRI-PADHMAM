@@ -246,6 +246,11 @@ type Tone = "neutral" | "success" | "warning" | "info" | "destructive";
 
 const STATUS_TONE: Record<string, Tone> = {
   Draft: "warning",
+  "Pending Approval": "warning",
+  Approved: "success",
+  Issued: "info",
+  Rejected: "destructive",
+  Cancelled: "neutral",
   Finalized: "success",
   Active: "success",
   Inactive: "neutral",
