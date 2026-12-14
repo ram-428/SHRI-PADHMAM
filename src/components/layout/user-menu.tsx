@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDownIcon, LogOutIcon, ShieldIcon, UserIcon } from "lucide-react";
+import { LogOutIcon, ShieldIcon, UserIcon } from "lucide-react";
 import Link from "next/link";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -27,26 +27,18 @@ export function UserMenu({ user, onSignOut }: UserMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
+        {/* Just the avatar: name, email and role are inside the menu it opens. */}
         <button
           type="button"
-          className="user-chip focus-visible:ring-sidebar-accent-foreground/40 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[color:var(--hdr-fg)] transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          className="focus-visible:ring-sidebar-accent-foreground/40 flex shrink-0 cursor-pointer rounded-full transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:outline-none"
           aria-label="Open user menu"
         >
-          <Avatar className="size-5">
+          <Avatar className="size-9">
             {user.avatarUrl ? <AvatarImage src={user.avatarUrl} alt={fullName} /> : null}
-            <AvatarFallback className="bg-white text-primary text-[0.625rem]">
+            <AvatarFallback className="bg-[#2f6fe0] text-xs font-semibold text-white">
               {getInitials(user.firstName, user.lastName)}
             </AvatarFallback>
           </Avatar>
-          <span className="hidden min-w-0 text-left sm:block">
-            <span className="block max-w-36 truncate text-sm font-medium tracking-tight text-[color:var(--hdr-fg)]">
-              {fullName}
-            </span>
-            <span className="block max-w-36 truncate text-xs text-[color:var(--hdr-fg)] opacity-70">
-              {user.role.name}
-            </span>
-          </span>
-          <ChevronDownIcon className="size-4 shrink-0 text-[color:var(--hdr-fg)] opacity-70" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
 

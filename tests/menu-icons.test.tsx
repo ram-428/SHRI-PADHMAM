@@ -10,12 +10,14 @@ afterEach(cleanup);
 const hasIcon = (el: HTMLElement) => el.querySelector("svg") !== null;
 
 describe("menu icons", () => {
-  it("every top-level menu (link or dropdown) shows an icon", () => {
+  it("the header shows menu names only; dropdowns keep just their arrow", () => {
     render(<TopNav items={NAVIGATION} />);
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    const tops = [...within(nav).getAllByRole("link"), ...within(nav).getAllByRole("button")];
-    expect(tops.length).toBe(NAVIGATION.length);
-    expect(tops.filter((t) => !hasIcon(t)).map((t) => t.textContent)).toEqual([]);
+    const links = within(nav).getAllByRole("link");
+    const dropdowns = within(nav).getAllByRole("button");
+    expect(links.length + dropdowns.length).toBe(NAVIGATION.length);
+    expect(links.filter(hasIcon).map((t) => t.textContent)).toEqual([]);
+    for (const dropdown of dropdowns) expect(dropdown.querySelectorAll("svg").length).toBe(1);
   });
 
   it("every item inside every dropdown shows an icon, including section headings", () => {
