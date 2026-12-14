@@ -1,6 +1,13 @@
 "use client";
 
-import { BuildingIcon, CheckIcon, ChevronDownIcon, SettingsIcon } from "lucide-react";
+import {
+  BuildingIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  MapPinIcon,
+  SettingsIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
@@ -62,29 +69,36 @@ export function BranchMenu({ branches, currentPublicId }: BranchMenuProps) {
         <button
           type="button"
           aria-label="Select branch"
-          className="branch-chip focus-visible:ring-sidebar-accent-foreground/40 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          className="branch-chip group focus-visible:ring-ring/40 flex cursor-pointer items-center gap-2.5 p-1.5 pr-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
         >
-          <span className="bg-primary text-primary-foreground flex size-5 shrink-0 items-center justify-center rounded-full">
-            <BuildingIcon className="size-3" aria-hidden="true" />
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#4f9bff,#1e4b8f)] text-white">
+            <BuildingIcon className="size-4" aria-hidden="true" />
           </span>
-          <span className="hidden min-w-0 text-left sm:block">
-            <span className="block max-w-36 truncate text-sm font-medium tracking-tight text-[color:var(--hdr-fg)]">
+          <span className="hidden min-w-0 text-left leading-tight sm:block">
+            <span className="block text-[0.5625rem] font-semibold tracking-wider uppercase opacity-60">
+              Branch
+            </span>
+            <span className="block max-w-36 truncate text-xs font-semibold text-[color:var(--hdr-active-fg)]">
               {selected?.name ?? "Select branch"}
             </span>
           </span>
           <ChevronDownIcon
-            className="size-4 shrink-0 text-[color:var(--hdr-fg)] opacity-70"
+            className="size-4 shrink-0 opacity-60 transition-transform group-data-[state=open]:rotate-180"
             aria-hidden="true"
           />
         </button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent className="w-72" align="end">
-        <DropdownMenuLabel className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-          Branches ({branches.length})
+      <DropdownMenuContent className="w-80 p-0" align="end" sideOffset={10}>
+        <DropdownMenuLabel className="border-border flex items-center justify-between gap-3 border-b bg-[#eef5fe] px-4 py-3 dark:bg-[#1a3358]">
+          <span className="text-sm font-semibold text-[#1e4b8f] dark:text-[#d6e6fb]">
+            Switch branch
+          </span>
+          <span className="rounded-full bg-white px-2 py-0.5 text-[0.7rem] font-semibold text-[#1e4b8f] dark:bg-white/10 dark:text-[#d6e6fb]">
+            {branches.length} {branches.length === 1 ? "branch" : "branches"}
+          </span>
         </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <div className="max-h-72 overflow-y-auto">
+        <div className="max-h-80 space-y-1 overflow-y-auto p-2">
           {branches.map((b) => {
             const isSelected = b.publicId === selected?.publicId;
             return (
@@ -92,36 +106,49 @@ export function BranchMenu({ branches, currentPublicId }: BranchMenuProps) {
                 key={b.publicId}
                 disabled={!b.active}
                 onSelect={() => choose(b)}
-                className="gap-3 py-2"
+                className={cn(
+                  "cursor-pointer gap-3 border border-transparent px-2.5 py-2",
+                  isSelected && "border-[#2f6fe0]/30 bg-[#2f6fe0]/8",
+                )}
               >
                 <span
                   className={cn(
-                    "bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md text-[0.65rem] font-semibold",
-                    isSelected && "bg-primary text-primary-foreground",
+                    "flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#2f6fe0]/10 text-[0.7rem] font-bold text-[#1e4b8f] dark:text-[#a8d0ff]",
+                    isSelected && "bg-[#2f6fe0] text-white dark:text-white",
                   )}
                 >
                   {b.code}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{b.name}</span>
-                  <span className="text-muted-foreground block truncate text-xs">
-                    {b.active ? (b.city ?? "—") : "Inactive"}
+                  <span className={cn("block truncate text-sm font-medium", isSelected && "font-semibold")}>
+                    {b.name}
+                  </span>
+                  <span className="text-muted-foreground flex items-center gap-1 text-xs">
+                    {b.active && b.city ? (
+                      <MapPinIcon className="size-3!" aria-hidden="true" />
+                    ) : null}
+                    <span className="truncate">{b.active ? (b.city ?? "—") : "Inactive"}</span>
                   </span>
                 </span>
                 {isSelected ? (
-                  <CheckIcon className="text-primary size-4 shrink-0" aria-hidden="true" />
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#2f6fe0]">
+                    <CheckIcon className="size-3! text-white!" aria-hidden="true" />
+                  </span>
                 ) : null}
               </DropdownMenuItem>
             );
           })}
         </div>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href={ROUTES.BRANCHES}>
-            <SettingsIcon />
-            Manage branches
-          </Link>
-        </DropdownMenuItem>
+        <DropdownMenuSeparator className="mx-0 my-0" />
+        <div className="p-2">
+          <DropdownMenuItem asChild className="cursor-pointer px-2.5 py-2 font-medium">
+            <Link href={ROUTES.BRANCHES}>
+              <SettingsIcon />
+              Manage branches
+              <ChevronRightIcon className="ml-auto" />
+            </Link>
+          </DropdownMenuItem>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

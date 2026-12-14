@@ -41,30 +41,28 @@ export function AppHeader({ user, navItems, companyName, logoUrl, branches, sele
   };
 
   return (
-    <header className="app-chrome-header sticky top-0 z-30 shrink-0 px-3 py-2 sm:px-4">
-      <div className="flex min-h-12 items-center gap-3">
-        <MobileNav items={navItems} companyName={companyName} logoUrl={logoUrl ?? BRAND_LOGO} />
+    <header className="app-chrome-header sticky top-0 z-30 shrink-0 px-3 pt-2.5 pb-3 sm:px-4">
+      {/* Equal side columns keep the menu pill in the middle of the page. */}
+      <div className="flex min-h-14 items-center justify-between gap-3 lg:grid lg:grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]">
+        {/* The logo sits in from the edge; further on screens wide enough to keep the whole menu visible. */}
+        <div className="flex items-center gap-3 lg:pl-4 xl:pl-23">
+          <MobileNav items={navItems} companyName={companyName} logoUrl={logoUrl ?? BRAND_LOGO} />
 
-        <Link
-          href={ROUTES.DASHBOARD}
-          aria-label="Dashboard"
-          className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
-        >
-          {/* Transparent logo; in dark mode it sits on a white tile so the navy letters stay readable. */}
-          <span className="flex size-12 shrink-0 items-center justify-center dark:rounded-xl dark:bg-white dark:p-1">
-            <Image src={BRAND_LOGO} alt={BRAND_NAME} width={96} height={96} className="size-full object-contain" priority />
-          </span>
-          <span className="hidden text-sm leading-tight font-bold tracking-wide text-[color:var(--hdr-fg)] uppercase sm:block">
-            Shri
-            <br />
-            Padhmam
-          </span>
-        </Link>
+          <Link
+            href={ROUTES.DASHBOARD}
+            aria-label="Dashboard"
+            className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+          >
+            {/* Transparent logo; in dark mode it sits on a white tile so the navy letters stay readable. */}
+            <span className="flex size-14 shrink-0 items-center justify-center dark:rounded-xl dark:bg-white dark:p-1">
+              <Image src={BRAND_LOGO} alt={BRAND_NAME} width={112} height={112} className="size-full object-contain" priority />
+            </span>
+          </Link>
+        </div>
 
         <TopNav items={navItems} />
-        <div className="min-w-0 flex-1 lg:hidden" />
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 justify-self-end">
           <BranchMenu branches={branches} currentPublicId={selectedBranchPublicId} />
           <ThemeToggle className="text-[color:var(--hdr-fg)] hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)]" />
           <NotificationBell className="text-[color:var(--hdr-fg)] hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)]" />

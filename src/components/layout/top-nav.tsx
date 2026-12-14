@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { LeafIcon, NAV_ICONS, sectionIcon } from "@/components/layout/nav-icons";
+import { LeafIcon, sectionIcon } from "@/components/layout/nav-icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,10 +15,12 @@ import {
 import type { NavGroup, NavItem, NavLeaf } from "@/constants/navigation";
 import { cn } from "@/lib/utils";
 
+// Names only; a line under the name marks the hovered, open and current menu.
 const BASE =
-  "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-[color:var(--hdr-fg)] transition-colors outline-none hover:bg-[color:var(--hdr-hover)] hover:text-[color:var(--hdr-fg)] focus-visible:ring-2 focus-visible:ring-ring/40";
-const ACTIVE =
-  "bg-[color:var(--hdr-active)] font-semibold text-[color:var(--hdr-active-fg)] shadow-none hover:bg-[color:var(--hdr-active)] hover:text-[color:var(--hdr-active-fg)]";
+  "relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 py-2.5 text-[0.8125rem] font-medium whitespace-nowrap transition-colors outline-none after:absolute after:inset-x-2 after:bottom-1 after:h-0.5 after:rounded-full after:bg-[linear-gradient(90deg,var(--hdr-line-from),var(--hdr-line-to))] after:transition-transform focus-visible:ring-2 focus-visible:ring-ring/40 xl:px-4 xl:after:inset-x-4";
+const IDLE =
+  "text-[color:var(--hdr-fg)] after:scale-x-0 hover:text-[color:var(--hdr-active-fg)] hover:after:scale-x-100 data-[state=open]:text-[color:var(--hdr-active-fg)] data-[state=open]:after:scale-x-100";
+const ACTIVE = "font-semibold text-[color:var(--hdr-active-fg)]";
 
 function within(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -43,17 +45,16 @@ export function TopNav({ items }: { items: readonly NavItem[] }) {
   return (
     <nav
       aria-label="Main navigation"
-      className="nav-scroll hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto lg:flex"
+      className="nav-scroll header-pill hidden max-w-full min-w-0 items-center gap-1 justify-self-center overflow-x-auto rounded-xl p-1 lg:flex"
     >
       {items.map((item) =>
         item.kind === "link" ? (
           <Link
             key={item.href}
             href={item.href}
-            className={cn(BASE, matches(pathname, item.href, all) && ACTIVE)}
+            className={cn(BASE, matches(pathname, item.href, all) ? ACTIVE : IDLE)}
             aria-current={matches(pathname, item.href, all) ? "page" : undefined}
           >
-            <LeafIcon leaf={item} className="size-4 shrink-0" />
             {item.label}
           </Link>
         ) : (
@@ -94,7 +95,6 @@ function GroupMenu({
   all: readonly string[];
   onNavigate: (href: string) => void;
 }) {
-  const GroupIcon = NAV_ICONS[group.icon] ?? NAV_ICONS.dashboard;
   const sections = sectionsOf(group.children);
   const currentSection =
     sections.find(
@@ -105,10 +105,7 @@ function GroupMenu({
 
   return (
     <DropdownMenu onOpenChange={(open) => open && setExpanded(currentSection)}>
-      <DropdownMenuTrigger
-        className={cn(BASE, active && ACTIVE, "data-[state=open]:bg-[color:var(--hdr-hover)]")}
-      >
-        <GroupIcon className="size-4 shrink-0" aria-hidden="true" />
+      <DropdownMenuTrigger className={cn(BASE, active ? ACTIVE : IDLE)}>
         {group.label}
         <ChevronDownIcon className="size-3.5 opacity-80" aria-hidden="true" />
       </DropdownMenuTrigger>
