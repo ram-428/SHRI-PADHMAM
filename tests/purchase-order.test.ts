@@ -1,0 +1,249 @@
+// @vitest-environment node
+import { MongoMemoryServer } from "mongodb-memory-server";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import {
+  allowedActions,
+  cleanNumber,
+  deliverySchedule,
+  orderTotal,
+  pdfFileName,
+  priceOn,
+  type PoContext,
+} from "@/features/purchase-orders/definitions";
+
+/** Purchase orders end to end: real actions against an in-memory MongoDB. */
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
+    set: (name: string, value: string, options?: { maxAge?: number }) => {
+      if (options?.maxAge === 0 || value === "") jar.delete(name);
+      else jar.set(name, value);
+    },
+  }),
+  headers: async () => new Headers({ "x-forwarded-for": "10.0.0.1" }),
+}));
+vi.mock("nodemailer", () => ({
+  default: { createTransport: () => ({ sendMail: async () => ({ messageId: "test" }) }) },
+}));
+
+let mongo: MongoMemoryServer;
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  process.env.MONGODB_URI = mongo.getUri();
+  process.env.MONGODB_DB = "erp_po_test";
+  process.env.ADMIN_EMAIL = "admin@test.local";
+  process.env.ADMIN_PASSWORD = "Admin#Pass2026";
+}, 120_000);
+
+afterAll(async () => {
+  const { resetDbForTests } = await import("@/server/db");
+  await resetDbForTests();
+  await mongo?.stop();
+});
+
+const errorOf = (r: {
+  success: boolean;
+  errors?: readonly { message: string }[];
+  message?: string;
+}) => (r.success ? null : (r.errors?.[0]?.message ?? r.message));
+
+describe("purchase order rules", () => {
+  const all = { create: true, edit: true, approve: true };
+
+  it("offers only the steps allowed by the status and the user's rights", () => {
+    expect(allowedActions("Draft", all)).toEqual(["submit", "cancel"]);
+    expect(allowedActions("Pending Approval", all)).toEqual(["approve", "reject", "cancel"]);
+    expect(allowedActions("Approved", all)).toEqual(["issue", "cancel"]);
+    expect(allowedActions("Cancelled", all)).toEqual([]);
+    const buyer = { create: true, edit: true, approve: false };
+    expect(allowedActions("Pending Approval", buyer)).toEqual([]);
+    expect(allowedActions("Draft", buyer)).toEqual(["submit", "cancel"]);
+  });
+
+  it("prints the delivery schedule and names the PDF", () => {
+    const line = (name: string, delivery: string) => ({ name, delivery });
+    expect(deliverySchedule([line("A", "2026-12-20")], "Immediate")).toEqual([
+      ["As listed above", "Immediate"],
+    ]);
+    expect(deliverySchedule([line("A", "2026-12-20"), line("B", "2026-12-20")], "")).toEqual([
+      ["As listed above", "20-Dec-2026"],
+    ]);
+    expect(deliverySchedule([line("A", "2026-12-20"), line("B", "2027-01-05")], "")).toEqual([
+      ["A", "20-Dec-2026"],
+      ["B", "05-Jan-2027"],
+    ]);
+    expect(pdfFileName("SPI-2627-160", "Liquitint Red (Make: X/Y)")).toBe(
+      "SPI2627160_Liquitint Red (Make  X Y)",
+    );
+  });
+
+  it("lets only a number be typed as a quantity or price", () => {
+    expect(cleanNumber("12abc-+e", 3)).toBe("12");
+    expect(cleanNumber("1,000", 3)).toBe("1000");
+    expect(cleanNumber("10.12345", 3)).toBe("10.123");
+    expect(cleanNumber("1.2.3", 3)).toBe("1.23");
+    expect(cleanNumber("10.", 3)).toBe("10.");
+    expect(cleanNumber("10.5", 0)).toBe("10");
+    expect(cleanNumber("₹ 6,500.50", 4)).toBe("6500.50");
+  });
+
+  it("totals lines and uses the price in force on the order date", () => {
+    expect(orderTotal([{ qty: 3, rate: 0.1 }, { qty: 2, rate: 100 }])).toBe(200.3);
+    const mapped = {
+      price: "120",
+      effectiveFrom: "2026-06-01",
+      priceHistory: [{ price: "100", effectiveFrom: "2026-01-01", effectiveTo: "2026-05-31" }],
+    };
+    expect(priceOn(mapped, "2026-07-01")).toBe("120");
+    expect(priceOn(mapped, "2026-03-15")).toBe("100");
+    expect(priceOn(mapped, "2025-12-31")).toBe("");
+  });
+});
+
+describe("purchase order workflow", () => {
+  let context: PoContext;
+
+  it("builds the form from the Supplier, Item and Supplier–Item Mapping masters", async () => {
+    const { signInAction } = await import("@/features/auth/actions");
+    expect(
+      (await signInAction({ email: "admin@test.local", password: "Admin#Pass2026" })).success,
+    ).toBe(true);
+    const { getActor } = await import("@/server/session");
+    const { getPoContext } = await import("@/server/services/purchase-orders");
+    context = await getPoContext((await getActor())!);
+    expect(context.suppliers.some((s) => s.items.length > 0)).toBe(true);
+    expect(context.defaultParty).toBe("branch:HO");
+  }, 60_000);
+
+  it("saves, submits, approves and issues an order, refusing anything out of turn", async () => {
+    const { savePurchaseOrderAction, movePurchaseOrderAction } = await import(
+      "@/features/purchase-orders/actions"
+    );
+    const { getActor } = await import("@/server/session");
+    const { getPurchaseOrder, listPurchaseOrders } = await import(
+      "@/server/services/purchase-orders"
+    );
+    const actor = (await getActor())!;
+    const supplier = context.suppliers.find((s) => s.items.length > 0)!;
+    const item = supplier.items[0]!;
+    const order = {
+      publicId: null,
+      version: null,
+      date: "2026-12-14",
+      requisition: "",
+      supplier: supplier.id,
+      billTo: context.defaultParty,
+      shipCategory: "Company" as const,
+      shipTo: context.defaultParty,
+      lines: [{ item: item.item, qty: 10, rate: 25.5, delivery: "2026-12-20" }],
+      terms: [{ title: "GST", text: "18%" }],
+      specification: "Spec",
+      despatchMode: "Thru courier service",
+      deliveryNote: "",
+      submit: false,
+    };
+
+    expect(errorOf(await savePurchaseOrderAction({ ...order, lines: [] }))).toMatch(
+      /at least one product/,
+    );
+    expect(
+      errorOf(
+        await savePurchaseOrderAction({
+          ...order,
+          lines: [{ ...order.lines[0]!, item: "ITM9999" }],
+        }),
+      ),
+    ).toMatch(/mapped to/);
+    expect(
+      errorOf(
+        await savePurchaseOrderAction({
+          ...order,
+          lines: [{ ...order.lines[0]!, delivery: "2026-12-01" }],
+        }),
+      ),
+    ).toMatch(/on or after the PO date/);
+
+    const saved = await savePurchaseOrderAction(order);
+    expect(saved.success).toBe(true);
+    if (!saved.success) return;
+    expect(saved.data.no).toMatch(/^HO-PO-\d{2}-00001$/);
+    const { publicId } = saved.data;
+
+    const step = async (action: "submit" | "approve" | "reject" | "issue" | "cancel", reason = "") =>
+      movePurchaseOrderAction({
+        publicId,
+        version: (await getPurchaseOrder(actor, publicId)).version,
+        action,
+        reason,
+      });
+
+    const draft = await getPurchaseOrder(actor, publicId);
+    expect(draft.total).toBe(255);
+    expect(errorOf(await step("issue"))).toMatch(/cannot take this step/);
+    expect((await step("submit")).success).toBe(true);
+    // The draft's version is now out of date.
+    expect(
+      errorOf(
+        await movePurchaseOrderAction({
+          publicId,
+          version: draft.version,
+          action: "approve",
+          reason: "",
+        }),
+      ),
+    ).toMatch(/changed by someone else/);
+    expect(errorOf(await step("reject"))).toMatch(/Enter a reason/);
+    expect((await step("reject", "Price too high")).success).toBe(true);
+
+    const rejected = await getPurchaseOrder(actor, publicId);
+    const resent = await savePurchaseOrderAction({
+      ...order,
+      publicId,
+      version: rejected.version,
+      submit: true,
+    });
+    expect(resent.success).toBe(true);
+    expect(
+      errorOf(
+        await savePurchaseOrderAction({
+          ...order,
+          publicId,
+          version: (await getPurchaseOrder(actor, publicId)).version,
+        }),
+      ),
+    ).toMatch(/cannot be changed/);
+    expect((await step("approve")).success).toBe(true);
+    expect((await step("issue")).success).toBe(true);
+
+    const issued = await getPurchaseOrder(actor, publicId);
+    expect(issued.status).toBe("Issued");
+    expect(issued.history.map((h) => h.action)).toEqual([
+      "Draft saved",
+      "Submitted for approval",
+      "Rejected",
+      "Submitted for approval",
+      "Approved",
+      "Issued to supplier",
+    ]);
+    expect((await listPurchaseOrders(actor))[0]).toMatchObject({ publicId, total: 255 });
+
+    // The next order takes the next number.
+    const second = await savePurchaseOrderAction(order);
+    expect(second.success && second.data.no).toMatch(/00002$/);
+  }, 60_000);
+
+  it("is refused to a signed-out visitor", async () => {
+    jar.clear();
+    const { movePurchaseOrderAction } = await import("@/features/purchase-orders/actions");
+    const result = await movePurchaseOrderAction({
+      publicId: "po_x",
+      version: "",
+      action: "approve",
+      reason: "",
+    });
+    expect(result.success).toBe(false);
+  });
+});

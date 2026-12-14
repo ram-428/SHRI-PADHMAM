@@ -14,6 +14,9 @@ export const ROUTES = {
   BRANCHES: "/master/branches",
   CUSTOMER_INDENT: "/customer-indent",
   CUSTOMER_INDENT_ENTRY: "/customer-indent/entry",
+  PURCHASE_ORDERS: "/purchase-orders",
+  /** One order: create, view or edit. */
+  PURCHASE_ORDER: "/purchase-orders/order",
   ROLES: "/administration/roles",
   ROLE_PERMISSIONS: "/administration/role-permissions",
 
@@ -48,6 +51,8 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   master: "Masters",
   "customer-indent": "Customer Indent",
   entry: "Indent Entry",
+  "purchase-orders": "Purchase Orders",
+  order: "Purchase Order",
   settings: "Settings",
   general: "General Settings",
   company: "Company Details",

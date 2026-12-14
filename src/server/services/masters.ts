@@ -86,6 +86,8 @@ function branchRecord(b: BranchDoc, companyName: string): MasterRecord {
     pincode: b.pincode ?? "",
     country: "India",
     gst: b.gst ?? "",
+    phone: b.phone ?? "",
+    email: b.email ?? "",
     bankName: b.bankName ?? "",
     bankBranch: b.bankBranch ?? "",
     holder: b.holder ?? "",
@@ -782,6 +784,8 @@ async function saveBranch(actor: ActorContext, input: SaveMasterInput): Promise<
     pincode: vals.pincode || null,
     country: "India",
     gst: vals.gst || null,
+    phone: vals.phone || null,
+    email: vals.email || null,
     bankName: vals.bankName || null,
     bankBranch: vals.bankBranch || null,
     holder: vals.holder || null,
@@ -813,8 +817,6 @@ async function saveBranch(actor: ActorContext, input: SaveMasterInput): Promise<
     code,
     type: "REGIONAL_OFFICE",
     isHeadOffice: false,
-    email: null,
-    phone: null,
     createdAt: new Date(),
   });
   await audit(actor, "CREATE", "Branch", publicId, `Created branch ${fields.name} (${code})`);

@@ -116,13 +116,29 @@ const CUSTOMER_INDENT_GROUP: NavGroup = {
   ],
 };
 
-// Masters first, then Customer Indent, then the remaining ERP menus.
+const PURCHASE_GROUP: NavGroup = {
+  kind: "group",
+  id: "purchase",
+  label: "Purchase",
+  icon: "purchase",
+  children: [
+    {
+      kind: "link",
+      label: "Purchase Orders",
+      href: ROUTES.PURCHASE_ORDERS,
+      icon: "purchase",
+    },
+  ],
+};
+
+// Masters first, then Customer Indent and Purchase, then the remaining ERP menus.
 const [MASTERS_GROUP, ...OTHER_ERP_GROUPS] = ERP_GROUPS;
 
 export const NAVIGATION: readonly NavItem[] = [
   { kind: "link", label: "Dashboard", href: ROUTES.DASHBOARD, icon: "dashboard" },
   ...(MASTERS_GROUP ? [MASTERS_GROUP] : []),
   CUSTOMER_INDENT_GROUP,
+  PURCHASE_GROUP,
   ...OTHER_ERP_GROUPS,
   {
     kind: "group",

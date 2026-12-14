@@ -126,6 +126,8 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
       f("pincode", "PIN Code", "pincode", true),
       f("country", "Country", "india", true),
       f("gst", "Branch GST Number"),
+      f("phone", "Contact Number", "phone"),
+      f("email", "Email Address", "email"),
       f("bankName", "Bank Name"),
       f("bankBranch", "Bank Branch"),
       f("holder", "Account Holder"),

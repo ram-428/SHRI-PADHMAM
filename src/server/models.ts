@@ -1,6 +1,13 @@
 import type { PasswordPolicyId } from "@/constants/password-policy";
 import type { AuditAction, BranchType, RecordStatus } from "@/constants/status";
 import type { NotificationType } from "@/constants/notifications";
+import type {
+  PoLine,
+  PoParty,
+  PoStatus,
+  PoTerm,
+  ShipCategory,
+} from "@/features/purchase-orders/definitions";
 
 /**
  * MongoDB document shapes. Records reference each other by `publicId` (a random
@@ -186,6 +193,39 @@ export interface CustomerIndentDoc {
   createdAt: Date;
   updatedAt: Date;
   submittedAt: Date | null;
+}
+
+/**
+ * A purchase order. Names, addresses and prices are copied in when it is saved, so a
+ * later change to a master does not rewrite an order already raised.
+ */
+export interface PurchaseOrderDoc {
+  publicId: string;
+  /** Document number, e.g. HO-PO-26-00001 (branch · PO · numbering year · sequence). */
+  no: string;
+  branchCode: string;
+  year: string;
+  seq: number;
+  date: string;
+  requisition: string;
+  status: PoStatus;
+  /** Supplier Master code. */
+  supplierId: string;
+  shipCategory: ShipCategory;
+  issuer: PoParty;
+  supplier: PoParty;
+  billTo: PoParty;
+  shipTo: PoParty;
+  lines: PoLine[];
+  total: number;
+  terms: PoTerm[];
+  specification: string;
+  despatchMode: string;
+  deliveryNote: string;
+  history: { action: string; by: string; at: Date; reason: string }[];
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 /** A record in one of the generic master collections (`master_<slug>`). `id` is the master code. */
