@@ -14,7 +14,7 @@ export const PO_STATUSES = [
 ] as const;
 export type PoStatus = (typeof PO_STATUSES)[number];
 
-export const SHIP_CATEGORIES = ["Company", "Customer"] as const;
+export const SHIP_CATEGORIES = ["Company", "Customer", "Subcontractor"] as const;
 export type ShipCategory = (typeof SHIP_CATEGORIES)[number];
 
 /** Vendor, Bill To, Ship To or issuer, as printed on the order. */

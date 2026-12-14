@@ -230,9 +230,22 @@ describe("purchase order workflow", () => {
     ]);
     expect((await listPurchaseOrders(actor))[0]).toMatchObject({ publicId, total: 255 });
 
+    // Material can be sent straight to a subcontractor (a Supplier Master record).
+    const subcontractor = context.shipTo.Subcontractor[0]!;
+    const sent = await savePurchaseOrderAction({
+      ...order,
+      shipCategory: "Subcontractor",
+      shipTo: subcontractor.key,
+    });
+    expect(sent.success).toBe(true);
+    if (sent.success)
+      expect((await getPurchaseOrder(actor, sent.data.publicId)).shipTo.name).toBe(
+        subcontractor.name,
+      );
+
     // The next order takes the next number.
     const second = await savePurchaseOrderAction(order);
-    expect(second.success && second.data.no).toMatch(/00002$/);
+    expect(second.success && second.data.no).toMatch(/00003$/);
   }, 60_000);
 
   it("is refused to a signed-out visitor", async () => {

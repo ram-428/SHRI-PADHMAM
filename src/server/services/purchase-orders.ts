@@ -184,12 +184,29 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
       ),
     ]);
 
+  // Subcontractors are kept in the Supplier Master; material goes to their factory.
+  const subcontractorParties = suppliers
+    .filter((s) => s.active !== false)
+    .map((s) => {
+      const at = text(s.factoryAddress1) ? "factory" : "corp";
+      return party(`subcontractor:${s.id}`, text(s.name), {
+        address1: s[`${at}Address1`],
+        address2: s[`${at}Address2`],
+        district: s[`${at}District`],
+        city: s[`${at}City`],
+        state: s[`${at}State`],
+        pincode: s[`${at}Pincode`],
+        gst: s.gst,
+        phone: s.primaryPhone,
+      });
+    });
+
   const buying = [company, ...branchParties];
   return {
     issuer,
     suppliers: supplierOptions,
     billTo: buying,
-    shipTo: { Company: buying, Customer: customerParties },
+    shipTo: { Company: buying, Customer: customerParties, Subcontractor: subcontractorParties },
     defaultParty: ownBranch?.key ?? "company",
   };
 }
