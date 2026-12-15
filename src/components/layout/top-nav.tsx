@@ -45,7 +45,7 @@ export function TopNav({ items }: { items: readonly NavItem[] }) {
   return (
     <nav
       aria-label="Main navigation"
-      className="nav-scroll header-pill hidden max-w-full min-w-0 items-center gap-1 justify-self-center overflow-x-auto rounded-xl p-1 lg:flex"
+      className="nav-scroll hidden max-w-full min-w-0 items-center gap-1 justify-self-center overflow-x-auto lg:flex"
     >
       {items.map((item) =>
         item.kind === "link" ? (
