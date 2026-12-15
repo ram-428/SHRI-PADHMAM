@@ -41,11 +41,10 @@ export function AppHeader({ user, navItems, companyName, logoUrl, branches, sele
   };
 
   return (
-    <header className="app-chrome-header sticky top-0 z-30 shrink-0 px-3 pt-2.5 pb-3 sm:px-4">
+    <header className="app-chrome-header sticky top-0 z-30 shrink-0 py-2.5 pr-3 pl-1 sm:pr-4 sm:pl-2">
       {/* Equal side columns keep the menu pill in the middle of the page. */}
       <div className="flex min-h-14 items-center justify-between gap-3 lg:grid lg:grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]">
-        {/* The logo sits in from the edge; further on screens wide enough to keep the whole menu visible. */}
-        <div className="flex items-center gap-3 lg:pl-4 xl:pl-23">
+        <div className="flex items-center gap-2">
           <MobileNav items={navItems} companyName={companyName} logoUrl={logoUrl ?? BRAND_LOGO} />
 
           <Link

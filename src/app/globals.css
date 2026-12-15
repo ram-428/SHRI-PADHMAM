@@ -1248,7 +1248,7 @@
   color: #d6e6fb;
 }
 
-/* Light blue header bar: the white menu box sits in a floating curved rectangle; hovered and current menus are underlined. */
+/* White header bar; hovered and current menus are underlined. */
 .app-chrome-header {
   --hdr-fg: #4a5568;
   --hdr-hover: rgb(47 111 224 / 0.08);
@@ -1256,11 +1256,11 @@
   --hdr-line-from: #1e4b8f;
   --hdr-line-to: #4f9bff;
   --hdr-pill: #fff;
-  --hdr-pill-border: #edf2f9;
+  --hdr-pill-border: #e2e8f0;
   --hdr-pill-shadow: 0 6px 24px rgb(30 75 143 / 0.1);
-  --hdr-strip: linear-gradient(90deg, #b9d6f8, #d3e7fd 45%, #b9d6f8);
+  --hdr-strip: #e6edf5;
   color: var(--hdr-fg);
-  background-color: #e6f1fd;
+  background-color: #fff;
   background-image: none;
   border-bottom: 0;
   box-shadow: none;
@@ -1278,19 +1278,14 @@
   --hdr-strip: linear-gradient(90deg, #163a72, #24539c 45%, #163a72);
   background-color: #101d35;
 }
-/* Soft coloured strip along the bottom edge. */
+/* Hairline along the bottom edge so the white bar separates from the page. */
 .app-chrome-header::after {
   content: "";
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  height: 3px;
+  height: 1px;
   background: var(--hdr-strip);
-}
-.app-chrome-header .header-pill {
-  background-color: var(--hdr-pill);
-  border: 1px solid var(--hdr-pill-border);
-  box-shadow: var(--hdr-pill-shadow);
 }
 .app-chrome-header .absolute.bg-gradient-to-b {
   display: none;
