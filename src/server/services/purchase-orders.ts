@@ -390,7 +390,15 @@ export async function savePurchaseOrder(
 
   const now = new Date();
   const status: PoStatus = input.submit ? "Pending Approval" : "Draft";
-  const action = input.submit ? "Submitted for approval" : "Draft saved";
+  // An approved order that is changed has to be approved again.
+  const amended = existing?.status === "Approved";
+  const action = amended
+    ? input.submit
+      ? "Amended and submitted for approval"
+      : "Amended, back to draft"
+    : input.submit
+      ? "Submitted for approval"
+      : "Draft saved";
   const entry = { action, by: actorName(actor), at: now, reason: "" };
   const fields = {
     ...build(input, context),

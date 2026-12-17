@@ -246,6 +246,30 @@ describe("purchase order workflow", () => {
     // The next order takes the next number.
     const second = await savePurchaseOrderAction(order);
     expect(second.success && second.data.no).toMatch(/00003$/);
+
+    // An approved order can be changed, but then has to be approved again.
+    if (second.success) {
+      const id = second.data.publicId;
+      const move = async (action: "submit" | "approve") =>
+        movePurchaseOrderAction({
+          publicId: id,
+          version: (await getPurchaseOrder(actor, id)).version,
+          action,
+          reason: "",
+        });
+      expect((await move("submit")).success).toBe(true);
+      expect((await move("approve")).success).toBe(true);
+      const amended = await savePurchaseOrderAction({
+        ...order,
+        publicId: id,
+        version: (await getPurchaseOrder(actor, id)).version,
+        requisition: "PR-AMENDED",
+      });
+      expect(amended.success && amended.data.status).toBe("Draft");
+      const after = await getPurchaseOrder(actor, id);
+      expect(after.requisition).toBe("PR-AMENDED");
+      expect(after.history.at(-1)?.action).toBe("Amended, back to draft");
+    }
   }, 60_000);
 
   it("is refused to a signed-out visitor", async () => {
