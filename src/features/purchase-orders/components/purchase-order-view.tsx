@@ -1,15 +1,15 @@
 "use client";
 
-import { PencilIcon, PrinterIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
-import { Field, Modal, PageTitle, StatusPill, Tabs } from "@/components/mfg/kit";
+import { Field, MiniTable, Modal, Notice, PageTitle, StatusPill, Tabs } from "@/components/mfg/kit";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/constants/routes";
 import { formatDate, formatDateTime } from "@/utils/format";
@@ -17,18 +17,21 @@ import { formatDate, formatDateTime } from "@/utils/format";
 import { movePurchaseOrderAction } from "../actions";
 import {
   PO_ACTIONS,
+  PO_NOTE,
+  addressText,
   allowedActions,
   isEditable,
+  lineAmount,
+  money,
   needsReason,
-  pdfFileName,
   type PoAction,
   type PoDetail,
   type PoRights,
 } from "../definitions";
-import { PurchaseOrderDocument } from "./purchase-order-document";
 
 const TABS = ["Overview", "Activity"] as const;
 
+/** The order laid out like its edit form, with every field read-only. */
 export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: PoRights }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -67,16 +70,6 @@ export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: 
     });
   }
 
-  function print() {
-    // The order must be on screen before the print dialog reads the page.
-    flushSync(() => setTab("Overview"));
-    // The browser offers the page title as the PDF's file name.
-    const title = document.title;
-    document.title = pdfFileName(order.no, order.lines[0]?.name ?? "");
-    window.print();
-    document.title = title;
-  }
-
   return (
     <div className="space-y-5">
       <PageTitle
@@ -86,10 +79,6 @@ export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: 
         actions={
           <>
             <StatusPill status={order.status} />
-            <Button variant="outline" onClick={print}>
-              <PrinterIcon className="size-4" aria-hidden="true" />
-              Export PDF
-            </Button>
             {rights.edit && isEditable(order.status) ? (
               <Button asChild variant="outline">
                 <Link href={`${ROUTES.PURCHASE_ORDER}?id=${order.publicId}&mode=edit`}>
@@ -114,9 +103,141 @@ export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: 
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
 
       {tab === "Overview" ? (
-        <div className="po-print">
-          <PurchaseOrderDocument order={order} />
-        </div>
+        <>
+          <Card className="space-y-4 p-4 sm:p-5">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Purchase Order No">
+                <Input value={order.no} readOnly disabled />
+              </Field>
+              <Field label="Purchase Requisition Ref.">
+                <Input value={order.requisition || "—"} readOnly disabled />
+              </Field>
+              <Field label="PO Date">
+                <Input value={formatDate(order.date)} readOnly disabled />
+              </Field>
+            </div>
+
+            <div className="border-border grid items-start gap-4 border-t pt-4 lg:grid-cols-3">
+              <Field label="Supplier Name" hint={addressText(order.supplier)}>
+                <Input value={order.supplier.name} readOnly disabled />
+              </Field>
+              <Field label="Bill To" hint={addressText(order.billTo)}>
+                <Input value={order.billTo.name} readOnly disabled />
+              </Field>
+              <div className="space-y-3">
+                <Field label="Ship To Category">
+                  <Input value={order.shipCategory} readOnly disabled />
+                </Field>
+                <Field label="Ship To" hint={addressText(order.shipTo)}>
+                  <Input value={order.shipTo.name} readOnly disabled />
+                </Field>
+              </div>
+            </div>
+          </Card>
+
+          <Card className="space-y-3 p-4 sm:p-5">
+            <h2 className="text-sm font-semibold">Product Information</h2>
+            <MiniTable
+              head={[
+                { label: "S.No." },
+                { label: "Item Name" },
+                { label: "UOM" },
+                { label: "Quantity" },
+                { label: "Expected Delivery Date" },
+                { label: "Unit Price (₹)" },
+                { label: "Amount", align: "right" },
+              ]}
+              footer={
+                <tr>
+                  <td colSpan={6} className="text-right">
+                    Total Amount
+                  </td>
+                  <td className="text-right tabular-nums">{money(order.total)}</td>
+                </tr>
+              }
+            >
+              {order.lines.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="text-muted-foreground">
+                    No products on this order.
+                  </td>
+                </tr>
+              ) : (
+                order.lines.map((l, i) => (
+                  <tr key={`${l.item}-${i}`}>
+                    <td className="tabular-nums">{i + 1}</td>
+                    <td className="min-w-72">
+                      <Input value={l.name} readOnly disabled aria-label={`Item ${i + 1}`} />
+                    </td>
+                    <td>{l.uom || "—"}</td>
+                    <td>
+                      <Input
+                        className="min-w-28 text-right tabular-nums"
+                        value={String(l.qty)}
+                        readOnly
+                        disabled
+                        aria-label={`Quantity ${i + 1}`}
+                      />
+                    </td>
+                    <td className="min-w-40">
+                      <Input
+                        value={formatDate(l.delivery)}
+                        readOnly
+                        disabled
+                        aria-label={`Expected delivery date ${i + 1}`}
+                      />
+                    </td>
+                    <td>
+                      <Input
+                        className="min-w-28 text-right tabular-nums"
+                        value={String(l.rate)}
+                        readOnly
+                        disabled
+                        aria-label={`Unit price ${i + 1}`}
+                      />
+                    </td>
+                    <td className="text-right tabular-nums">{money(lineAmount(l.qty, l.rate))}</td>
+                  </tr>
+                ))
+              )}
+            </MiniTable>
+          </Card>
+
+          <Card className="space-y-3 p-4 sm:p-5">
+            <h2 className="text-sm font-semibold">Terms and Conditions</h2>
+            <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[160px_1fr]">
+              {order.terms.map((t, i) => (
+                <div key={t.title} className="contents">
+                  <dt className="font-semibold">
+                    {i + 1}. {t.title}
+                  </dt>
+                  <dd className="whitespace-pre-wrap">{t.text || "—"}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+
+          <Card className="space-y-3 p-4 sm:p-5">
+            <h2 className="text-sm font-semibold">Comments</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Mode of Despatch">
+                <Input value={order.despatchMode || "—"} readOnly disabled />
+              </Field>
+              <Field label="Delivery Schedule (to reach us by)">
+                <Input value={order.deliveryNote || "—"} readOnly disabled />
+              </Field>
+            </div>
+          </Card>
+
+          <Card className="space-y-4 p-4 sm:p-5">
+            <Field label="Specifications">
+              <Textarea value={order.specification} readOnly disabled />
+            </Field>
+            <Notice tone="warning">
+              <span className="font-semibold whitespace-pre-wrap">{PO_NOTE}</span>
+            </Notice>
+          </Card>
+        </>
       ) : (
         <Card className="space-y-4 p-4 sm:p-5">
           <h2 className="text-sm font-semibold">Activity history</h2>

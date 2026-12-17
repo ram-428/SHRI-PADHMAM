@@ -31,8 +31,8 @@ import {
   type PoStatus,
 } from "../definitions";
 
-const orderHref = (id: string, edit = false) =>
-  `${ROUTES.PURCHASE_ORDER}?id=${id}${edit ? "&mode=edit" : ""}`;
+const orderHref = (id: string, mode?: "edit" | "print") =>
+  `${ROUTES.PURCHASE_ORDER}?id=${id}${mode === "edit" ? "&mode=edit" : mode === "print" ? "&mode=print" : ""}`;
 
 const CARDS: readonly { label: string; status: PoStatus | "" }[] = [
   { label: "Total orders", status: "" },
@@ -120,9 +120,11 @@ export function ManagePurchaseOrders({
           onView={() => router.push(orderHref(r.publicId))}
           onEdit={
             canEdit && isEditable(r.status)
-              ? () => router.push(orderHref(r.publicId, true))
+              ? () => router.push(orderHref(r.publicId, "edit"))
               : undefined
           }
+          // Opens the order as the A4 sheet, with its Export PDF button.
+          onPrint={() => router.push(orderHref(r.publicId, "print"))}
         />
       ),
     },

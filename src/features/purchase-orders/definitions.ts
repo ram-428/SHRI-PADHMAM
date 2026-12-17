@@ -32,6 +32,14 @@ export interface PoParty {
   email: string;
 }
 
+/** The party's address as one line, shown under its name in the order screens. */
+export const addressText = (p: PoParty | undefined) =>
+  p
+    ? [p.address, p.city, p.state, p.pin, p.gst && `GSTIN: ${p.gst}`, p.phone && `Phone: ${p.phone}`]
+        .filter(Boolean)
+        .join(", ") || "No address recorded in the master."
+    : "";
+
 export interface PoLine {
   /** Item Master code. */
   item: string;
@@ -178,8 +186,12 @@ export function allowedActions(status: PoStatus, rights: PoRights): PoAction[] {
   );
 }
 
-/** Only a draft or a rejected order can be changed. */
-export const isEditable = (status: PoStatus) => status === "Draft" || status === "Rejected";
+/**
+ * A draft, a rejected or an approved order can be changed. Changing an approved one takes it
+ * back to Draft (or to Pending Approval when submitted), so it is approved again before issue.
+ */
+export const isEditable = (status: PoStatus) =>
+  status === "Draft" || status === "Rejected" || status === "Approved";
 
 // ---------------------------------------------------------------- amounts and dates
 

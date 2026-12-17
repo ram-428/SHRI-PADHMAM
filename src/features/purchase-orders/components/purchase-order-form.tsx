@@ -32,6 +32,7 @@ import {
   PO_NOTE,
   SHIP_CATEGORIES,
   addDays,
+  addressText,
   cleanNumber,
   lineAmount,
   money,
@@ -41,7 +42,6 @@ import {
   type PoContext,
   type PoDetail,
   type PoDocumentData,
-  type PoParty,
   type ShipCategory,
 } from "../definitions";
 import { PurchaseOrderDocument } from "./purchase-order-document";
@@ -54,13 +54,6 @@ interface FormLine {
   rate: string;
   delivery: string;
 }
-
-const addressText = (p: PoParty | undefined) =>
-  p
-    ? [p.address, p.city, p.state, p.pin, p.gst && `GSTIN: ${p.gst}`, p.phone && `Phone: ${p.phone}`]
-        .filter(Boolean)
-        .join(", ") || "No address recorded in the master."
-    : "";
 
 interface PurchaseOrderFormProps {
   context: PoContext;
@@ -263,6 +256,12 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
           </span>
         }
       />
+      {detail?.status === "Approved" ? (
+        <Notice tone="warning">
+          This order is approved. Saving your changes takes it back to Draft (or to Pending Approval
+          if you submit it), and it must be approved again before it is issued.
+        </Notice>
+      ) : null}
       {error ? <Notice tone="destructive">{error}</Notice> : null}
 
       <Card className="space-y-4 p-4 sm:p-5">

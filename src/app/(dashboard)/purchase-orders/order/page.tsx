@@ -5,6 +5,7 @@ import { PageContainer } from "@/components/layout/page-container";
 import { PERMISSIONS } from "@/constants/permissions";
 import { ROUTES } from "@/constants/routes";
 import { PurchaseOrderForm } from "@/features/purchase-orders/components/purchase-order-form";
+import { PurchaseOrderPrint } from "@/features/purchase-orders/components/purchase-order-print";
 import { PurchaseOrderView } from "@/features/purchase-orders/components/purchase-order-view";
 import { isEditable } from "@/features/purchase-orders/definitions";
 import { NotFoundError } from "@/lib/errors";
@@ -42,7 +43,9 @@ export default async function PurchaseOrderPage({
 
   return (
     <PageContainer>
-      {editing ? (
+      {detail && first(params.mode) === "print" ? (
+        <PurchaseOrderPrint order={detail} />
+      ) : editing ? (
         <PurchaseOrderForm
           // A different order, or a newer copy of it, is a fresh form.
           key={detail ? `${detail.publicId}|${detail.version}` : "new"}
