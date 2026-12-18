@@ -12,6 +12,7 @@ import {
   type IndentRow,
   type IndentSku,
 } from "@/features/customer-indent/definitions";
+import { isFinishedGoods } from "@/features/masters/definitions";
 import { assertPermission } from "@/lib/authorization";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import type { ActorContext } from "@/types/session";
@@ -47,7 +48,7 @@ async function masterLists(): Promise<{
     .filter((c) => c.active !== false)
     .map((c) => ({ id: c.id, name: text(c.name) }));
   const skus = itemRecords
-    .filter((i) => i.active !== false && i.type === "Finished Goods")
+    .filter((i) => i.active !== false && isFinishedGoods(i.type))
     .map((i) => ({ id: i.id, name: text(i.name), uom: text(i.uom) }));
   return {
     customers,
@@ -100,26 +101,11 @@ export async function getIndent(actor: ActorContext, publicId: string): Promise<
   };
 }
 
-/** What the entry screen needs: customers, SKUs, and submitted history to pre-fill from. */
+/** What the entry screen needs: active customers and finished-goods SKUs. A new indent starts with no lines. */
 export async function getEntryContext(actor: ActorContext): Promise<IndentEntryContext> {
   assertPermission(actor, PERMISSIONS.CUSTOMER_INDENT.VIEW);
-  const branch = await getSelectedBranch(actor);
-  const [{ customers, skus }, docs] = await Promise.all([
-    masterLists(),
-    (await db()).customerIndents
-      .find({ branchCode: branch.code, status: "Submitted" })
-      .sort({ createdAt: 1, seq: 1 })
-      .toArray(),
-  ]);
-  return {
-    customers,
-    skus,
-    history: docs.map((d) => ({
-      customer: d.customer,
-      month: d.month,
-      rows: d.rows.map((r) => ({ ...r, w: [...r.w] })),
-    })),
-  };
+  const { customers, skus } = await masterLists();
+  return { customers, skus };
 }
 
 // ---------------------------------------------------------------- save

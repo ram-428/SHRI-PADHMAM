@@ -807,7 +807,7 @@ export function MiniTable({
   children,
   footer,
 }: {
-  head: { label: string; align?: "right" }[];
+  head: { label: string; align?: "right"; className?: string }[];
   children: ReactNode;
   footer?: ReactNode;
 }) {
@@ -820,8 +820,9 @@ export function MiniTable({
               <th
                 key={h.label}
                 className={cn(
-                  "border-border border-b px-3 py-2 font-semibold whitespace-nowrap",
-                  h.align === "right" ? "text-right" : "text-left",
+                  "border-border border-b px-3 py-2 text-left font-semibold whitespace-nowrap",
+                  h.align === "right" && "text-right",
+                  h.className,
                 )}
               >
                 {h.label}

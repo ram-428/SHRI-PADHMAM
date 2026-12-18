@@ -9,7 +9,6 @@ export type IndentStatus = "Draft" | "Submitted";
 /** The four monthly quantities, relative to the firm month: previous, firm, forecast 1, forecast 2. */
 export const QTY_KEYS = ["past", "firm", "f1", "f2"] as const;
 export type QtyKey = (typeof QTY_KEYS)[number];
-export const QTY_OFFSETS = [-1, 0, 1, 2] as const;
 export const WEEK_COUNT = 4;
 
 export interface IndentRow {
@@ -51,17 +50,9 @@ export interface IndentSku {
   uom: string;
 }
 
-/** Submitted indents, used to pre-fill a new entry from earlier demand of the same customer. */
-export interface IndentHistoryEntry {
-  customer: string;
-  month: string;
-  rows: IndentRow[];
-}
-
 export interface IndentEntryContext {
   customers: IndentCustomer[];
   skus: IndentSku[];
-  history: IndentHistoryEntry[];
 }
 
 export const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -91,40 +82,4 @@ export const sumOf = (values: readonly number[]) =>
 export function splitWeeks(total: number): number[] {
   const each = Math.floor(total / WEEK_COUNT);
   return [each, each, each, total - each * (WEEK_COUNT - 1)];
-}
-
-/**
- * Starting rows for a new entry. If this customer already has a submitted indent for the
- * month, the latest one is the starting point; otherwise each SKU the customer has demand
- * for in the surrounding months is pre-filled from the latest entry of each of those months.
- */
-export function initialRows(
-  history: readonly IndentHistoryEntry[],
-  customer: string,
-  month: string,
-): IndentRow[] {
-  const mine = history.filter((h) => h.customer === customer);
-  const sameMonth = mine.filter((h) => h.month === month).at(-1);
-  if (sameMonth) return sameMonth.rows.map((r) => ({ ...r, w: [...r.w] }));
-
-  // Latest quantity known for (sku, calendar month): entry month + offset index → month.
-  const known = (sku: string, target: string): number | null => {
-    let found: number | null = null;
-    for (const h of mine) {
-      const row = h.rows.find((r) => r.sku === sku);
-      if (!row) continue;
-      QTY_KEYS.forEach((key, i) => {
-        if (shiftMonth(h.month, QTY_OFFSETS[i]!) === target) found = row[key];
-      });
-    }
-    return found;
-  };
-  const skus = [...new Set(mine.flatMap((h) => h.rows.map((r) => r.sku)))];
-  return skus.flatMap((sku) => {
-    const [past, firm, f1, f2] = QTY_OFFSETS.map((o) => known(sku, shiftMonth(month, o)));
-    if (past === null && firm === null && f1 === null && f2 === null) return [];
-    return [
-      { sku, past: past ?? 0, firm: firm ?? 0, f1: f1 ?? 0, f2: f2 ?? 0, w: splitWeeks(firm ?? 0) },
-    ];
-  });
 }

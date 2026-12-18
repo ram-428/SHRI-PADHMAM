@@ -20,7 +20,6 @@ import { saveIndentAction } from "../actions";
 import {
   MONTH_PATTERN,
   QTY_KEYS,
-  initialRows,
   monthLabel,
   shiftMonth,
   splitWeeks,
@@ -70,9 +69,7 @@ export function IndentEntry({
   const [customer, setCustomer] = useState(detail?.customer ?? start.customer ?? "");
   const [month, setMonth] = useState(detail?.month ?? start.month);
   const [remarks, setRemarks] = useState(detail?.remarks ?? "");
-  const [rows, setRows] = useState<IndentRow[]>(
-    () => detail?.rows ?? initialRows(context.history, start.customer, start.month),
-  );
+  const [rows, setRows] = useState<IndentRow[]>(() => detail?.rows ?? []);
   const [dirty, setDirty] = useState(false);
   const [addSku, setAddSku] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -97,21 +94,10 @@ export function IndentEntry({
     setDirty(true);
   }
 
-  /** Changing customer or month on a new entry re-fills the rows from that customer's earlier demand. */
   function changeCustomerOrMonth(nextCustomer: string, nextMonth: string) {
-    if (isNew && MONTH_PATTERN.test(nextMonth) && nextCustomer) {
-      if (
-        dirty &&
-        !window.confirm(
-          "Changing the customer or month replaces the quantities you have entered. Continue?",
-        )
-      )
-        return;
-      setRows(initialRows(context.history, nextCustomer, nextMonth));
-      setDirty(false);
-    } else setDirty(true);
     setCustomer(nextCustomer);
     setMonth(nextMonth);
+    setDirty(true);
   }
 
   function setQty(sku: string, key: QtyKey, raw: string) {
@@ -193,7 +179,7 @@ export function IndentEntry({
 
   const qtyInput = (r: IndentRow, key: QtyKey) => (
     <Input
-      className="h-9 min-w-24 text-right tabular-nums"
+      className="h-9 w-full text-right tabular-nums"
       inputMode="numeric"
       placeholder="0"
       aria-label={`${nameOf(r.sku)} ${key}`}
@@ -278,23 +264,44 @@ export function IndentEntry({
       </Card>
 
       <Card className="space-y-3 p-4 sm:p-5">
-        <div>
-          <h2 className="text-sm font-semibold">A. Monthly customer requirements</h2>
-          <p className="text-muted-foreground text-xs">
-            Previous, firm and forecast quantities for each SKU. Earlier entries are kept; revisions
-            are identified automatically.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">A. Monthly customer requirements</h2>
+            <p className="text-muted-foreground text-xs">
+              Add each finished-goods SKU, then enter the previous, firm and forecast quantities.
+              Nothing is copied from an earlier indent.
+            </p>
+          </div>
+          {readOnly ? null : (
+            <div className="ml-auto flex max-w-full items-center gap-2">
+              <SearchSelect
+                fitText
+                value={addSku}
+                onChange={setAddSku}
+                ariaLabel="SKU to add"
+                placeholder="Search a finished-goods SKU…"
+                options={context.skus
+                  .filter((s) => !rows.some((r) => r.sku === s.id))
+                  .map((s) => ({ value: s.id, label: s.name }))}
+              />
+              <Button variant="outline" onClick={addRow} disabled={!addSku}>
+                <PlusIcon className="size-4" aria-hidden="true" />
+                Add SKU
+              </Button>
+            </div>
+          )}
         </div>
         <MiniTable
           head={[
-            { label: "S.No." },
-            { label: "SKU Code" },
+            { label: "S.No.", className: "w-14" },
+            { label: "SKU Code", className: "w-28" },
             { label: "Product / UOM" },
             ...offsets.map((o, i) => ({
               label: `${["Previous", "Firm", "Forecast 1", "Forecast 2"][i]} · ${monthOk ? monthLabel(shiftMonth(month, o)) : "—"}`,
               align: "right" as const,
+              className: "w-40",
             })),
-            ...(readOnly ? [] : [{ label: "" }]),
+            ...(readOnly ? [] : [{ label: "", className: "w-12" }]),
           ]}
           footer={
             <tr>
@@ -311,7 +318,7 @@ export function IndentEntry({
           {rows.length === 0 ? (
             <tr>
               <td colSpan={readOnly ? 7 : 8} className="text-muted-foreground">
-                No SKUs yet. {readOnly ? "" : "Choose a SKU below and click Add SKU."}
+                No SKUs yet. {readOnly ? "" : "Choose a SKU above and click Add SKU."}
               </td>
             </tr>
           ) : (
@@ -349,25 +356,6 @@ export function IndentEntry({
             ))
           )}
         </MiniTable>
-        {readOnly ? null : (
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="w-full max-w-sm">
-              <SearchSelect
-                value={addSku}
-                onChange={setAddSku}
-                ariaLabel="SKU to add"
-                placeholder="Search a finished-goods SKU…"
-                options={context.skus
-                  .filter((s) => !rows.some((r) => r.sku === s.id))
-                  .map((s) => ({ value: s.id, label: s.name }))}
-              />
-            </div>
-            <Button variant="outline" onClick={addRow} disabled={!addSku}>
-              <PlusIcon className="size-4" aria-hidden="true" />
-              Add SKU
-            </Button>
-          </div>
-        )}
       </Card>
 
       <Card className="space-y-3 p-4 sm:p-5">
@@ -380,16 +368,16 @@ export function IndentEntry({
         </div>
         <MiniTable
           head={[
-            { label: "S.No." },
-            { label: "SKU Code" },
+            { label: "S.No.", className: "w-14" },
+            { label: "SKU Code", className: "w-28" },
             { label: "Product / UOM" },
-            { label: "Firm Qty", align: "right" },
-            { label: "Week 1", align: "right" },
-            { label: "Week 2", align: "right" },
-            { label: "Week 3", align: "right" },
-            { label: "Week 4", align: "right" },
-            { label: "Weekly Total", align: "right" },
-            { label: "Balance", align: "right" },
+            { label: "Firm Qty", align: "right", className: "w-28" },
+            { label: "Week 1", align: "right", className: "w-28" },
+            { label: "Week 2", align: "right", className: "w-28" },
+            { label: "Week 3", align: "right", className: "w-28" },
+            { label: "Week 4", align: "right", className: "w-28" },
+            { label: "Weekly Total", align: "right", className: "w-28" },
+            { label: "Balance", align: "right", className: "w-28" },
           ]}
           footer={
             <tr>
@@ -430,7 +418,7 @@ export function IndentEntry({
                         viewQty(r.w[w] ?? 0)
                       ) : (
                         <Input
-                          className="h-9 min-w-20 text-right tabular-nums"
+                          className="h-9 w-full text-right tabular-nums"
                           inputMode="numeric"
                           placeholder="0"
                           aria-label={`${nameOf(r.sku)} week ${w + 1}`}

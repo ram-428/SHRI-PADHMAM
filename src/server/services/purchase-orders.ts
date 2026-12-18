@@ -13,6 +13,7 @@ import {
   needsReason,
   orderTotal,
   paymentTerm,
+  supplierTerms,
   type PoAction,
   type PoContext,
   type PoDetail,
@@ -151,6 +152,7 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
           priceHistory: line.priceHistory ?? [],
         });
       }
+      const payment = paymentTerm(text(s.paymentType), text(s.creditDays), text(s.advancePercent));
       return {
         id: s.id,
         party: party(s.id, text(s.name), {
@@ -163,11 +165,8 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
           gst: s.gst,
           phone: s.primaryPhone,
         }),
-        paymentTerm: paymentTerm(
-          text(s.paymentType),
-          text(s.creditDays),
-          text(s.advancePercent),
-        ),
+        paymentTerm: payment,
+        terms: supplierTerms(s, payment),
         items: [...mapped.values()],
       };
     });

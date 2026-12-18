@@ -4,6 +4,8 @@
  * storage) and the screens.
  */
 
+import { SUPPLIER_TERMS } from "@/features/masters/definitions";
+
 export const PO_STATUSES = [
   "Draft",
   "Pending Approval",
@@ -126,6 +128,8 @@ export interface PoSupplier {
   party: PoParty;
   /** The payment row of the terms, from the Supplier Master. */
   paymentTerm: PoTerm;
+  /** The supplier's Terms and Conditions as printed on its orders (payment line included). */
+  terms: PoTerm[];
   items: PoSupplierItem[];
 }
 
@@ -233,29 +237,25 @@ export function priceOn(mapped: PoPrice, date: string): string {
 /** The payment row is titled by how the supplier is paid. */
 export const PAYMENT_TITLES: readonly string[] = ["Credit Days", "Payment Terms"];
 
-const STANDARD_TERMS: readonly PoTerm[] = [
-  {
-    title: "Quality",
-    text: "i) Material should be free from dust/rust\nii) Online rejection shall be reported time to time and the rejected materials will be returned back to you duly invoiced",
-  },
-  { title: "Packing", text: "As per the standard packaging, cost included in the basic price" },
-  { title: "Forwarding", text: "As per INCO Terms agreed - Exw/FCA" },
-  { title: "Delivery", text: "To the shipping address" },
-  { title: "Insurance", text: "By Us" },
-  { title: "Freight", text: "Courier charges extra at actuals, shall be included in the invoice" },
-  { title: "GST", text: "18%" },
-  { title: "Credit Days", text: "30 Days from the date of Invoice" },
-  {
-    title: "Documents",
-    text: "Invoice Cum Delivery Challan - Triplicate copies should be sent along with the consignment\nPack List - Should be sent along with the consignment\nCertificate of Analysis/Test Report - Should be sent along with the consignment",
-  },
-  {
-    title: "Validity",
-    text: "The Buyer reserves the right to cancel or amend this order or any part thereof without assigning any reason at any time.",
-  },
-];
+/**
+ * The terms of a purchase order from a supplier's Terms and Conditions (the Supplier Master;
+ * a term the supplier does not have yet falls back to the standard wording). Blank terms are
+ * left out, and `payment` is the Credit Days / Payment Terms line that follows GST.
+ */
+export function supplierTerms(source: Record<string, unknown>, payment: PoTerm): PoTerm[] {
+  const rows: PoTerm[] = [];
+  for (const t of SUPPLIER_TERMS) {
+    const value = source[t.key];
+    const textValue = (typeof value === "string" ? value : t.default).trim();
+    if (textValue) rows.push({ title: t.title, text: textValue });
+    if (t.key === "termGst") rows.push(payment);
+  }
+  return rows;
+}
 
-export const standardTerms = (): PoTerm[] => STANDARD_TERMS.map((t) => ({ ...t }));
+/** The standard terms, for an order whose supplier is not chosen yet. */
+export const standardTerms = (): PoTerm[] =>
+  supplierTerms({}, paymentTerm("Credit / Delayed Payment", "30", ""));
 
 export function paymentTerm(type: string, creditDays: string, advancePercent: string): PoTerm {
   if (type === "Advance Payment")

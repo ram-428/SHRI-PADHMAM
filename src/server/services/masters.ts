@@ -9,6 +9,8 @@ import {
   ERP_DOCUMENTS,
   decimalPlaces,
   uomDecimals,
+  isBomParent,
+  isFinishedGoods,
   numberingYear,
   INDIAN_STATES,
   type BomLine,
@@ -240,7 +242,12 @@ function checkFields(
 function values(slug: MasterSlug, input: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const field of MASTER_DEFS[slug].fields)
-    out[field.key] = field.type === "india" ? "India" : text(input[field.key]);
+    out[field.key] =
+      field.type === "india"
+        ? "India"
+        : input[field.key] === undefined && field.default !== undefined
+          ? field.default
+          : text(input[field.key]);
   return out;
 }
 
@@ -505,7 +512,7 @@ async function validateItem(id: string, vals: Record<string, unknown>) {
       );
   }
   // MRP applies to finished goods only. SAP FER Code is kept for every category.
-  if (vals.type !== "Finished Goods") vals.mrp = "";
+  if (!isFinishedGoods(vals.type)) vals.mrp = "";
   if (vals.fer && items.some((x) => x.id !== id && x.fer === vals.fer))
     fail("SAP FER Code already exists.");
   // An item with characteristics must stay in a category that carries specifications.
@@ -597,17 +604,33 @@ async function validateSupplierMap(
   const lines = ((input.lines ?? []) as SupplierLine[]).map((l) => ({
     item: text(l.item),
     lead: text(l.lead),
+    moq: text(l.moq),
     price: text(l.price),
     effectiveFrom: text(l.effectiveFrom),
   }));
   if (!lines.length) fail("Add at least one item in the child table.");
   const itemNames = new Map(items.map((i) => [i.id, text(i.name)]));
+  const itemById = new Map(items.map((i) => [i.id, i]));
   if (lines.some((l) => !itemNames.has(l.item)))
     fail("Every row needs an item from the Item Master.");
   if (new Set(lines.map((l) => l.item)).size !== lines.length)
     fail("An item can appear only once per supplier.");
   if (lines.some((l) => l.lead === "" || !Number.isInteger(Number(l.lead)) || Number(l.lead) < 0))
     fail("Each item needs a valid lead time in whole days.");
+  const uomList = (await all("uoms")).map((u) => ({
+    symbol: text(u.symbol),
+    decimals: Number(u.decimals ?? 3),
+  }));
+  for (const l of lines) {
+    const name = itemNames.get(l.item) ?? l.item;
+    if (!(Number(l.moq) > 0)) fail(`Enter an MOQ greater than zero for ${name}.`);
+    const uom = text(itemById.get(l.item)?.uom);
+    const dp = uomDecimals(uomList, uom);
+    if (decimalPlaces(l.moq) > dp)
+      fail(
+        `${name}: ${uom || "this UOM"} allows ${dp === 0 ? "whole numbers only" : `at most ${dp} decimal place${dp === 1 ? "" : "s"}`} for MOQ (entered ${l.moq}).`,
+      );
+  }
   const prior = new Map(((existing?.lines ?? []) as SupplierLine[]).map((l) => [l.item, l]));
   const saved = lines.map((l) => {
     if (l.price !== "") {
@@ -643,7 +666,7 @@ async function validateBom(id: string, vals: Record<string, unknown>, input: Sav
   if (!(Number(vals.qty) > 0)) fail("BOM Quantity must be greater than zero.");
   const [items, boms] = await Promise.all([all("items"), all("boms")]);
   const parent = items.find((i) => i.id === vals.parent);
-  if (!parent || parent.type !== vals.type)
+  if (!parent || !isBomParent(parent.type, vals.type))
     fail("Choose a Product / Semi-Finished Item of the selected Item Type.");
   if (
     input.active &&
@@ -905,10 +928,10 @@ export async function getErpMasterOptions(): Promise<
   const live = (rows: MasterRecord[]) => rows.filter((r) => r.active !== false);
   return {
     materials: live(items)
-      .filter((i) => i.type !== "Finished Goods")
+      .filter((i) => !isFinishedGoods(i.type))
       .map(label),
     skus: live(items)
-      .filter((i) => i.type === "Finished Goods")
+      .filter((i) => isFinishedGoods(i.type))
       .map(label),
     customers: live(customers).map(label),
     suppliers: live(suppliers).map(label),
