@@ -58,6 +58,8 @@ export interface MasterField {
   readonly label: string;
   readonly type: FieldType;
   readonly required?: boolean;
+  /** Value a new record starts with (and a record saved without this field gets). */
+  readonly default?: string;
 }
 
 export interface MasterDef {
@@ -77,6 +79,55 @@ const f = (
   type: FieldType = "text",
   required = false,
 ): MasterField => ({ key, label, type, required });
+
+/**
+ * The terms and conditions printed on a supplier's purchase orders, in printed order. The
+ * "Credit Days" / "Payment Terms" line follows GST and comes from the supplier's Payment Terms.
+ */
+export const SUPPLIER_TERMS: readonly {
+  readonly key: string;
+  readonly title: string;
+  readonly type: "text" | "textarea";
+  readonly default: string;
+}[] = [
+  {
+    key: "termQuality",
+    title: "Quality",
+    type: "textarea",
+    default:
+      "i) Material should be free from dust/rust\nii) Online rejection shall be reported time to time and the rejected materials will be returned back to you duly invoiced",
+  },
+  {
+    key: "termPacking",
+    title: "Packing",
+    type: "text",
+    default: "As per the standard packaging, cost included in the basic price",
+  },
+  { key: "termForwarding", title: "Forwarding", type: "text", default: "As per INCO Terms agreed - Exw/FCA" },
+  { key: "termDelivery", title: "Delivery", type: "text", default: "To the shipping address" },
+  { key: "termInsurance", title: "Insurance", type: "text", default: "By Us" },
+  {
+    key: "termFreight",
+    title: "Freight",
+    type: "text",
+    default: "Courier charges extra at actuals, shall be included in the invoice",
+  },
+  { key: "termGst", title: "GST", type: "text", default: "18%" },
+  {
+    key: "termDocuments",
+    title: "Documents",
+    type: "textarea",
+    default:
+      "Invoice Cum Delivery Challan - Triplicate copies should be sent along with the consignment\nPack List - Should be sent along with the consignment\nCertificate of Analysis/Test Report - Should be sent along with the consignment",
+  },
+  {
+    key: "termValidity",
+    title: "Validity",
+    type: "textarea",
+    default:
+      "The Buyer reserves the right to cancel or amend this order or any part thereof without assigning any reason at any time.",
+  },
+];
 
 const address = (prefix: string, title: string, required: boolean): MasterField[] => [
   f(`${prefix}Address1`, `${title}Address – Line 1`, "text", required),
@@ -176,9 +227,12 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
       f("advancePercent", "Advance Payment (%)", "number"),
       ...address("corp", "Corporate ", true),
       ...address("factory", "Factory ", true),
+      ...SUPPLIER_TERMS.map(
+        (t): MasterField => ({ key: t.key, label: t.title, type: t.type, default: t.default }),
+      ),
     ],
     cols: ["id", "name", "primaryName", "paymentType"],
-    note: "Supplier contact details and payment terms are maintained here. Corporate Address and Factory Address are recorded separately using the Indian address format.",
+    note: "Supplier contact details and payment terms are maintained here. Corporate Address and Factory Address are recorded separately using the Indian address format. Terms and Conditions start with the standard wording and are printed on this supplier's purchase orders, with the payment line taken from Payment Terms.",
   },
   "item-categories": {
     slug: "item-categories",
@@ -229,7 +283,7 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     prefix: "SIM",
     fields: [f("supplier", "Supplier", "ref:suppliers", true)],
     cols: ["id", "supplier"],
-    note: "One supplier header can contain many item rows, each with its own lead time and dated purchase price. Historical supplier-item prices are retained. The same item can be mapped to multiple suppliers.",
+    note: "One supplier header can contain many item rows, each with its own lead time, minimum order quantity (MOQ) and dated purchase price. Historical supplier-item prices are retained. The same item can be mapped to multiple suppliers.",
   },
   customers: {
     slug: "customers",
@@ -377,6 +431,19 @@ export const ERP_DOCUMENTS: readonly (readonly [string, string])[] = [
   ["DC", "Dispatch · Delivery Challan"],
 ];
 
+/**
+ * Whether an item category is finished goods. The standard name is "Finished Goods"; a
+ * company may have named it "Product" or "Finished Products" in its Item Category Master.
+ */
+export const isFinishedGoods = (category: unknown): boolean =>
+  ["finished goods", "finished products", "product"].includes(
+    String(category ?? "").trim().toLowerCase(),
+  );
+
+/** Whether an item of `category` can be the parent of a BOM with this Item Type. */
+export const isBomParent = (category: unknown, bomType: unknown): boolean =>
+  bomType === "Finished Goods" ? isFinishedGoods(category) : category === bomType;
+
 /** Default QC-characteristics setting for categories created before the setting existed (prototype rule). */
 export const SPEC_APPLICABLE = [
   "Raw Material",
@@ -422,6 +489,8 @@ export interface PriceHistory {
 export interface SupplierLine {
   item: string;
   lead: string;
+  /** Minimum order quantity, in the item's UOM. */
+  moq: string;
   price: string;
   effectiveFrom: string;
   priceHistory: PriceHistory[];

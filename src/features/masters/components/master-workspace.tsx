@@ -68,6 +68,8 @@ import {
   MASTER_DEFS,
   decimalPlaces,
   uomDecimals,
+  isBomParent,
+  isFinishedGoods,
   type BomLine,
   type ComponentRow,
   type DependencyRow,
@@ -93,6 +95,7 @@ const text = (v: unknown) => String(v ?? "");
 const ADDRESS_HEADINGS: Readonly<Record<string, string>> = {
   "suppliers:corpAddress1": "Corporate Address",
   "suppliers:factoryAddress1": "Factory Address",
+  "suppliers:termQuality": "Terms and Conditions",
   "customers:address1": "Address",
 };
 
@@ -396,6 +399,7 @@ export function MasterWorkspace({
     for (const field of def.fields)
       values[field.key] = text(
         record?.[field.key] ??
+          field.default ??
           (field.type === "india"
             ? "India"
             : field.key === "accountType"
@@ -635,7 +639,7 @@ export function MasterWorkspace({
     </div>
   );
 
-  const isFg = v.type === "Finished Goods";
+  const isFg = isFinishedGoods(v.type);
   // Product Category appears only when the item's category has product families mapped to it.
   const hasFamilies = lookups.productCategories.some((c) => c.itemCategory === v.type && c.active);
   /** Item categories whose items may have QC characteristics (Item Category Master setting). */
@@ -797,7 +801,7 @@ export function MasterWorkspace({
     }
     if (t === "bomparent")
       options = lookups.items
-        .filter((i) => i.type === v.type && (i.active || i.id === value))
+        .filter((i) => isBomParent(i.type, v.type) && (i.active || i.id === value))
         .map((i) => ({ value: i.id, label: i.name }));
     if (options)
       return (
@@ -915,7 +919,7 @@ export function MasterWorkspace({
               return (
                 <Fragment key={field.key}>
                   {/* Section heading on its own full-width row, so the address fields stay aligned. */}
-                  {!viewing && ADDRESS_HEADINGS[`${slug}:${field.key}`] ? (
+                  {ADDRESS_HEADINGS[`${slug}:${field.key}`] ? (
                     <h3
                       className={cn(
                         "border-border col-span-full border-t text-sm font-semibold",
@@ -1391,7 +1395,7 @@ function ItemSpecs({ draft, lookups, readOnly, patch }: ChildProps) {
 
 function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
   const lines = draft.lines as SupplierLine[];
-  const [entry, setEntry] = useState({ item: "", lead: "", price: "", effectiveFrom: "" });
+  const [entry, setEntry] = useState({ item: "", lead: "", moq: "", price: "", effectiveFrom: "" });
   const [historyFor, setHistoryFor] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const choices = lookups.items.filter((i) => i.active && !lines.some((l) => l.item === i.id));
@@ -1402,11 +1406,14 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
     if (!entry.item) return setErr("Select an item.");
     if (entry.lead === "" || !Number.isInteger(Number(entry.lead)) || Number(entry.lead) < 0)
       return setErr("Enter a valid lead time in whole days.");
+    if (!entry.moq.trim()) return setErr("Enter an MOQ greater than zero.");
+    const moqMessage = quantityIssue(entry.moq, item(entry.item)?.uom, lookups.uoms);
+    if (moqMessage) return setErr(moqMessage);
     if ((entry.price !== "") !== (entry.effectiveFrom !== ""))
       return setErr("Enter the price and its Effective From date together.");
     setErr(null);
-    patch({ lines: [...lines, { ...entry, priceHistory: [] }] });
-    setEntry({ item: "", lead: "", price: "", effectiveFrom: "" });
+    patch({ lines: [...lines, { ...entry, moq: entry.moq.trim(), priceHistory: [] }] });
+    setEntry({ item: "", lead: "", moq: "", price: "", effectiveFrom: "" });
   }
   const history = historyFor !== null ? lines[historyFor] : null;
   return (
@@ -1417,7 +1424,7 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
         hint="Editable child table · price history kept per supplier-item"
       />
       {!readOnly ? (
-        <div className="grid items-end gap-3 md:grid-cols-[minmax(240px,2.5fr)_repeat(3,minmax(120px,1fr))_auto]">
+        <div className="grid items-end gap-3 md:grid-cols-[minmax(220px,2.2fr)_repeat(4,minmax(110px,1fr))_auto]">
           <Field label="Item" required>
             <SearchSelect
               value={entry.item}
@@ -1433,6 +1440,27 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
               step={1}
               value={entry.lead}
               onChange={(e) => setEntry((x) => ({ ...x, lead: e.target.value }))}
+            />
+          </Field>
+          <Field
+            label="MOQ"
+            required
+            error={
+              entry.moq.trim()
+                ? quantityIssue(entry.moq, item(entry.item)?.uom, lookups.uoms)
+                : null
+            }
+          >
+            <Input
+              inputMode="decimal"
+              value={entry.moq}
+              aria-label="MOQ"
+              onChange={(e) =>
+                setEntry((x) => ({
+                  ...x,
+                  moq: limitDecimals(e.target.value, uomDecimals(lookups.uoms, item(x.item)?.uom)),
+                }))
+              }
             />
           </Field>
           <Field label="Unit Price (₹)">
@@ -1464,6 +1492,7 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
           "Item Name",
           "UOM",
           "Lead Time (Days)",
+          "MOQ",
           "Unit Price (₹)",
           "Effective From",
           "Price History",
@@ -1489,6 +1518,27 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
                   value={l.lead}
                   disabled={readOnly}
                   onChange={(e) => update(i, { lead: e.target.value })}
+                />
+              )}
+            </td>
+            <td className="px-3 py-2">
+              {readOnly ? (
+                <ViewText>{l.moq}</ViewText>
+              ) : (
+                <input
+                  aria-label="MOQ"
+                  className={cn(cellInput, "max-w-28")}
+                  inputMode="decimal"
+                  value={l.moq ?? ""}
+                  disabled={readOnly}
+                  onChange={(e) =>
+                    update(i, {
+                      moq: limitDecimals(
+                        e.target.value,
+                        uomDecimals(lookups.uoms, item(l.item)?.uom),
+                      ),
+                    })
+                  }
                 />
               )}
             </td>

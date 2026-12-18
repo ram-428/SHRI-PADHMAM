@@ -7,8 +7,11 @@ import {
   cleanNumber,
   deliverySchedule,
   orderTotal,
+  paymentTerm,
   pdfFileName,
   priceOn,
+  standardTerms,
+  supplierTerms,
   type PoContext,
 } from "@/features/purchase-orders/definitions";
 
@@ -78,6 +81,23 @@ describe("purchase order rules", () => {
     expect(pdfFileName("SPI-2627-160", "Liquitint Red (Make: X/Y)")).toBe(
       "SPI2627160_Liquitint Red (Make  X Y)",
     );
+  });
+
+  it("builds an order's terms from the supplier's, with the payment line after GST", () => {
+    expect(standardTerms().map((t) => t.title)).toEqual([
+      "Quality", "Packing", "Forwarding", "Delivery", "Insurance", "Freight", "GST", "Credit Days", "Documents", "Validity",
+    ]);
+    expect(standardTerms()[7]!.text).toBe("30 Days from the date of Invoice");
+    const own = supplierTerms(
+      { termPacking: "Drums", termInsurance: "  ", termGst: "5%" },
+      paymentTerm("Advance Payment", "", "50"),
+    );
+    expect(own.find((t) => t.title === "Packing")!.text).toBe("Drums");
+    expect(own.some((t) => t.title === "Insurance")).toBe(false);
+    expect(own[own.findIndex((t) => t.title === "GST") + 1]).toEqual({
+      title: "Payment Terms",
+      text: "50% advance payment",
+    });
   });
 
   it("lets only a number be typed as a quantity or price", () => {

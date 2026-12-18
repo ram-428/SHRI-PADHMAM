@@ -383,8 +383,8 @@ export async function seedMastersOnce(col: Collections): Promise<void> {
       id: "SIM0001",
       supplier: "SUP0001",
       lines: [
-        { item: "ITM0028", lead: "7", price: "", effectiveFrom: "", priceHistory: [] },
-        { item: "ITM0029", lead: "15", price: "", effectiveFrom: "", priceHistory: [] },
+        { item: "ITM0028", lead: "7", moq: "1", price: "", effectiveFrom: "", priceHistory: [] },
+        { item: "ITM0029", lead: "15", moq: "1", price: "", effectiveFrom: "", priceHistory: [] },
       ],
     },
   ]);

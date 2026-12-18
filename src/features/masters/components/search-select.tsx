@@ -27,6 +27,8 @@ interface SearchSelectProps {
   disabled?: boolean;
   ariaLabel?: string;
   id?: string;
+  /** Grow and shrink with the placeholder or the text in the field. */
+  fitText?: boolean;
 }
 
 /**
@@ -41,6 +43,7 @@ export function SearchSelect({
   disabled,
   ariaLabel,
   id,
+  fitText = false,
 }: SearchSelectProps) {
   const current = options.find((o) => o.value === value)?.label ?? "";
   const [query, setQuery] = useState<string | null>(null);
@@ -127,7 +130,7 @@ export function SearchSelect({
   return (
     <div
       ref={wrapper}
-      className="relative w-full min-w-0"
+      className={cn("relative min-w-0", fitText ? "w-max max-w-full" : "w-full")}
       onBlur={(e) => {
         if (!wrapper.current?.contains(e.relatedTarget as Node | null)) close();
       }}
@@ -177,7 +180,10 @@ export function SearchSelect({
             if (pick) choose(pick.value);
           }
         }}
-        className="border-input bg-surface text-foreground hover:border-ring/40 focus-visible:border-ring focus-visible:ring-ring/25 disabled:bg-muted flex h-10 w-full rounded-sm border py-1 pr-9 pl-3 text-sm shadow-xs transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70"
+        className={cn(
+          "border-input bg-surface text-foreground hover:border-ring/40 focus-visible:border-ring focus-visible:ring-ring/25 disabled:bg-muted flex h-10 rounded-sm border py-1 pr-9 pl-3 text-sm shadow-xs transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70",
+          fitText ? "w-auto max-w-full min-w-32 [field-sizing:content]" : "w-full",
+        )}
       />
       <ChevronDownIcon
         className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
@@ -189,7 +195,7 @@ export function SearchSelect({
               ref={listRef}
               id={listId}
               role="listbox"
-              style={place.style}
+              style={fitText ? { ...place.style, minWidth: "18rem" } : place.style}
               onMouseDown={(e) => e.preventDefault()}
               className="border-border bg-surface z-[100] overflow-auto rounded-lg border shadow-lg"
             >

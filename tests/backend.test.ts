@@ -663,6 +663,57 @@ describe("masters (prototype v13)", () => {
     ).toContain("ODOUR");
   });
 
+  it("Supplier Master: Terms and Conditions start with the standard wording", async () => {
+    await signInAs("admin@test.local", "Admin#Pass2026");
+    const base = {
+      primaryName: "Ravi",
+      primaryPhone: "9876543210",
+      primaryEmail: "ravi@test.local",
+      paymentType: "Credit / Delayed Payment",
+      creditDays: "45",
+      corpAddress1: "1 Main Rd",
+      corpCity: "Hosur",
+      corpState: "Tamil Nadu",
+      corpPincode: "635126",
+      factoryAddress1: "2 Main Rd",
+      factoryCity: "Hosur",
+      factoryState: "Tamil Nadu",
+      factoryPincode: "635126",
+    };
+    // Saved without any term: the standard wording is stored.
+    expect((await save({ slug: "suppliers", values: { ...base, name: "Terms Default Supplier" } })).success).toBe(true);
+    // Saved with its own: that is kept, and a cleared term stays blank.
+    expect(
+      (
+        await save({
+          slug: "suppliers",
+          values: { ...base, name: "Terms Own Supplier", termGst: "5%", termInsurance: "" },
+        })
+      ).success,
+    ).toBe(true);
+    const { listMaster } = await import("@/server/services/masters");
+    const suppliers = await listMaster("suppliers");
+    const standard = suppliers.find((s) => s.name === "Terms Default Supplier")!;
+    const own = suppliers.find((s) => s.name === "Terms Own Supplier")!;
+    expect(standard.termGst).toBe("18%");
+    expect(standard.termInsurance).toBe("By Us");
+    expect(own.termGst).toBe("5%");
+    expect(own.termInsurance).toBe("");
+
+    // The purchase order takes them, with the payment line after GST and blank terms left out.
+    const { supplierTerms, paymentTerm } = await import("@/features/purchase-orders/definitions");
+    const terms = (s: Record<string, unknown>) =>
+      supplierTerms(s, paymentTerm(String(s.paymentType), String(s.creditDays), "")).map((t) => `${t.title}: ${t.text}`);
+    expect(terms(standard).slice(5, 9)).toEqual([
+      "Freight: Courier charges extra at actuals, shall be included in the invoice",
+      "GST: 18%",
+      "Credit Days: 45 Days from the date of Invoice",
+      expect.stringMatching(/^Documents: Invoice Cum Delivery Challan/),
+    ]);
+    expect(terms(own).some((t) => t.startsWith("Insurance"))).toBe(false);
+    expect(terms(own)).toContain("GST: 5%");
+  });
+
   it("bug fixes: phone length, QC setting per item category, BOM decimals per UOM", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     // 3. Phone numbers: 10–15 digits (optional +).
@@ -839,16 +890,17 @@ describe("masters (prototype v13)", () => {
       slug: "supplier-maps" as const,
       id: "SIM0001",
       values: { supplier: "SUP0001" },
-      lines: [{ item: "ITM0028", lead: "7", price, effectiveFrom }],
+      lines: [{ item: "ITM0028", lead: "7", moq: "10", price, effectiveFrom }],
     });
     expect((await save(line("50", "2026-01-01"))).success).toBe(true);
     expect(errorOf(await save(line("55", "2025-12-01")))).toMatch(/later than the previous date/);
     expect((await save(line("55", "2026-06-01"))).success).toBe(true);
     const { listMaster } = await import("@/server/services/masters");
     const map = (await listMaster("supplier-maps")).find((m) => m.id === "SIM0001")!;
-    expect((map.lines as { priceHistory: unknown[] }[])[0]!.priceHistory).toEqual([
-      { price: "50", effectiveFrom: "2026-01-01", effectiveTo: "2026-06-01" },
-    ]);
+    expect((map.lines as { moq: string; priceHistory: unknown[] }[])[0]).toMatchObject({
+      moq: "10",
+      priceHistory: [{ price: "50", effectiveFrom: "2026-01-01", effectiveTo: "2026-06-01" }],
+    });
   });
 
   it("Company and Branch masters write the same records as Settings and user assignment", async () => {

@@ -88,6 +88,8 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
   const [despatchMode, setDespatchMode] = useState(detail?.despatchMode ?? "");
   const [deliveryNote, setDeliveryNote] = useState(detail?.deliveryNote ?? "");
   const [editingTerms, setEditingTerms] = useState(false);
+  // Terms typed on this order are kept when another supplier is chosen.
+  const [termsEdited, setTermsEdited] = useState(Boolean(detail));
   const [preview, setPreview] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,7 +123,10 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
     );
     if (next)
       setTerms((current) =>
-        current.map((t) => (PAYMENT_TITLES.includes(t.title) ? next.paymentTerm : t)),
+        // The supplier's own Terms and Conditions, unless this order's terms were edited.
+        termsEdited
+          ? current.map((t) => (PAYMENT_TITLES.includes(t.title) ? next.paymentTerm : t))
+          : next.terms,
       );
     setDirty(true);
   }
@@ -485,12 +490,13 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
                     aria-label={t.title}
                     className="min-h-14"
                     value={t.text}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setTermsEdited(true);
                       change(
                         setTerms,
                         terms.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)),
-                      )
-                    }
+                      );
+                    }}
                   />
                 ) : (
                   t.text || "—"

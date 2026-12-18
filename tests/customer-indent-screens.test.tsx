@@ -33,7 +33,6 @@ const context: IndentEntryContext = {
     { id: "ITM0001", name: "MM FC Lmn 1000ml", uom: "Case" },
     { id: "ITM0002", name: "MM FC Flrl 1000ml", uom: "Case" },
   ],
-  history: [],
 };
 const start = { customer: "CUS0001", month: "2026-12" };
 const entry = (props: Partial<React.ComponentProps<typeof IndentEntry>> = {}) =>
@@ -57,9 +56,16 @@ async function addSku(name: string) {
 }
 
 describe("Indent Entry", () => {
+  it("starts with no SKU lines after a customer is chosen", () => {
+    entry();
+    expect(screen.getAllByText(/No SKUs yet/).length).toBeGreaterThan(0);
+    expect(screen.queryByText("ITM0001")).toBeNull();
+  });
+
   it("splits the firm quantity over the weeks and checks the balance", async () => {
     entry();
     await addSku("MM FC Lmn 1000ml");
+    expect(screen.getAllByText("MM FC Lmn 1000ml / Case").length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("MM FC Lmn 1000ml firm"), { target: { value: "400" } });
     for (const w of [1, 2, 3, 4])
       expect((screen.getByLabelText(`MM FC Lmn 1000ml week ${w}`) as HTMLInputElement).value).toBe(
