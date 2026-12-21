@@ -15,12 +15,12 @@ import {
 import type { NavGroup, NavItem, NavLeaf } from "@/constants/navigation";
 import { cn } from "@/lib/utils";
 
-// Names only; a line under the name marks the hovered, open and current menu.
+// Names only; a line under the name marks the hovered, open, focused and current menu.
 const BASE =
-  "relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 py-2.5 text-[0.8125rem] font-medium whitespace-nowrap transition-colors outline-none after:absolute after:inset-x-2 after:bottom-1 after:h-0.5 after:rounded-full after:bg-[linear-gradient(90deg,var(--hdr-line-from),var(--hdr-line-to))] after:transition-transform focus-visible:ring-2 focus-visible:ring-ring/40 xl:px-4 xl:after:inset-x-4";
+  "relative flex shrink-0 cursor-pointer appearance-none items-center gap-1.5 border-0 bg-transparent px-2 py-2.5 text-[0.8125rem] font-medium whitespace-nowrap transition-colors outline-none after:absolute after:inset-x-2 after:bottom-1 after:h-0.5 after:rounded-full after:bg-[linear-gradient(90deg,var(--hdr-line-from),var(--hdr-line-to))] after:transition-transform xl:px-4 xl:after:inset-x-4";
 const IDLE =
-  "text-[color:var(--hdr-fg)] after:scale-x-0 hover:text-[color:var(--hdr-active-fg)] hover:after:scale-x-100 data-[state=open]:text-[color:var(--hdr-active-fg)] data-[state=open]:after:scale-x-100";
-const ACTIVE = "font-semibold text-[color:var(--hdr-active-fg)]";
+  "text-[color:var(--hdr-fg)] after:scale-x-0 hover:text-[color:var(--hdr-active-fg)] hover:after:scale-x-100 focus-visible:text-[color:var(--hdr-active-fg)] focus-visible:after:scale-x-100 data-[state=open]:text-[color:var(--hdr-active-fg)] data-[state=open]:after:scale-x-100";
+const ACTIVE = "font-semibold text-[color:var(--hdr-active-fg)] after:scale-x-100";
 
 function within(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
