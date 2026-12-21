@@ -6,6 +6,7 @@ import {
   CalendarIcon,
   CircleCheckIcon,
   CogIcon,
+  EyeIcon,
   GitBranchIcon,
   LayersIcon,
   PackageIcon,
@@ -1598,18 +1599,29 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
               )}
             </td>
             <td className="px-3 py-2">
-              <Button variant="ghost" size="sm" onClick={() => setHistoryFor(i)}>
-                View ({l.priceHistory?.length ?? 0})
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-primary hover:bg-primary/10 hover:text-primary gap-1.5"
+                aria-label={`View price history (${l.priceHistory?.length ?? 0})`}
+                title={`Price history (${l.priceHistory?.length ?? 0})`}
+                onClick={() => setHistoryFor(i)}
+              >
+                <EyeIcon className="size-4" aria-hidden="true" />
+                <span className="text-xs tabular-nums">{l.priceHistory?.length ?? 0}</span>
               </Button>
             </td>
             <td className="px-3 py-2">
               {!readOnly ? (
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="icon"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive size-8"
+                  aria-label={`Remove ${item(l.item)?.name ?? "item"}`}
+                  title="Remove"
                   onClick={() => patch({ lines: lines.filter((_, j) => j !== i) })}
                 >
-                  Remove
+                  <Trash2Icon className="size-4" />
                 </Button>
               ) : null}
             </td>
@@ -1626,7 +1638,7 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
             <strong>Price History · {item(history.item)?.name ?? history.item}</strong>
           </Notice>
           <Table
-            head={["Unit Price (₹)", "Effective From", "Effective To"]}
+            head={["Unit Price (₹)", "Effective From", "Effective To", "Updated By"]}
             empty="No prior price changes."
           >
             {(history.priceHistory ?? []).map((h, i) => (
@@ -1634,6 +1646,7 @@ function SupplierLines({ draft, lookups, readOnly, patch }: ChildProps) {
                 <td className="px-3 py-2 tabular-nums">{h.price}</td>
                 <td className="px-3 py-2">{formatDate(h.effectiveFrom)}</td>
                 <td className="px-3 py-2">{formatDate(h.effectiveTo)}</td>
+                <td className="px-3 py-2">{h.updatedBy || "—"}</td>
               </tr>
             ))}
           </Table>

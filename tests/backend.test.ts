@@ -899,7 +899,14 @@ describe("masters (prototype v13)", () => {
     const map = (await listMaster("supplier-maps")).find((m) => m.id === "SIM0001")!;
     expect((map.lines as { moq: string; priceHistory: unknown[] }[])[0]).toMatchObject({
       moq: "10",
-      priceHistory: [{ price: "50", effectiveFrom: "2026-01-01", effectiveTo: "2026-06-01" }],
+      priceHistory: [
+        {
+          price: "50",
+          effectiveFrom: "2026-01-01",
+          effectiveTo: "2026-06-01",
+          updatedBy: expect.stringMatching(/\S/), // the user who changed the price
+        },
+      ],
     });
   });
 
