@@ -16,7 +16,7 @@ export const PO_STATUSES = [
 ] as const;
 export type PoStatus = (typeof PO_STATUSES)[number];
 
-export const SHIP_CATEGORIES = ["Company", "Customer", "Subcontractor"] as const;
+export const SHIP_CATEGORIES = ["Company", "Subcontractor"] as const;
 export type ShipCategory = (typeof SHIP_CATEGORIES)[number];
 
 /** Vendor, Bill To, Ship To or issuer, as printed on the order. */
@@ -37,7 +37,14 @@ export interface PoParty {
 /** The party's address as one line, shown under its name in the order screens. */
 export const addressText = (p: PoParty | undefined) =>
   p
-    ? [p.address, p.city, p.state, p.pin, p.gst && `GSTIN: ${p.gst}`, p.phone && `Phone: ${p.phone}`]
+    ? [
+        p.address,
+        p.city,
+        p.state,
+        p.pin,
+        p.gst && `GSTIN: ${p.gst}`,
+        p.phone && `Phone: ${p.phone}`,
+      ]
         .filter(Boolean)
         .join(", ") || "No address recorded in the master."
     : "";
