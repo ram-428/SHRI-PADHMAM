@@ -219,14 +219,9 @@ export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: 
 
           <Card className="space-y-3 p-4 sm:p-5">
             <h2 className="text-sm font-semibold">Comments</h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Mode of Despatch">
-                <Input value={order.despatchMode || "—"} readOnly disabled />
-              </Field>
-              <Field label="Delivery Schedule (to reach us by)">
-                <Input value={order.deliveryNote || "—"} readOnly disabled />
-              </Field>
-            </div>
+            <Field label="Mode of Despatch" className="max-w-md">
+              <Input value={order.despatchMode || "—"} readOnly disabled />
+            </Field>
           </Card>
 
           <Card className="space-y-4 p-4 sm:p-5">

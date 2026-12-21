@@ -55,6 +55,7 @@ import {
 } from "@/components/mfg/kit";
 import { ActionIcons } from "@/components/tables/action-icons";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Card } from "@/components/ui/card";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
@@ -589,7 +590,7 @@ export function MasterWorkspace({
               <Button variant="outline" onClick={() => setDeleting(null)} disabled={pending}>
                 Cancel
               </Button>
-              <Button variant="destructive" onClick={confirmDelete} disabled={pending}>
+              <Button variant="destructive" onClick={confirmDelete} loading={pending}>
                 {pending ? "Deleting…" : "Delete"}
               </Button>
             </>
@@ -610,7 +611,21 @@ export function MasterWorkspace({
       ) : null}
     </div>
   );
-  if (!draft) return listView;
+  if (!draft) {
+    return (
+      <>
+        {pending ? (
+          <div className="bg-background/60 fixed inset-0 z-[70] flex items-center justify-center">
+            <div className="bg-card flex items-center gap-3 rounded-xl border px-5 py-4 shadow-lg">
+              <Spinner className="size-5" label="Deleting" />
+              <p className="text-sm font-medium">Deleting…</p>
+            </div>
+          </div>
+        ) : null}
+        {listView}
+      </>
+    );
+  }
 
   // ---------------------------------------------------------------- create / edit popup
   const v = draft.values;
@@ -845,8 +860,18 @@ export function MasterWorkspace({
       : field.label;
   const bomUnit = slug === "boms" ? lookups.items.find((i) => i.id === v.parent)?.uom : undefined;
 
+  const busyLabel = deleting ? "Deleting…" : draft?.id ? "Updating…" : "Creating…";
+
   return (
     <>
+      {pending ? (
+        <div className="bg-background/60 fixed inset-0 z-[70] flex items-center justify-center">
+          <div className="bg-card flex items-center gap-3 rounded-xl border px-5 py-4 shadow-lg">
+            <Spinner className="size-5" label={busyLabel} />
+            <p className="text-sm font-medium">{busyLabel}</p>
+          </div>
+        </div>
+      ) : null}
       {listView}
       <Modal
         open
@@ -867,8 +892,8 @@ export function MasterWorkspace({
               </Button>
             ) : null}
             {!readOnly ? (
-              <Button onClick={save} disabled={pending}>
-                {pending ? "Saving…" : "Save Master"}
+              <Button onClick={save} loading={pending}>
+                {pending ? (draft.id ? "Updating…" : "Creating…") : "Save Master"}
               </Button>
             ) : null}
           </>

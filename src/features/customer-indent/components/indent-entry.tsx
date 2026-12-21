@@ -60,6 +60,8 @@ export function IndentEntry({
 }: IndentEntryProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [saving, setSaving] = useState<null | "Draft" | "Submitted">(null);
+  const [leaving, setLeaving] = useState<null | "back" | "new" | "next">(null);
   const isNew = detail === null;
   const locked = detail?.status === "Submitted" && !canEdit;
   const [editing, setEditing] = useState(isNew || (mode === "edit" && !locked));
@@ -140,6 +142,7 @@ export function IndentEntry({
       return setError(
         "Weekly quantities must add up to the firm month quantity for every SKU before the indent can be submitted.",
       );
+    setSaving(status);
     startTransition(async () => {
       const result = await saveIndentAction({
         publicId: detail?.publicId ?? null,
@@ -157,6 +160,7 @@ export function IndentEntry({
           result.message;
         setError(message);
         toast.error(message);
+        setSaving(null);
         return;
       }
       toast.success(
@@ -172,9 +176,16 @@ export function IndentEntry({
     });
   }
 
-  function goNext(query: Record<string, string>) {
+  function goNext(query: Record<string, string>, kind: "new" | "next") {
     if (dirty && !window.confirm("You have unsaved changes. Leave this entry?")) return;
+    setLeaving(kind);
     router.push(entryHref(query));
+  }
+
+  function goBack() {
+    if (dirty && !window.confirm("You have unsaved changes. Leave this entry?")) return;
+    setLeaving("back");
+    router.push(ROUTES.CUSTOMER_INDENT);
   }
 
   const qtyInput = (r: IndentRow, key: QtyKey) => (
@@ -469,8 +480,8 @@ export function IndentEntry({
         <div className="flex flex-wrap justify-end gap-2">
           {readOnly ? (
             <>
-              <Button asChild variant="outline">
-                <Link href={ROUTES.CUSTOMER_INDENT}>Back to list</Link>
+              <Button variant="outline" loading={leaving === "back"} onClick={goBack}>
+                {leaving === "back" ? "Loading…" : "Back to list"}
               </Button>
               {detail && canEdit ? <Button onClick={() => setEditing(true)}>Edit</Button> : null}
               {detail && locked && canCreate ? (
@@ -483,23 +494,38 @@ export function IndentEntry({
             </>
           ) : (
             <>
-              <Button variant="outline" onClick={() => goNext({})} disabled={pending || !canCreate}>
-                New Indent
+              <Button
+                variant="outline"
+                loading={leaving === "new"}
+                onClick={() => goNext({}, "new")}
+                disabled={pending || !canCreate}
+              >
+                {leaving === "new" ? "Loading…" : "New Indent"}
               </Button>
               <Button
                 variant="outline"
+                loading={leaving === "next"}
                 onClick={() =>
-                  goNext({ customer, month: monthOk ? shiftMonth(month, 1) : start.month })
+                  goNext({ customer, month: monthOk ? shiftMonth(month, 1) : start.month }, "next")
                 }
                 disabled={pending || !canCreate || !customer}
               >
-                Next Month
+                {leaving === "next" ? "Loading…" : "Next Month"}
               </Button>
-              <Button variant="outline" onClick={() => save("Draft")} disabled={pending}>
-                {pending ? "Saving…" : "Save Draft"}
+              <Button
+                variant="outline"
+                loading={pending && saving === "Draft"}
+                onClick={() => save("Draft")}
+                disabled={pending}
+              >
+                {pending && saving === "Draft" ? "Updating…" : "Save Draft"}
               </Button>
-              <Button onClick={() => save("Submitted")} disabled={pending}>
-                Submit Indent
+              <Button
+                loading={pending && saving === "Submitted"}
+                onClick={() => save("Submitted")}
+                disabled={pending}
+              >
+                {pending && saving === "Submitted" ? "Creating…" : "Submit Indent"}
               </Button>
             </>
           )}

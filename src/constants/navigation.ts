@@ -1,3 +1,4 @@
+import { PERMISSIONS, type PermissionKey } from "@/constants/permissions";
 import { ROUTES } from "@/constants/routes";
 import { MENUS, erpHref, screensFor } from "@/features/erp";
 import { MASTER_DEFS, MASTER_GROUPS, masterHref } from "@/features/masters/definitions";
@@ -50,6 +51,8 @@ export interface NavLeaf {
   readonly matchHrefs?: readonly string[];
   /** Heading shown above this item when it starts a new section of a dropdown. */
   readonly section?: string;
+  /** View permission required to show this item. Untagged items stay hidden. */
+  readonly permission?: PermissionKey;
 }
 
 export interface NavGroup {
@@ -88,6 +91,7 @@ const ERP_GROUPS: NavGroup[] = MENUS.map((menu) => ({
             label: MASTER_DEFS[slug].title,
             href: masterHref(slug),
             icon: "costing-list",
+            permission: PERMISSIONS.MASTERS.VIEW,
             ...(i === 0 ? { section } : {}),
           })),
         )
@@ -111,6 +115,7 @@ const CUSTOMER_INDENT_GROUP: NavGroup = {
       label: "Manage Indents",
       href: ROUTES.CUSTOMER_INDENT,
       icon: "audit-logs",
+      permission: PERMISSIONS.CUSTOMER_INDENT.VIEW,
       matchHrefs: [ROUTES.CUSTOMER_INDENT_ENTRY],
     },
   ],
@@ -127,6 +132,7 @@ const PURCHASE_GROUP: NavGroup = {
       label: "Purchase Orders",
       href: ROUTES.PURCHASE_ORDERS,
       icon: "purchase",
+      permission: PERMISSIONS.PURCHASE_ORDER.VIEW,
     },
   ],
 };
@@ -135,7 +141,13 @@ const PURCHASE_GROUP: NavGroup = {
 const [MASTERS_GROUP, ...OTHER_ERP_GROUPS] = ERP_GROUPS;
 
 export const NAVIGATION: readonly NavItem[] = [
-  { kind: "link", label: "Dashboard", href: ROUTES.DASHBOARD, icon: "dashboard" },
+  {
+    kind: "link",
+    label: "Dashboard",
+    href: ROUTES.DASHBOARD,
+    icon: "dashboard",
+    permission: PERMISSIONS.DASHBOARD.VIEW,
+  },
   ...(MASTERS_GROUP ? [MASTERS_GROUP] : []),
   CUSTOMER_INDENT_GROUP,
   PURCHASE_GROUP,
@@ -146,13 +158,26 @@ export const NAVIGATION: readonly NavItem[] = [
     label: "Administration",
     icon: "administration",
     children: [
-      { kind: "link", label: "Users", href: ROUTES.USERS, icon: "users" },
-      { kind: "link", label: "Roles", href: ROUTES.ROLES, icon: "roles" },
+      {
+        kind: "link",
+        label: "Users",
+        href: ROUTES.USERS,
+        icon: "users",
+        permission: PERMISSIONS.USERS.VIEW,
+      },
+      {
+        kind: "link",
+        label: "Roles",
+        href: ROUTES.ROLES,
+        icon: "roles",
+        permission: PERMISSIONS.ROLES.VIEW,
+      },
       {
         kind: "link",
         label: "Role Permissions",
         href: ROUTES.ROLE_PERMISSIONS,
         icon: "permissions",
+        permission: PERMISSIONS.ROLE_PERMISSIONS.VIEW,
       },
     ],
   },
@@ -162,9 +187,27 @@ export const NAVIGATION: readonly NavItem[] = [
     label: "Settings",
     icon: "settings",
     children: [
-      { kind: "link", label: "General Settings", href: ROUTES.SETTINGS_GENERAL, icon: "settings" },
-      { kind: "link", label: "Profile", href: ROUTES.PROFILE, icon: "profile" },
-      { kind: "link", label: "Security", href: ROUTES.SETTINGS_SECURITY, icon: "security" },
+      {
+        kind: "link",
+        label: "General Settings",
+        href: ROUTES.SETTINGS_GENERAL,
+        icon: "settings",
+        permission: PERMISSIONS.SETTINGS.VIEW,
+      },
+      {
+        kind: "link",
+        label: "Profile",
+        href: ROUTES.PROFILE,
+        icon: "profile",
+        permission: PERMISSIONS.PROFILE.VIEW,
+      },
+      {
+        kind: "link",
+        label: "Security",
+        href: ROUTES.SETTINGS_SECURITY,
+        icon: "security",
+        permission: PERMISSIONS.SECURITY.VIEW,
+      },
     ],
   },
 ];
@@ -180,4 +223,62 @@ export function navigationLeaves(items: readonly NavItem[]): NavLeaf[] {
     }
   }
   return leaves;
+}
+
+function leafAllowed(leaf: NavLeaf, can: (permission: PermissionKey) => boolean): boolean {
+  return leaf.permission !== undefined && can(leaf.permission);
+}
+
+/** Keeps dropdown section headings when the first item of a section is hidden. */
+function visibleChildren(
+  children: readonly NavLeaf[],
+  can: (permission: PermissionKey) => boolean,
+): NavLeaf[] {
+  const kept: NavLeaf[] = [];
+  let section: string | undefined;
+  let keptSection: string | undefined;
+
+  for (const child of children) {
+    if (child.section) {
+      section = child.section;
+    }
+    if (!leafAllowed(child, can)) {
+      continue;
+    }
+    if (section && section !== keptSection) {
+      kept.push({ ...child, section });
+      keptSection = section;
+    } else if (child.section) {
+      const { section: _section, ...rest } = child;
+      kept.push(rest);
+    } else {
+      kept.push(child);
+    }
+  }
+
+  return kept;
+}
+
+/**
+ * Menu items the signed-in role may open. Groups with no remaining children
+ * are dropped, so unauthorized modules never appear in the header.
+ */
+export function visibleNavigation(
+  items: readonly NavItem[],
+  can: (permission: PermissionKey) => boolean,
+): NavItem[] {
+  const visible: NavItem[] = [];
+  for (const item of items) {
+    if (item.kind === "link") {
+      if (leafAllowed(item, can)) {
+        visible.push(item);
+      }
+      continue;
+    }
+    const children = visibleChildren(item.children, can);
+    if (children.length > 0) {
+      visible.push({ ...item, children });
+    }
+  }
+  return visible;
 }

@@ -43,6 +43,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { enterPlaceholder, selectPlaceholder } from "@/lib/form-fields";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 const NO_PLACEHOLDER_TYPES = new Set([
@@ -481,6 +482,21 @@ export function Tabs<T extends string>({
   );
 }
 
+function BackLink({ href, label }: { href: string; label: string }) {
+  const [leaving, setLeaving] = useState(false);
+  return (
+    <Link
+      href={href}
+      aria-busy={leaving || undefined}
+      onClick={() => setLeaving(true)}
+      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+    >
+      {leaving ? <Spinner className="size-3.5" label="Going back" /> : <ChevronLeftIcon className="size-3.5" />}
+      {leaving ? "Loading…" : label}
+    </Link>
+  );
+}
+
 export function PageTitle({
   title,
   description,
@@ -495,15 +511,7 @@ export function PageTitle({
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 space-y-1">
-        {back ? (
-          <Link
-            href={back.href}
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-          >
-            <ChevronLeftIcon className="size-3.5" />
-            {back.label}
-          </Link>
-        ) : null}
+        {back ? <BackLink href={back.href} label={back.label} /> : null}
         <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
         {description ? (
           <p className="text-muted-foreground max-w-3xl text-sm">{description}</p>

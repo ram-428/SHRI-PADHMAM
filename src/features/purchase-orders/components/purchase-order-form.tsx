@@ -69,8 +69,15 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
   const [requisition, setRequisition] = useState(detail?.requisition ?? "");
   const [supplierId, setSupplierId] = useState(detail?.supplierId ?? "");
   const [billTo, setBillTo] = useState(detail?.billTo.key ?? context.defaultParty);
-  const [category, setCategory] = useState<ShipCategory>(detail?.shipCategory ?? "Company");
-  const [shipTo, setShipTo] = useState(detail?.shipTo.key ?? context.defaultParty);
+  const savedCategory = detail?.shipCategory;
+  const categoryAllowed =
+    savedCategory != null && (SHIP_CATEGORIES as readonly string[]).includes(savedCategory);
+  const [category, setCategory] = useState<ShipCategory>(
+    categoryAllowed ? savedCategory : "Company",
+  );
+  const [shipTo, setShipTo] = useState(
+    categoryAllowed ? (detail?.shipTo.key ?? context.defaultParty) : context.defaultParty,
+  );
   const [lines, setLines] = useState<FormLine[]>(
     () =>
       detail?.lines.map((l, key) => ({
@@ -86,7 +93,7 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
     detail?.specification ?? DEFAULT_SPECIFICATION,
   );
   const [despatchMode, setDespatchMode] = useState(detail?.despatchMode ?? "");
-  const [deliveryNote, setDeliveryNote] = useState(detail?.deliveryNote ?? "");
+  const deliveryNote = detail?.deliveryNote ?? "";
   const [editingTerms, setEditingTerms] = useState(false);
   // Terms typed on this order are kept when another supplier is chosen.
   const [termsEdited, setTermsEdited] = useState(Boolean(detail));
@@ -228,9 +235,7 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
         toast.error(message);
         return;
       }
-      toast.success(
-        submit ? `Submitted ${result.data.no}` : `Draft saved as ${result.data.no}`,
-      );
+      toast.success(submit ? `Submitted ${result.data.no}` : `Draft saved as ${result.data.no}`);
       setDirty(false);
       router.push(`${ROUTES.PURCHASE_ORDER}?id=${result.data.publicId}`);
       router.refresh();
@@ -239,9 +244,7 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
 
   function cancel() {
     if (dirty && !window.confirm("Discard unsaved changes?")) return;
-    router.push(
-      detail ? `${ROUTES.PURCHASE_ORDER}?id=${detail.publicId}` : ROUTES.PURCHASE_ORDERS,
-    );
+    router.push(detail ? `${ROUTES.PURCHASE_ORDER}?id=${detail.publicId}` : ROUTES.PURCHASE_ORDERS);
   }
 
   return (
@@ -509,27 +512,14 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
 
       <Card className="space-y-3 p-4 sm:p-5">
         <h2 className="text-sm font-semibold">Comments</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Mode of Despatch">
-            <Input
-              value={despatchMode}
-              maxLength={100}
-              placeholder="e.g. Thru courier service"
-              onChange={(e) => change(setDespatchMode, e.target.value)}
-            />
-          </Field>
-          <Field
-            label="Delivery Schedule (to reach us by)"
-            hint="Leave blank to print the expected delivery dates."
-          >
-            <Input
-              value={deliveryNote}
-              maxLength={100}
-              placeholder="e.g. Immediate"
-              onChange={(e) => change(setDeliveryNote, e.target.value)}
-            />
-          </Field>
-        </div>
+        <Field label="Mode of Despatch" className="max-w-md">
+          <Input
+            value={despatchMode}
+            maxLength={100}
+            placeholder="e.g. Thru courier service"
+            onChange={(e) => change(setDespatchMode, e.target.value)}
+          />
+        </Field>
       </Card>
 
       <Card className="space-y-4 p-4 sm:p-5">

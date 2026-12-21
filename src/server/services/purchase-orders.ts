@@ -1,11 +1,6 @@
 import { PERMISSIONS } from "@/constants/permissions";
 import { DATE_PATTERN } from "@/features/customer-indent/definitions";
-import {
-  decimalPlaces,
-  uomDecimals,
-  type SupplierLine,
-  type WarehouseRow,
-} from "@/features/masters/definitions";
+import { decimalPlaces, uomDecimals, type SupplierLine } from "@/features/masters/definitions";
 import {
   PO_ACTIONS,
   allowedActions,
@@ -89,17 +84,15 @@ const party = (key: string, name: string, r: AddressSource): PoParty => ({
 export async function getPoContext(actor: ActorContext): Promise<PoContext> {
   assertPermission(actor, PERMISSIONS.PURCHASE_ORDER.VIEW);
   const col = await db();
-  const [selected, organization, branches, suppliers, maps, items, uoms, customers] =
-    await Promise.all([
-      getSelectedBranch(actor),
-      col.organization.findOne({}),
-      col.branches.find({ status: "ACTIVE" }).sort({ name: 1 }).toArray(),
-      listMaster("suppliers"),
-      listMaster("supplier-maps"),
-      listMaster("items"),
-      listMaster("uoms"),
-      listMaster("customers"),
-    ]);
+  const [selected, organization, branches, suppliers, maps, items, uoms] = await Promise.all([
+    getSelectedBranch(actor),
+    col.organization.findOne({}),
+    col.branches.find({ status: "ACTIVE" }).sort({ name: 1 }).toArray(),
+    listMaster("suppliers"),
+    listMaster("supplier-maps"),
+    listMaster("items"),
+    listMaster("uoms"),
+  ]);
   if (!organization) throw new NotFoundError();
 
   const company = party("company", organization.name, {
@@ -171,18 +164,6 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
       };
     });
 
-  const customerParties = customers
-    .filter((c) => c.active !== false)
-    .flatMap((c) => [
-      party(`customer:${c.id}`, text(c.name), c as AddressSource),
-      ...((c.warehouses ?? []) as WarehouseRow[]).map((w) =>
-        party(`warehouse:${c.id}:${w.name}`, `${text(c.name)} - ${w.name}`, {
-          ...w,
-          phone: c.phone,
-        }),
-      ),
-    ]);
-
   // Subcontractors are kept in the Supplier Master; material goes to their factory.
   const subcontractorParties = suppliers
     .filter((s) => s.active !== false)
@@ -205,7 +186,7 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
     issuer,
     suppliers: supplierOptions,
     billTo: buying,
-    shipTo: { Company: buying, Customer: customerParties, Subcontractor: subcontractorParties },
+    shipTo: { Company: buying, Subcontractor: subcontractorParties },
     defaultParty: ownBranch?.key ?? "company",
   };
 }
@@ -219,7 +200,9 @@ const latestDelivery = (lines: readonly PoLine[]) =>
 export async function listPurchaseOrders(actor: ActorContext): Promise<PoListItem[]> {
   assertPermission(actor, PERMISSIONS.PURCHASE_ORDER.VIEW);
   const branch = await getSelectedBranch(actor);
-  const docs = await (await db()).purchaseOrders
+  const docs = await (
+    await db()
+  ).purchaseOrders
     .find({ branchCode: branch.code })
     .sort({ createdAt: -1, seq: -1 })
     .toArray();
@@ -502,7 +485,9 @@ export async function movePurchaseOrder(
       : {};
 
   const now = new Date();
-  const result = await (await db()).purchaseOrders.updateOne(
+  const result = await (
+    await db()
+  ).purchaseOrders.updateOne(
     { publicId: doc.publicId, updatedAt: doc.updatedAt },
     {
       $set: { ...refreshed, status: step.to, updatedAt: now },

@@ -51,6 +51,7 @@ export function ManageIndents({
   const [status, setStatus] = useState("");
   const [deleting, setDeleting] = useState<IndentListItem | null>(null);
   const [pending, startTransition] = useTransition();
+  const [creating, setCreating] = useState(false);
 
   const customers = useMemo(
     () => [...new Map(indents.map((i) => [i.customer, i.customerName])).entries()],
@@ -144,11 +145,15 @@ export function ManageIndents({
         description={`Customer indents of ${branchName}, newest first. Open Edit in the action column to change a draft or a submitted indent.`}
         actions={
           canCreate ? (
-            <Button asChild>
-              <Link href={ROUTES.CUSTOMER_INDENT_ENTRY}>
-                <PlusIcon className="size-4" aria-hidden="true" />
-                New Indent
-              </Link>
+            <Button
+              loading={creating}
+              onClick={() => {
+                setCreating(true);
+                router.push(ROUTES.CUSTOMER_INDENT_ENTRY);
+              }}
+            >
+              <PlusIcon className="size-4" aria-hidden="true" />
+              {creating ? "Loading…" : "New Indent"}
             </Button>
           ) : undefined
         }
@@ -205,7 +210,7 @@ export function ManageIndents({
               <Button variant="outline" onClick={() => setDeleting(null)} disabled={pending}>
                 Cancel
               </Button>
-              <Button variant="destructive" onClick={confirmDelete} disabled={pending}>
+              <Button variant="destructive" onClick={confirmDelete} loading={pending}>
                 {pending ? "Deleting…" : "Delete"}
               </Button>
             </>
