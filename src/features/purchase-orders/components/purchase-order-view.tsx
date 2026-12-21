@@ -12,7 +12,6 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/constants/routes";
-import { formatDate, formatDateTime } from "@/utils/format";
 
 import { movePurchaseOrderAction } from "../actions";
 import {
@@ -24,6 +23,8 @@ import {
   lineAmount,
   money,
   needsReason,
+  poDate,
+  poDateTime,
   type PoAction,
   type PoDetail,
   type PoRights,
@@ -74,7 +75,7 @@ export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: 
     <div className="space-y-5">
       <PageTitle
         title={order.no}
-        description={`${order.supplier.name} · ${formatDate(order.date)}${order.requisition ? ` · Requisition ${order.requisition}` : ""}`}
+        description={`${order.supplier.name} · ${poDate(order.date)}${order.requisition ? ` · Requisition ${order.requisition}` : ""}`}
         back={{ href: ROUTES.PURCHASE_ORDERS, label: "Purchase Orders" }}
         actions={
           <>
@@ -113,7 +114,7 @@ export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: 
                 <Input value={order.requisition || "—"} readOnly disabled />
               </Field>
               <Field label="PO Date">
-                <Input value={formatDate(order.date)} readOnly disabled />
+                <Input value={poDate(order.date)} readOnly disabled />
               </Field>
             </div>
 
@@ -181,7 +182,7 @@ export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: 
                     </td>
                     <td className="min-w-40">
                       <Input
-                        value={formatDate(l.delivery)}
+                        value={poDate(l.delivery)}
                         readOnly
                         disabled
                         aria-label={`Expected delivery date ${i + 1}`}
@@ -241,7 +242,7 @@ export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: 
               <li key={`${h.at}-${i}`} className="text-sm">
                 <p className="font-semibold">{h.action}</p>
                 <p className="text-muted-foreground text-xs">
-                  {h.by} · {formatDateTime(h.at)}
+                  {h.by} · {poDateTime(h.at)}
                 </p>
                 {h.reason ? <p className="whitespace-pre-wrap">{h.reason}</p> : null}
               </li>

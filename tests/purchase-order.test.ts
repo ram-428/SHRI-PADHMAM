@@ -5,10 +5,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   allowedActions,
   cleanNumber,
-  deliverySchedule,
+  despatchSchedule,
   orderTotal,
   paymentTerm,
   pdfFileName,
+  poDate,
+  poDateTime,
   priceOn,
   standardTerms,
   supplierTerms,
@@ -66,17 +68,22 @@ describe("purchase order rules", () => {
     expect(allowedActions("Draft", buyer)).toEqual(["submit", "cancel"]);
   });
 
-  it("prints the delivery schedule and names the PDF", () => {
-    const line = (name: string, delivery: string) => ({ name, delivery });
-    expect(deliverySchedule([line("A", "2026-12-20")], "Immediate")).toEqual([
-      ["As listed above", "Immediate"],
-    ]);
-    expect(deliverySchedule([line("A", "2026-12-20"), line("B", "2026-12-20")], "")).toEqual([
-      ["As listed above", "20-Dec-2026"],
-    ]);
-    expect(deliverySchedule([line("A", "2026-12-20"), line("B", "2027-01-05")], "")).toEqual([
-      ["A", "20-Dec-2026"],
-      ["B", "05-Jan-2027"],
+  it("prints dates as DD-MMM-YYYY and the despatch schedule as entered, and names the PDF", () => {
+    expect(poDate("2026-12-21")).toBe("21-Dec-2026");
+    expect(poDate("")).toBe("");
+    expect(poDateTime(new Date(2026, 11, 21, 15, 5).toISOString())).toBe("21-Dec-2026, 03:05 pm");
+    const line = (name: string, qty: number, delivery: string) => ({ name, qty, uom: "KG", delivery });
+    // One row per line, in the order entered, even when the dates are the same or an item repeats.
+    expect(
+      despatchSchedule([
+        line("A", 10, "2026-12-20"),
+        line("B", 5.5, "2026-12-20"),
+        line("A", 4, "2027-01-05"),
+      ]),
+    ).toEqual([
+      { name: "A", qty: 10, uom: "KG", date: "20-Dec-2026" },
+      { name: "B", qty: 5.5, uom: "KG", date: "20-Dec-2026" },
+      { name: "A", qty: 4, uom: "KG", date: "05-Jan-2027" },
     ]);
     expect(pdfFileName("SPI-2627-160", "Liquitint Red (Make: X/Y)")).toBe(
       "SPI2627160_Liquitint Red (Make  X Y)",
@@ -202,6 +209,11 @@ describe("purchase order workflow", () => {
 
     const draft = await getPurchaseOrder(actor, publicId);
     expect(draft.total).toBe(255);
+    // The header names the company only; the creator's contact and the item's SAP code are stored.
+    expect(draft.issuer.name).toBe(context.issuer.name);
+    expect(draft.issuer.name).not.toContain("Head Office");
+    expect(draft.contact.email).toBe("admin@test.local");
+    expect(draft.lines[0]).toMatchObject({ sap: item.sap, specs: item.specs });
     expect(errorOf(await step("issue"))).toMatch(/cannot take this step/);
     expect((await step("submit")).success).toBe(true);
     // The draft's version is now out of date.
@@ -249,6 +261,20 @@ describe("purchase order workflow", () => {
       "Issued to supplier",
     ]);
     expect((await listPurchaseOrders(actor))[0]).toMatchObject({ publicId, total: 255 });
+
+    // An order saved before these details were kept gets them when it is read.
+    const { db } = await import("@/server/db");
+    await (await db()).purchaseOrders.updateOne(
+      { publicId },
+      {
+        $unset: { creator: "", "lines.0.sap": "", "lines.0.specs": "" },
+        $set: { "issuer.name": `${context.issuer.name} - Head Office` },
+      },
+    );
+    const old = await getPurchaseOrder(actor, publicId);
+    expect(old.issuer.name).toBe(context.issuer.name);
+    expect(old.contact.email).toBe("admin@test.local");
+    expect(old.lines[0]).toMatchObject({ sap: item.sap, specs: item.specs });
 
     // Material can be sent straight to a subcontractor (a Supplier Master record).
     const subcontractor = context.shipTo.Subcontractor[0]!;
