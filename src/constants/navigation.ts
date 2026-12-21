@@ -196,6 +196,13 @@ export const NAVIGATION: readonly NavItem[] = [
       },
       {
         kind: "link",
+        label: "Company Profile",
+        href: ROUTES.SETTINGS_COMPANY,
+        icon: "company-details",
+        permission: PERMISSIONS.COMPANY.VIEW,
+      },
+      {
+        kind: "link",
         label: "Profile",
         href: ROUTES.PROFILE,
         icon: "profile",

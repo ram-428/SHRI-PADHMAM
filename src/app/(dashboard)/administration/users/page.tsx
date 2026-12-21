@@ -18,7 +18,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const actor = await requirePagePermission(PERMISSIONS.USERS.VIEW);
   const params = await searchParams;
   const branch = await getSelectedBranch(actor);
-  const [result, options] = await Promise.all([listUsers(params, branch.publicId), getAssignmentOptions()]);
+  const [result, options] = await Promise.all([listUsers(params, branch.publicId), getAssignmentOptions(actor)]);
   const search = resolveSearchTerm(params);
   const status = resolveAllowedValue(params, TABLE_QUERY_KEYS.STATUS, RECORD_STATUS_VALUES);
   const rolePublicId = resolveQueryValue(params, TABLE_QUERY_KEYS.ROLE);

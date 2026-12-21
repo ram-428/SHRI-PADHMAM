@@ -15,7 +15,7 @@ const saveSchema = z.object({
 const emptySchema = z.object({}).default({});
 
 const saveImpl = protectedAction(saveSchema, "Saved.", null, (input, actor) => saveErpTable(actor, input.key, input.rows, input.baseVersion, input.historyEntry));
-const loadImpl = protectedAction(emptySchema, "OK", null, () => loadErpSnapshot());
+const loadImpl = protectedAction(emptySchema, "OK", null, (_input, actor) => loadErpSnapshot(actor));
 
 /** Saves one ERP screen table (any signed-in user; the Branches table also checks branch permissions). */
 export async function saveErpTableAction(input: z.input<typeof saveSchema>) {

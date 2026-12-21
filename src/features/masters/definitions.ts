@@ -142,7 +142,7 @@ const address = (prefix: string, title: string, required: boolean): MasterField[
 export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
   companies: {
     slug: "companies",
-    title: "Company Master",
+    title: "Company Profile",
     prefix: "COM",
     fields: [
       f("name", "Company Name", "text", true),
@@ -159,7 +159,7 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
       f("yearLabel", "Year Shown in Document Number", "choice:Starting Year|Ending Year", true),
     ],
     cols: ["id", "name", "yearType"],
-    note: "One Company Master for all branches (the same record as Settings › Company Details). Enter the registered address in Indian format. Numbering year-end is configured here; bank details remain at Branch level.",
+    note: "One company profile for all branches. Enter the registered address in Indian format. Numbering year-end is configured here; bank details remain at Branch level.",
   },
   branches: {
     slug: "branches",
@@ -186,7 +186,7 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
       f("accountType", "Account Type", "choice:Current|Savings"),
     ],
     cols: ["id", "name", "city", "bankName"],
-    note: "All branches belong to the single Company Master record. New branch codes SP1, SP2, SP3… are auto-assigned. These are the same branches users are assigned to; the head office, your own branch and branches with active users cannot be deactivated.",
+    note: "Shows the branch selected in the header. All branches belong to the single Company Profile. New branch codes SP1, SP2, SP3… are auto-assigned. Switch branch in the header to open another branch. The head office, your own branch and branches with active users cannot be deactivated.",
   },
   "number-settings": {
     slug: "number-settings",
@@ -360,7 +360,7 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
 
 /** Masters menu, grouped as in the prototype. */
 export const MASTER_GROUPS: readonly (readonly [string, readonly MasterSlug[]])[] = [
-  ["Organization & Administration", ["companies", "branches", "number-settings", "uoms"]],
+  ["Organization & Administration", ["branches", "number-settings", "uoms"]],
   [
     "Purchasing & Inventory",
     [

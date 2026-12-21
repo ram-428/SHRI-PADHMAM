@@ -24,6 +24,7 @@ import type {
 const globalForMongo = globalThis as unknown as {
   __mongoClient?: Promise<MongoClient>;
   __mongoReady?: Promise<void>;
+  __mongoSchemaVersion?: number;
 };
 
 function mongoUri(): string {
@@ -112,8 +113,15 @@ async function ensureIndexes(col: Collections): Promise<void> {
     col.passwordResets.createIndex({ tokenHash: 1 }, { unique: true }),
     col.passwordResets.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     col.auditLogs.createIndex({ createdAt: -1 }),
+    col.auditLogs.createIndex({ branchCode: 1, createdAt: -1 }),
     col.notifications.createIndex({ userPublicId: 1, createdAt: -1 }),
-    col.erpTables.createIndex({ key: 1 }, { unique: true }),
+    // ERP tables are scoped per branch: the same screen table can be saved by
+    // different branches, so uniqueness is per (key, branch). Replace the old
+    // globally-unique key index with a compound one.
+    await col.erpTables.dropIndex("key_1").catch(() => {
+      /* not present yet */
+    }),
+    await col.erpTables.createIndex({ key: 1, branch: 1 }, { unique: true }),
     col.files.createIndex({ publicId: 1 }, { unique: true }),
     col.customerIndents.createIndex({ publicId: 1 }, { unique: true }),
     col.customerIndents.createIndex({ branchCode: 1, year: 1, seq: 1 }, { unique: true }),
@@ -128,22 +136,32 @@ async function ensureIndexes(col: Collections): Promise<void> {
  * Bump this whenever an index, seed or migration below changes. A database that already ran this
  * version skips them all (one query instead of dozens) — which matters with a remote database.
  */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 8;
 
 /** Typed collections. Indexes and the first-run seed are applied once per database version. */
 export async function db(): Promise<Collections> {
   const mongo = await client();
   const database = mongo.db(dbName());
   const col = collections(database);
+  // A long-running dev server can keep an old ready promise after this version changes.
+  if (globalForMongo.__mongoSchemaVersion !== SCHEMA_VERSION) {
+    globalForMongo.__mongoReady = undefined;
+  }
   globalForMongo.__mongoReady ??= (async () => {
     const meta = database.collection<{ _id: string; version: number }>("_meta");
     const done = await meta.findOne({ _id: "schema" });
-    if ((done?.version ?? 0) >= SCHEMA_VERSION) return;
+    if ((done?.version ?? 0) >= SCHEMA_VERSION) {
+      globalForMongo.__mongoSchemaVersion = SCHEMA_VERSION;
+      return;
+    }
     await ensureIndexes(col);
-    const { migrateMasterPermissions, seedIfEmpty } = await import("./seed");
+    const { migrateCompanyProfilePermissions, migrateMasterPermissions, seedIfEmpty } =
+      await import("./seed");
     await seedIfEmpty(col);
     await migrateMasterPermissions(col);
+    await migrateCompanyProfilePermissions(col);
     const {
+      assignMastersToBranches,
       backfillMasterSettings,
       mapProductCategoriesToItemCategory,
       migrateCustomerAddresses,
@@ -157,11 +175,14 @@ export async function db(): Promise<Collections> {
     await backfillMasterSettings(col);
     await migrateCustomerAddresses(col);
     await seedEquipmentCategories(col);
+    // Last, so records the steps above created or filled in are given a branch too.
+    await assignMastersToBranches(col);
     await meta.updateOne(
       { _id: "schema" },
       { $set: { version: SCHEMA_VERSION } },
       { upsert: true },
     );
+    globalForMongo.__mongoSchemaVersion = SCHEMA_VERSION;
   })().catch((error: unknown) => {
     globalForMongo.__mongoReady = undefined;
     throw error;
@@ -175,5 +196,6 @@ export async function resetDbForTests(): Promise<void> {
   const existing = globalForMongo.__mongoClient;
   globalForMongo.__mongoClient = undefined;
   globalForMongo.__mongoReady = undefined;
+  globalForMongo.__mongoSchemaVersion = undefined;
   if (existing) await (await existing).close();
 }

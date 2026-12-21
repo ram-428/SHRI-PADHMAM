@@ -1,9 +1,12 @@
+import type { Filter } from "mongodb";
+
 import { AUDIT_ACTION_LABELS } from "@/constants/status";
 import type { DashboardActivityItem, DashboardCount, DashboardSlice } from "@/types/dashboard";
 import type { NotificationFeed } from "@/types/notification";
 import type { ActorContext } from "@/types/session";
 
 import { db } from "../db";
+import type { AuditLogDoc } from "../models";
 
 export interface AdminSummary {
   readonly users: DashboardCount;
@@ -20,17 +23,32 @@ async function count(col: { countDocuments: (f: object) => Promise<number> }, fi
 
 /**
  * Live administration figures and the latest audit-log activity for the dashboard.
- * User counts are for the selected branch; the per-branch breakdown covers all branches.
+ * User counts, the branch figure and the per-branch breakdown are for the selected branch.
  */
-export async function getAdminSummary(branchPublicId?: string): Promise<AdminSummary> {
+export async function getAdminSummary(branch?: {
+  publicId: string;
+  code: string;
+}): Promise<AdminSummary> {
   const col = await db();
+  const branchPublicId = branch?.publicId;
+  // Activity of the selected branch only.
+  const activityFilter: Filter<AuditLogDoc> = {
+    action: { $nin: ["LOGIN", "LOGOUT", "LOGIN_FAILED"] },
+    ...(branch ? { branchCode: branch.code } : {}),
+  };
+  const branchScope = branchPublicId ? { publicId: branchPublicId } : {};
   const [users, roles, branches, byBranch, branchDocs, logs] = await Promise.all([
     count(col.users, branchPublicId ? { branchPublicId } : {}),
     count(col.roles),
-    count(col.branches),
-    col.users.aggregate<{ _id: string; n: number }>([{ $match: { status: "ACTIVE" } }, { $group: { _id: "$branchPublicId", n: { $sum: 1 } } }]).toArray(),
-    col.branches.find().toArray(),
-    col.auditLogs.find({ action: { $nin: ["LOGIN", "LOGOUT", "LOGIN_FAILED"] } }).sort({ createdAt: -1 }).limit(8).toArray(),
+    count(col.branches, branchScope),
+    col.users
+      .aggregate<{ _id: string; n: number }>([
+        { $match: { status: "ACTIVE", ...(branchPublicId ? { branchPublicId } : {}) } },
+        { $group: { _id: "$branchPublicId", n: { $sum: 1 } } },
+      ])
+      .toArray(),
+    col.branches.find(branchScope).toArray(),
+    col.auditLogs.find(activityFilter).sort({ createdAt: -1 }).limit(8).toArray(),
   ]);
   const names = new Map(branchDocs.map((b) => [b.publicId, b.name]));
   return {

@@ -32,8 +32,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     getCompanyBrand(),
     selectableBranches(actor),
     getSelectedBranch(actor),
-    loadErpSnapshot(),
-    getErpMasterOptions(),
+    loadErpSnapshot(actor),
+    // The dropdown values come from the selected branch's own masters.
+    getSelectedBranch(actor).then((branch) => getErpMasterOptions(branch.code)),
   ]);
 
   return (

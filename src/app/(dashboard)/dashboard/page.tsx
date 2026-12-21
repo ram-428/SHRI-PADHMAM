@@ -15,7 +15,7 @@ export default async function DashboardPage() {
   const actor = await requirePageActor();
   const canSeeAdmin = hasPermission(actor, PERMISSIONS.USERS.VIEW);
   const branch = await getSelectedBranch(actor);
-  const [erp, admin] = await Promise.all([loadErpSnapshot(), canSeeAdmin ? getAdminSummary(branch.publicId) : Promise.resolve(null)]);
+  const [erp, admin] = await Promise.all([loadErpSnapshot(actor), canSeeAdmin ? getAdminSummary({ publicId: branch.publicId, code: branch.code }) : Promise.resolve(null)]);
   // Figures come only from saved data of the branch selected in the header.
   const rows = (key: string) => (erp[key]?.rows ?? []).filter((r) => r.branch === branch.name);
 

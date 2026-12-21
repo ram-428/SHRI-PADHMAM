@@ -66,7 +66,7 @@ describe("authentication", () => {
     const { getActor } = await import("@/server/session");
     const actor = await getActor();
     expect(actor?.user.role.isSuperAdmin).toBe(true);
-    expect(actor?.user.branch.name).toBe("Head Office");
+    expect(actor?.user.branch.name).toBe("SHRI PADHMAM INDUSTRIES - PDY");
   }, 30_000); // first test: also starts the in-memory MongoDB and seeds it
 
   it("rejects a wrong password and locks the account after repeated failures", async () => {
@@ -96,7 +96,8 @@ describe("administration", () => {
   it("creates a user with a temporary password and enforces permissions", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const { getAssignmentOptions } = await import("@/server/services/users");
-    const options = await getAssignmentOptions();
+    const { getActor } = await import("@/server/session");
+    const options = await getAssignmentOptions((await getActor())!);
     const employee = options.roles.find((r) => r.slug === "employee")!;
     const { createUserAction } = await import("@/features/users/actions");
     const created = await createUserAction({
@@ -161,16 +162,19 @@ describe("administration", () => {
   it("hides the Super Admin from the Users list, its role filter and the export", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const { listUsers, exportUsers } = await import("@/server/services/users");
+    const { getActor } = await import("@/server/session");
     const { db } = await import("@/server/db");
+    const actor = (await getActor())!;
     const superRole = (await (await db()).roles.findOne({ isSuperAdmin: true }))!;
     expect((await listUsers({})).items.some((u) => u.isSuperAdmin)).toBe(false);
     expect((await listUsers({ role: superRole.publicId })).items).toHaveLength(0);
-    expect((await exportUsers({})).csv).not.toContain("admin@test.local");
+    expect((await exportUsers(actor, {})).csv).not.toContain("admin@test.local");
   });
 
   it("never lets the user form create a second Super Admin", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
-    const options = await (await import("@/server/services/users")).getAssignmentOptions();
+    const { getActor } = await import("@/server/session");
+    const options = await (await import("@/server/services/users")).getAssignmentOptions((await getActor())!);
     // The Super Admin role is not offered on the Users screen at all; a crafted request is still refused.
     expect(options.roles.some((r) => r.isSuperAdmin)).toBe(false);
     const { db } = await import("@/server/db");
@@ -248,7 +252,10 @@ describe("ERP transaction tables", () => {
     });
     expect(stale.success ? null : stale.code).toBe("CONFLICT");
     const { loadErpSnapshot } = await import("@/server/services/erp");
-    const snap = await loadErpSnapshot();
+    const { getActor } = await import("@/server/session");
+    const actor = await getActor();
+    if (!actor) throw new Error("sign in failed");
+    const snap = await loadErpSnapshot(actor);
     expect(snap["indents:0"]?.rows).toEqual([row]);
     expect(snap["indents:0"]?.history["SPD-IND-001"]?.[0]).toMatch(
       /^Created · System Administrator/,
@@ -277,12 +284,12 @@ describe("masters (prototype v13)", () => {
   it("loads the prototype sample data once", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const { listMaster } = await import("@/server/services/masters");
-    expect((await listMaster("items")).length).toBe(37);
-    expect((await listMaster("boms")).map((b) => b.id)).toEqual(["BOM0002", "BOM0001"]); // newest first
+    expect((await listMaster("items", "HO")).length).toBe(37);
+    expect((await listMaster("boms", "HO")).map((b) => b.id)).toEqual(["BOM0002", "BOM0001"]); // newest first
     // Characteristics live in Item Characteristics Mapping, not on the item.
-    const fragrance = (await listMaster("items")).find((i) => i.id === "ITM0029")!;
+    const fragrance = (await listMaster("items", "HO")).find((i) => i.id === "ITM0029")!;
     expect(fragrance.specifications).toBeUndefined();
-    const mapping = (await listMaster("item-characteristics")).find((m) => m.item === "ITM0029")!;
+    const mapping = (await listMaster("item-characteristics", "HO")).find((m) => m.item === "ITM0029")!;
     expect(mapping.id).toBe("ICM0001");
     expect(mapping.type).toBe("Raw Material");
     expect([mapping.itemCode, mapping.itemName]).toEqual(["ITM0029", "Floral Fragrance"]);
@@ -297,7 +304,7 @@ describe("masters (prototype v13)", () => {
     });
     expect(created.success).toBe(true);
     const { listMaster } = await import("@/server/services/masters");
-    expect((await listMaster("uoms"))[0]?.name).toBe("Gram");
+    expect((await listMaster("uoms", "HO"))[0]?.name).toBe("Gram");
   });
 
   it("Customer Master: one Address, 10-digit contact number, Warehouses as a child table", async () => {
@@ -355,7 +362,7 @@ describe("masters (prototype v13)", () => {
       ],
     });
     expect(saved.success).toBe(true);
-    const rec = (await listMaster("customers")).find((c) => c.name === "Acme Retail")!;
+    const rec = (await listMaster("customers", "HO")).find((c) => c.name === "Acme Retail")!;
     expect((rec.warehouses as { name: string }[]).map((w) => w.name)).toEqual([
       "WH North",
       "WH South",
@@ -410,7 +417,7 @@ describe("masters (prototype v13)", () => {
   it("Equipment Category Master feeds the Machine / Equipment form", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const { getLookups, listMaster } = await import("@/server/services/masters");
-    const names = (await getLookups()).equipmentCategories.map((c) => c.name).sort();
+    const names = (await getLookups("HO")).equipmentCategories.map((c) => c.name).sort();
     expect(names).toEqual([
       "Filling Machine",
       "Mixer",
@@ -419,7 +426,7 @@ describe("masters (prototype v13)", () => {
       "Utility Equipment",
     ]);
     // The sample machine keeps its category (Mixer).
-    expect((await listMaster("machines")).find((m) => m.id === "EQ0001")?.category).toBe("Mixer");
+    expect((await listMaster("machines", "HO")).find((m) => m.id === "EQ0001")?.category).toBe("Mixer");
 
     const machine = (category: string, name = "Blender 2") =>
       save({ slug: "machines", values: { name, category, equipmentType: "Production Equipment" } });
@@ -432,14 +439,14 @@ describe("masters (prototype v13)", () => {
     expect(
       (await save({ slug: "equipment-categories", values: { name: "Compressor" } })).success,
     ).toBe(true);
-    expect((await listMaster("equipment-categories"))[0]?.name).toBe("Compressor");
+    expect((await listMaster("equipment-categories", "HO"))[0]?.name).toBe("Compressor");
     expect(
       errorOf(await save({ slug: "equipment-categories", values: { name: "compressor" } })),
     ).toMatch(/already exists/);
     expect((await machine("Compressor", "Air Compressor")).success).toBe(true);
 
     // Renaming updates machines; a category in use cannot be deleted or deactivated.
-    const compressor = (await listMaster("equipment-categories")).find(
+    const compressor = (await listMaster("equipment-categories", "HO")).find(
       (c) => c.name === "Compressor",
     )!;
     expect(
@@ -451,7 +458,7 @@ describe("masters (prototype v13)", () => {
         })
       ).success,
     ).toBe(true);
-    expect((await listMaster("machines")).find((m) => m.name === "Air Compressor")?.category).toBe(
+    expect((await listMaster("machines", "HO")).find((m) => m.name === "Air Compressor")?.category).toBe(
       "Air Compressor",
     );
     expect(
@@ -469,7 +476,7 @@ describe("masters (prototype v13)", () => {
     expect(refused.success ? null : refused.errors[0]?.message).toMatch(
       /Machines use this equipment category/,
     );
-    const other = (await listMaster("equipment-categories")).find((c) => c.name === "Other")!;
+    const other = (await listMaster("equipment-categories", "HO")).find((c) => c.name === "Other")!;
     expect((await deleteMasterAction({ slug: "equipment-categories", id: other.id })).success).toBe(
       true,
     );
@@ -521,7 +528,7 @@ describe("masters (prototype v13)", () => {
     const { getLookups } = await import("@/server/services/masters");
     // Prototype families belong to Finished Goods.
     expect(
-      (await getLookups()).productCategories.every((c) => c.itemCategory === "Finished Goods"),
+      (await getLookups("HO")).productCategories.every((c) => c.itemCategory === "Finished Goods"),
     ).toBe(true);
 
     // Map a new family to Raw Material; an FG item cannot use it, a Raw Material item must.
@@ -569,7 +576,7 @@ describe("masters (prototype v13)", () => {
     ).toBe(true);
     // A family in use cannot be moved to another item category.
     const { listMaster } = await import("@/server/services/masters");
-    const fragrances = (await listMaster("product-categories")).find(
+    const fragrances = (await listMaster("product-categories", "HO")).find(
       (c) => c.name === "Fragrances",
     )!;
     expect(
@@ -657,7 +664,7 @@ describe("masters (prototype v13)", () => {
       (await save({ slug: "characteristics", id: "CH0002", values: { name: "ODOUR" } })).success,
     ).toBe(true);
     const { listMaster } = await import("@/server/services/masters");
-    const mapping = (await listMaster("item-characteristics")).find((m) => m.item === "ITM0029")!;
+    const mapping = (await listMaster("item-characteristics", "HO")).find((m) => m.item === "ITM0029")!;
     expect(
       (mapping.specifications as { characteristic: string }[]).map((s) => s.characteristic),
     ).toContain("ODOUR");
@@ -692,7 +699,7 @@ describe("masters (prototype v13)", () => {
       ).success,
     ).toBe(true);
     const { listMaster } = await import("@/server/services/masters");
-    const suppliers = await listMaster("suppliers");
+    const suppliers = await listMaster("suppliers", "HO");
     const standard = suppliers.find((s) => s.name === "Terms Default Supplier")!;
     const own = suppliers.find((s) => s.name === "Terms Own Supplier")!;
     expect(standard.termGst).toBe("18%");
@@ -750,10 +757,10 @@ describe("masters (prototype v13)", () => {
 
     // 4. Items appear in Item Characteristics Mapping when their category has QC = Yes.
     const { getLookups, listMaster } = await import("@/server/services/masters");
-    const cats = (await getLookups()).itemCategories;
+    const cats = (await getLookups("HO")).itemCategories;
     expect(cats.find((c) => c.name === "Raw Material")?.qcCharacteristics).toBe(true);
     expect(cats.find((c) => c.name === "Spare Parts")?.qcCharacteristics).toBe(false);
-    const spares = (await listMaster("item-categories")).find((c) => c.name === "Spare Parts")!;
+    const spares = (await listMaster("item-categories", "HO")).find((c) => c.name === "Spare Parts")!;
     expect(
       (
         await save({
@@ -793,8 +800,8 @@ describe("masters (prototype v13)", () => {
     ).toBe(true);
 
     // 5. BOM quantities: no more decimals than the UOM allows (kg = 3, No = 0).
-    expect((await getLookups()).uoms.find((u) => u.symbol === "kg")?.decimals).toBe(3);
-    expect((await getLookups()).uoms.find((u) => u.symbol === "No")?.decimals).toBe(0);
+    expect((await getLookups("HO")).uoms.find((u) => u.symbol === "kg")?.decimals).toBe(3);
+    expect((await getLookups("HO")).uoms.find((u) => u.symbol === "No")?.decimals).toBe(0);
     const bom = (qty: string, lineQty: string, item = "ITM0028") =>
       save({
         slug: "boms",
@@ -831,7 +838,7 @@ describe("masters (prototype v13)", () => {
     expect(await errorOfDelete("items", "ITM0037")).toBeNull();
     expect(await errorOfDelete("characteristics", "CH0006")).toBeNull();
     const { listMaster } = await import("@/server/services/masters");
-    expect((await listMaster("items")).some((i) => i.id === "ITM0037")).toBe(false);
+    expect((await listMaster("items", "HO")).some((i) => i.id === "ITM0037")).toBe(false);
     expect(await errorOfDelete("items", "ITM0037")).toBeTruthy(); // already gone
   });
 
@@ -896,7 +903,7 @@ describe("masters (prototype v13)", () => {
     expect(errorOf(await save(line("55", "2025-12-01")))).toMatch(/later than the previous date/);
     expect((await save(line("55", "2026-06-01"))).success).toBe(true);
     const { listMaster } = await import("@/server/services/masters");
-    const map = (await listMaster("supplier-maps")).find((m) => m.id === "SIM0001")!;
+    const map = (await listMaster("supplier-maps", "HO")).find((m) => m.id === "SIM0001")!;
     expect((map.lines as { moq: string; priceHistory: unknown[] }[])[0]).toMatchObject({
       moq: "10",
       priceHistory: [
@@ -910,7 +917,7 @@ describe("masters (prototype v13)", () => {
     });
   });
 
-  it("Company and Branch masters write the same records as Settings and user assignment", async () => {
+  it("Company Profile and Branch master write the same records as Settings and user assignment", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const company = {
       name: "Shri Padhmam Mfg",
@@ -941,10 +948,13 @@ describe("masters (prototype v13)", () => {
     };
     const created = await save({ slug: "branches", values: branch });
     expect(created.success && created.data.id).toMatch(/^SP\d+$/);
-    const { getAssignmentOptions } = await import("@/server/services/users");
-    expect((await getAssignmentOptions()).branches.some((b) => b.name === "Puducherry Unit")).toBe(
-      true,
-    );
+    const { listMaster } = await import("@/server/services/masters");
+    const { selectableBranches } = await import("@/server/branch-context");
+    const { getActor } = await import("@/server/session");
+    expect((await listMaster("branches", "HO")).every((b) => b.id === "HO")).toBe(true);
+    expect(
+      (await selectableBranches((await getActor())!)).some((b) => b.name === "Puducherry Unit"),
+    ).toBe(true);
     expect(
       errorOf(
         await save({
@@ -987,7 +997,10 @@ describe("email (SMTP)", () => {
     withSmtp();
     try {
       await signInAs("admin@test.local", "Admin#Pass2026");
-      const options = await (await import("@/server/services/users")).getAssignmentOptions();
+      const { getActor } = await import("@/server/session");
+      const options = await (await import("@/server/services/users")).getAssignmentOptions(
+        (await getActor())!,
+      );
       const { createUserAction } = await import("@/features/users/actions");
       const created = await createUserAction({
         employeeCode: "EMP9200",
@@ -1036,7 +1049,10 @@ describe("email (SMTP)", () => {
   it("without SMTP the admin is shown the temporary password instead", async () => {
     withoutSmtp();
     await signInAs("admin@test.local", "Admin#Pass2026");
-    const options = await (await import("@/server/services/users")).getAssignmentOptions();
+    const { getActor } = await import("@/server/session");
+    const options = await (await import("@/server/services/users")).getAssignmentOptions(
+      (await getActor())!,
+    );
     const { createUserAction } = await import("@/features/users/actions");
     const created = await createUserAction({
       employeeCode: "EMP9201",
@@ -1199,7 +1215,10 @@ describe("customer indent", () => {
 
   it("is refused for users without Customer Indent permission", async () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
-    const options = await (await import("@/server/services/users")).getAssignmentOptions();
+    const { getActor: getIndentActor } = await import("@/server/session");
+    const options = await (await import("@/server/services/users")).getAssignmentOptions(
+      (await getIndentActor())!,
+    );
     const { createUserAction } = await import("@/features/users/actions");
     const created = await createUserAction({
       employeeCode: "EMP9300",
@@ -1243,6 +1262,16 @@ describe("header branch selection", () => {
     const home = await listUsers({}, actor.user.branch.publicId);
     expect(home.items.some((u) => u.email === "admin@test.local")).toBe(false); // the Super Admin is never listed
     expect(home.items.every((u) => u.branch.code === "HO")).toBe(true);
+    const { listMaster } = await import("@/server/services/masters");
+    expect((await listMaster("items", other.code)).length).toBe(0);
+    expect((await listMaster("items", "HO")).length).toBeGreaterThan(0);
+    expect((await listMaster("branches", other.code)).map((b) => b.id)).toEqual([other.code]);
+    expect((await listMaster("branches", "HO")).map((b) => b.id)).toEqual(["HO"]);
+    const { getAdminSummary } = await import("@/server/services/dashboard");
+    const otherSummary = await getAdminSummary({ publicId: other.publicId, code: other.code });
+    expect(otherSummary.users.total).toBe((await listUsers({}, other.publicId)).items.length);
+    expect(otherSummary.branches.total).toBe(1);
+    expect(otherSummary.activity.every((a) => !a.summary?.includes("Item Master"))).toBe(true);
     await selectBranchAction({ publicId: actor.user.branch.publicId });
   });
 
@@ -1352,7 +1381,7 @@ describe("speed", () => {
     const actor = await getActor();
     expect(actor?.user.email).toBe("owner@test.local");
     expect(actor?.user.role.isSuperAdmin).toBe(true);
-    expect(actor?.user.branch.name).toBe("Head Office");
+    expect(actor?.user.branch.name).toBe("SHRI PADHMAM INDUSTRIES - PDY");
     expect(actor?.permissions.size).toBeGreaterThan(0);
     // An unknown or expired session is signed out.
     jar.set([...jar.keys()][0]!, "not-a-real-token");

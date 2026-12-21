@@ -10,14 +10,14 @@ import { createUserSchema, exportUsersSchema, updateUserSchema, userPublicIdSche
 
 type Id = z.input<typeof userPublicIdSchema>;
 
-const getImpl = protectedAction(userPublicIdSchema, "OK", PERMISSIONS.USERS.VIEW, (input) => getUser(input.publicId));
+const getImpl = protectedAction(userPublicIdSchema, "OK", PERMISSIONS.USERS.VIEW, (input, actor) => getUser(actor, input.publicId));
 const createImpl = protectedAction(createUserSchema, SUCCESS_MESSAGES.CREATED, PERMISSIONS.USERS.CREATE, (input, actor) => createUser(actor, input));
 const updateImpl = protectedAction(updateUserSchema, SUCCESS_MESSAGES.UPDATED, PERMISSIONS.USERS.EDIT, (input, actor) => updateUser(actor, input));
 const activateImpl = protectedAction(userPublicIdSchema, SUCCESS_MESSAGES.ACTIVATED, PERMISSIONS.USERS.EDIT, (input, actor) => setUserStatus(actor, input.publicId, true));
 const deactivateImpl = protectedAction(userPublicIdSchema, SUCCESS_MESSAGES.DEACTIVATED, PERMISSIONS.USERS.EDIT, (input, actor) => setUserStatus(actor, input.publicId, false));
 const deleteImpl = protectedAction(userPublicIdSchema, SUCCESS_MESSAGES.DELETED, PERMISSIONS.USERS.DELETE, (input, actor) => deleteUser(actor, input.publicId));
 const resetImpl = protectedAction(userPublicIdSchema, SUCCESS_MESSAGES.PASSWORD_RESET_LINK_SENT, PERMISSIONS.USERS.EDIT, (input, actor) => sendUserPasswordReset(actor, input.publicId));
-const exportImpl = protectedAction(exportUsersSchema, SUCCESS_MESSAGES.EXPORTED, PERMISSIONS.USERS.EXPORT, (input) => exportUsers(input));
+const exportImpl = protectedAction(exportUsersSchema, SUCCESS_MESSAGES.EXPORTED, PERMISSIONS.USERS.EXPORT, (input, actor) => exportUsers(actor, input));
 
 export async function getUserAction(input: Id) {
   return getImpl(input);

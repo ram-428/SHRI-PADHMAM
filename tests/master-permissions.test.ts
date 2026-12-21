@@ -49,14 +49,17 @@ describe("permission catalog", () => {
   it("has a separate set of permissions for every master, and no shared Master Data one", () => {
     const modules = new Set(PERMISSION_CATALOG.map((d) => d.module as string));
     expect(modules.has("masters")).toBe(false);
-    const separate = MASTER_SLUGS.filter((slug) => slug !== "branches");
+    const separate = MASTER_SLUGS.filter((slug) => slug !== "branches" && slug !== "companies");
     for (const slug of separate)
       expect(ALL_PERMISSION_KEYS).toContain(masterPermission(slug, "view"));
     expect(ALL_PERMISSION_KEYS).toContain(PERMISSIONS.MASTER["number-settings"].EDIT);
     // The Branch master follows the Branches permission.
     expect(masterPermission("branches", "view")).toBe(PERMISSIONS.BRANCHES.VIEW);
-    // Company and Number Settings are never created or deleted.
+    // Company Profile lives under Settings, and is never created or deleted.
+    expect(masterPermission("companies", "view")).toBe(PERMISSIONS.COMPANY.VIEW);
+    expect(masterPermission("companies", "edit")).toBe(PERMISSIONS.COMPANY.EDIT);
     expect(ALL_PERMISSION_KEYS).not.toContain(masterPermission("companies", "create"));
+    expect(ALL_PERMISSION_KEYS).not.toContain("master_companies:view");
     expect(ALL_PERMISSION_KEYS).not.toContain(masterPermission("number-settings", "delete"));
   });
 
@@ -93,7 +96,7 @@ describe("master access", () => {
       PERMISSIONS.MASTER.uoms.EDIT,
     ]);
     const saved = await saveMaster(uomsOnly, { slug: "uoms", id: null, active: true, values: uom });
-    expect((await listMaster("uoms")).some((r) => r.id === saved.id)).toBe(true);
+    expect((await listMaster("uoms", "HO")).some((r) => r.id === saved.id)).toBe(true);
 
     // Another master, and deleting without the delete permission, are refused.
     await expect(
@@ -111,7 +114,7 @@ describe("master access", () => {
 
     const withDelete = limited(admin, [PERMISSIONS.MASTER.uoms.DELETE]);
     await deleteMaster(withDelete, "uoms", saved.id);
-    expect((await listMaster("uoms")).some((r) => r.id === saved.id)).toBe(false);
+    expect((await listMaster("uoms", "HO")).some((r) => r.id === saved.id)).toBe(false);
   }, 60_000);
 
   it("gives a role that had the old Master Data permission every master, once", async () => {

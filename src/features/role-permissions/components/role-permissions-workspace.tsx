@@ -96,6 +96,7 @@ const MODULE_ICONS: Readonly<Partial<Record<PermissionModule, NavIconName>>> = {
   customer_indent: "customer-management",
   purchase_order: "purchase",
   settings: "general-settings",
+  company: "company-details",
   profile: "profile",
   security: "security",
   audit_logs: "audit-logs",

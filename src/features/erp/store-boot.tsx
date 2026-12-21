@@ -24,15 +24,16 @@ interface StoreBootProps {
  */
 export function StoreBoot({ erp, branch, branches, masterOptions }: StoreBootProps) {
   useState(() => {
-    if (!useErpStore.getState().loaded) useErpStore.getState().hydrate(erp);
+    useErpStore.getState().hydrate(erp);
     useBranchStore.getState().init(branch, branches);
     useMasterOptions.getState().setOptions(masterOptions);
     return true;
   });
-  // Masters can change while the app is open (a save refreshes the layout); keep dropdowns current.
+  // A header branch change reloads the layout; replace the previous branch's tables and dropdowns.
   useEffect(() => {
+    useErpStore.getState().hydrate(erp);
     useMasterOptions.getState().setOptions(masterOptions);
-  }, [masterOptions]);
+  }, [erp, masterOptions]);
   // The selected branch can change (header dropdown → server refresh); follow it.
   useEffect(() => {
     useBranchStore.getState().init(branch, branches);

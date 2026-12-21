@@ -64,10 +64,10 @@ describe("finished goods", () => {
       expect(result.success ? null : (result.errors[0]?.message ?? result.message)).toBeNull();
     };
     await save("item-categories", { name: "Product", qcCharacteristics: "Yes" });
-    const uom = (await getLookups()).uoms[0]!.symbol;
+    const uom = (await getLookups("HO")).uoms[0]!.symbol;
     await save("items", { type: "Product", name: "Floor Cleaner 1L", uom, mrp: "260" });
 
-    const item = (await listMaster("items")).find((i) => i.name === "Floor Cleaner 1L")!;
+    const item = (await listMaster("items", "HO")).find((i) => i.name === "Floor Cleaner 1L")!;
     expect(item.mrp).toBe("260");
     const context = await getEntryContext((await getActor())!);
     expect(context.skus.find((s) => s.id === item.id)).toEqual({ id: item.id, name: "Floor Cleaner 1L", uom });
