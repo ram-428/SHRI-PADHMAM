@@ -85,14 +85,14 @@ const GROUP_ICONS: Readonly<Record<PermissionGroupId, NavIconName>> = {
   settings: "settings",
 };
 
-const MODULE_ICONS: Readonly<Record<PermissionModule, NavIconName>> = {
+/** Modules not listed here (the individual masters) use the Masters icon. */
+const MODULE_ICONS: Readonly<Partial<Record<PermissionModule, NavIconName>>> = {
   dashboard: "dashboard",
   users: "users",
   roles: "roles",
   role_permissions: "permissions",
   branches: "branches",
   customers: "customers",
-  masters: "masters",
   customer_indent: "customer-management",
   purchase_order: "purchase",
   settings: "general-settings",
@@ -697,18 +697,17 @@ function ModuleRow({
 }) {
   const moduleKeys = catalogKeysForModule(definition);
   const moduleState = grantStateFor(draftKeys, moduleKeys);
-  const ModuleIcon = NAV_ICONS[MODULE_ICONS[definition.module]];
+  const ModuleIcon = NAV_ICONS[MODULE_ICONS[definition.module] ?? "masters"];
 
   return (
     <TableRow id={rowId}>
       <TableCell className="bg-card sticky left-0 z-10">
-        <div className={cn("flex items-start gap-2.5", nested && "pl-4")}>
-          <span className="bg-muted text-muted-foreground mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md">
+        <div className={cn("flex items-center gap-2.5", nested && "pl-4")}>
+          <span className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-md">
             <ModuleIcon className="size-3.5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <p className="font-medium">{definition.label}</p>
-            <p className="text-muted-foreground text-xs">{definition.description}</p>
           </div>
         </div>
       </TableCell>

@@ -35,7 +35,7 @@ describe("header menu permissions", () => {
 
   it("renders Master Data and Customer Indent when those view permissions are granted", () => {
     const granted: readonly PermissionKey[] = [
-      PERMISSIONS.MASTERS.VIEW,
+      PERMISSIONS.MASTER.uoms.VIEW,
       PERMISSIONS.CUSTOMER_INDENT.VIEW,
     ];
     render(

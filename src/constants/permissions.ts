@@ -5,6 +5,12 @@
  * re-running the seed — no schema change, no page-level permission strings.
  */
 
+import {
+  MASTER_DEFS,
+  MASTER_GROUPS,
+  type MasterSlug,
+} from "@/features/masters/definitions";
+
 export const PERMISSION_KEY_SEPARATOR = ":" as const;
 
 export const PERMISSION_MODULES = {
@@ -14,8 +20,6 @@ export const PERMISSION_MODULES = {
   ROLE_PERMISSIONS: "role_permissions",
   BRANCHES: "branches",
   CUSTOMERS: "customers",
-  /** ERP master data (items, suppliers, BOMs, …). */
-  MASTERS: "masters",
   /** Customer Indent: monthly demand and the firm-month weekly supply schedule. */
   CUSTOMER_INDENT: "customer_indent",
   /** Purchase Orders: raise, approve and issue orders on suppliers. */
@@ -27,7 +31,18 @@ export const PERMISSION_MODULES = {
   AUDIT_LOGS: "audit_logs",
 } as const;
 
-export type PermissionModule = (typeof PERMISSION_MODULES)[keyof typeof PERMISSION_MODULES];
+/**
+ * Every master has its own permission module (master_items, master_suppliers, …) so a role can be
+ * given access to one master without the others. The Branch master uses the Branches permission.
+ */
+export type MasterPermissionSlug = Exclude<MasterSlug, "branches">;
+type Underscored<S extends string> = S extends `${infer A}-${infer B}` ? `${A}_${Underscored<B>}` : S;
+type MasterModuleOf<S extends string> = `master_${Underscored<S>}`;
+export type MasterPermissionModule = MasterModuleOf<MasterPermissionSlug>;
+
+export type PermissionModule =
+  | (typeof PERMISSION_MODULES)[keyof typeof PERMISSION_MODULES]
+  | MasterPermissionModule;
 
 /** Sidebar-aligned groups. The matrix nests catalog modules under these. */
 export const PERMISSION_GROUPS = {
@@ -89,6 +104,47 @@ export function parsePermissionKey(key: string): { module: string; action: strin
   return { module, action };
 }
 
+/** Company and Number Settings are only viewed and edited; the other masters also create and delete. */
+type MasterActionOf<S extends string> = S extends "companies" | "number-settings"
+  ? "view" | "edit"
+  : "view" | "create" | "edit" | "delete";
+
+type MasterPermissionMap = {
+  [S in MasterPermissionSlug]: {
+    [A in MasterActionOf<S> as Uppercase<A>]: `${MasterModuleOf<S>}${typeof PERMISSION_KEY_SEPARATOR}${A}`;
+  };
+};
+
+/** Masters in menu order, without Branch (which has its own permission). */
+const MASTER_PERMISSION_SLUGS: readonly MasterPermissionSlug[] = MASTER_GROUPS.flatMap(
+  ([, slugs]) => slugs,
+).filter((slug): slug is MasterPermissionSlug => slug !== "branches");
+
+export const masterModule = (slug: MasterPermissionSlug): MasterPermissionModule =>
+  `master_${slug.replaceAll("-", "_")}` as MasterPermissionModule;
+
+const masterActions = (slug: MasterPermissionSlug): readonly PermissionAction[] =>
+  slug === "companies" || slug === "number-settings"
+    ? [PERMISSION_ACTIONS.VIEW, PERMISSION_ACTIONS.EDIT]
+    : [
+        PERMISSION_ACTIONS.VIEW,
+        PERMISSION_ACTIONS.CREATE,
+        PERMISSION_ACTIONS.EDIT,
+        PERMISSION_ACTIONS.DELETE,
+      ];
+
+const MASTER_PERMISSIONS = Object.fromEntries(
+  MASTER_PERMISSION_SLUGS.map((slug) => [
+    slug,
+    Object.fromEntries(
+      masterActions(slug).map((action) => [
+        action.toUpperCase(),
+        `${masterModule(slug)}${PERMISSION_KEY_SEPARATOR}${action}`,
+      ]),
+    ),
+  ]),
+) as unknown as MasterPermissionMap;
+
 /** Typed references used by guards and pages: PERMISSIONS.USERS.CREATE */
 export const PERMISSIONS = {
   DASHBOARD: {
@@ -125,12 +181,8 @@ export const PERMISSIONS = {
     DELETE: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.DELETE),
     EXPORT: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.EXPORT),
   },
-  MASTERS: {
-    VIEW: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.VIEW),
-    CREATE: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.CREATE),
-    EDIT: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.EDIT),
-    DELETE: buildPermissionKey(PERMISSION_MODULES.MASTERS, PERMISSION_ACTIONS.DELETE),
-  },
+  /** One entry per master, e.g. PERMISSIONS.MASTER.items.EDIT. */
+  MASTER: MASTER_PERMISSIONS,
   CUSTOMER_INDENT: {
     VIEW: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_INDENT, PERMISSION_ACTIONS.VIEW),
     CREATE: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_INDENT, PERMISSION_ACTIONS.CREATE),
@@ -163,9 +215,30 @@ export const PERMISSIONS = {
 
 type ValueOf<T> = T[keyof T];
 
-export type PermissionKey = ValueOf<{
-  [M in keyof typeof PERMISSIONS]: ValueOf<(typeof PERMISSIONS)[M]>;
+type StaticPermissionKey = ValueOf<{
+  [M in Exclude<keyof typeof PERMISSIONS, "MASTER">]: ValueOf<(typeof PERMISSIONS)[M]>;
 }>;
+type MasterPermissionKey = ValueOf<{
+  [S in MasterPermissionSlug]: ValueOf<MasterPermissionMap[S]>;
+}>;
+
+export type PermissionKey = StaticPermissionKey | MasterPermissionKey;
+
+/**
+ * The permission that guards `action` on a master. The Branch master follows the Branches
+ * permission; every other master has its own. Actions a master does not have (e.g. creating a
+ * company) resolve to a key nobody holds except Super Admin.
+ */
+export function masterPermission(
+  slug: MasterSlug,
+  action: "view" | "create" | "edit" | "delete",
+): PermissionKey {
+  return (
+    slug === "branches"
+      ? buildPermissionKey(PERMISSION_MODULES.BRANCHES, action)
+      : `${masterModule(slug)}${PERMISSION_KEY_SEPARATOR}${action}`
+  ) as PermissionKey;
+}
 
 export interface PermissionModuleDefinition {
   /** Stable database key. Never rename without a migration. */
@@ -180,9 +253,9 @@ export interface PermissionModuleDefinition {
   readonly actions: readonly PermissionAction[];
 }
 
-function actionsFromGroup(group: Record<string, string>): readonly PermissionAction[] {
+function actionsFromGroup(group: object): readonly PermissionAction[] {
   const allowed = new Set<string>(Object.values(PERMISSION_ACTIONS));
-  return Object.values(group).map((key) => {
+  return Object.values(group as Record<string, string>).map((key) => {
     const parsed = parsePermissionKey(key);
     if (!parsed || !allowed.has(parsed.action)) {
       throw new Error(`PERMISSIONS contains an invalid key "${key}".`);
@@ -241,14 +314,6 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     actions: actionsFromGroup(PERMISSIONS.CUSTOMERS),
   },
   {
-    module: PERMISSION_MODULES.MASTERS,
-    group: PERMISSION_GROUPS.MASTERS,
-    label: "Master Data",
-    description: "View, create, edit and delete ERP masters (items, suppliers, customers, BOMs, equipment …)",
-    order: 1,
-    actions: actionsFromGroup(PERMISSIONS.MASTERS),
-  },
-  {
     module: PERMISSION_MODULES.CUSTOMER_INDENT,
     group: PERMISSION_GROUPS.CUSTOMER_INDENT,
     label: "Customer Indent",
@@ -296,6 +361,17 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     order: 5,
     actions: actionsFromGroup(PERMISSIONS.AUDIT_LOGS),
   },
+  // One row per master, so each can be granted on its own.
+  ...MASTER_PERMISSION_SLUGS.map(
+    (slug, index): PermissionModuleDefinition => ({
+      module: masterModule(slug),
+      group: PERMISSION_GROUPS.MASTERS,
+      label: MASTER_DEFS[slug].title,
+      description: `Open and manage the ${MASTER_DEFS[slug].title}`,
+      order: index + 1,
+      actions: actionsFromGroup(MASTER_PERMISSIONS[slug]),
+    }),
+  ),
 ];
 
 export interface PermissionCatalogGroup {
@@ -343,7 +419,11 @@ export function isPermissionKey(value: string): value is PermissionKey {
  * can be granted — fail at import, not in production.
  */
 function typedPermissionKeys(): readonly string[] {
-  return Object.values(PERMISSIONS).flatMap((group) => Object.values(group));
+  return Object.entries(PERMISSIONS).flatMap(([name, group]) =>
+    name === "MASTER"
+      ? Object.values(group).flatMap((perMaster) => Object.values(perMaster as object) as string[])
+      : (Object.values(group) as string[]),
+  );
 }
 
 function assertCatalogMatchesTypedPermissions(): void {

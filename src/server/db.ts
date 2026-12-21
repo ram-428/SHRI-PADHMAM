@@ -128,7 +128,7 @@ async function ensureIndexes(col: Collections): Promise<void> {
  * Bump this whenever an index, seed or migration below changes. A database that already ran this
  * version skips them all (one query instead of dozens) — which matters with a remote database.
  */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 /** Typed collections. Indexes and the first-run seed are applied once per database version. */
 export async function db(): Promise<Collections> {
@@ -140,8 +140,9 @@ export async function db(): Promise<Collections> {
     const done = await meta.findOne({ _id: "schema" });
     if ((done?.version ?? 0) >= SCHEMA_VERSION) return;
     await ensureIndexes(col);
-    const { seedIfEmpty } = await import("./seed");
+    const { migrateMasterPermissions, seedIfEmpty } = await import("./seed");
     await seedIfEmpty(col);
+    await migrateMasterPermissions(col);
     const {
       backfillMasterSettings,
       mapProductCategoriesToItemCategory,

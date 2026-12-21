@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { PageContainer } from "@/components/layout/page-container";
-import { PERMISSIONS } from "@/constants/permissions";
+import { masterPermission } from "@/constants/permissions";
 import { MasterWorkspace } from "@/features/masters/components/master-workspace";
 import { NumberingWorkspace } from "@/features/masters/components/numbering-workspace";
 import { MASTER_DEFS, isMasterSlug, type SpecRow } from "@/features/masters/definitions";
@@ -19,13 +19,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function MasterPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   if (!isMasterSlug(slug)) notFound();
-  const actor = await requirePagePermission(PERMISSIONS.MASTERS.VIEW);
+  const actor = await requirePagePermission(masterPermission(slug, "view"));
 
   if (slug === "number-settings") {
     const [rows, ctx] = await Promise.all([listNumbering(actor), getMasterContext(actor)]);
     return (
       <PageContainer>
-        <NumberingWorkspace rows={rows} ctx={ctx} canEdit={hasPermission(actor, PERMISSIONS.MASTERS.EDIT)} />
+        <NumberingWorkspace rows={rows} ctx={ctx} canEdit={hasPermission(actor, masterPermission("number-settings", "edit"))} />
       </PageContainer>
     );
   }
@@ -34,10 +34,11 @@ export default async function MasterPage({ params }: { params: Promise<{ slug: s
   const [records, lookups, mappings] = await Promise.all([listMaster(slug, branch.code), getLookups(), slug === "items" ? listMaster("item-characteristics") : Promise.resolve([])]);
   // Item Master shows each item's mapped characteristics (read-only) when you open it.
   const itemCharacteristics = Object.fromEntries(mappings.map((m) => [String(m.item), { mappingId: m.id, specifications: (m.specifications ?? []) as SpecRow[] }]));
-  // Branch keeps its own permission. Company follows Master Data.
-  const canCreate = slug === "companies" ? false : slug === "branches" ? hasPermission(actor, PERMISSIONS.BRANCHES.CREATE) : hasPermission(actor, PERMISSIONS.MASTERS.CREATE);
-  const canEdit = slug === "branches" ? hasPermission(actor, PERMISSIONS.BRANCHES.EDIT) : hasPermission(actor, PERMISSIONS.MASTERS.EDIT);
-  const canDelete = slug === "companies" ? false : slug === "branches" ? hasPermission(actor, PERMISSIONS.BRANCHES.DELETE) : hasPermission(actor, PERMISSIONS.MASTERS.DELETE);
+  // Every master has its own permissions (the Branch master uses the Branches ones). A company
+  // is never created or deleted here.
+  const canCreate = slug !== "companies" && hasPermission(actor, masterPermission(slug, "create"));
+  const canEdit = hasPermission(actor, masterPermission(slug, "edit"));
+  const canDelete = slug !== "companies" && hasPermission(actor, masterPermission(slug, "delete"));
 
   return (
     <PageContainer>
