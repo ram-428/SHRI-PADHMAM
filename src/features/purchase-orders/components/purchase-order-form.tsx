@@ -106,6 +106,33 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
   const shipToParty = context.shipTo[category].find((p) => p.key === shipTo);
   const mapped = (id: string) => supplier?.items.find((i) => i.item === id);
   const total = orderTotal(lines.map((l) => ({ qty: Number(l.qty), rate: Number(l.rate) })));
+  /** Quantity of an item over all its lines (split deliveries count together against the MOQ). */
+  const itemQty = (id: string) =>
+    lines.filter((l) => l.item === id).reduce((sum, l) => sum + (Number(l.qty) || 0), 0);
+
+  /** Products of this supplier that are not on the order yet: each product is listed once. */
+  const chosen = new Set(lines.map((l) => l.item).filter(Boolean));
+  const notYetAdded = (supplier?.items ?? []).filter((i) => !chosen.has(i.item));
+
+  /** What is wrong with a product row, or null. Quantity messages show once a quantity is typed. */
+  function lineProblem(l: FormLine): string | null {
+    const item = mapped(l.item);
+    if (!item) return "Choose a product.";
+    const qty = Number(l.qty);
+    if (!(qty > 0)) return "Enter a quantity greater than zero.";
+    if (item.moq > 0 && itemQty(l.item) < item.moq)
+      return `Quantity is below the Minimum Order Quantity (MOQ) of ${item.moq} ${item.uom}.`;
+    if (!(Number(l.rate) > 0)) return "Enter the unit price.";
+    if (!l.delivery || l.delivery < date) return "Enter an expected delivery date on or after the PO date.";
+    return null;
+  }
+  const firstProblem = (() => {
+    for (const [i, l] of lines.entries()) {
+      const problem = lineProblem(l);
+      if (problem) return `Product ${i + 1}: ${problem}`;
+    }
+    return null;
+  })();
 
   function change<T>(setter: (value: T) => void, value: T) {
     setter(value);
@@ -157,6 +184,8 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
   }
 
   const addLine = () =>
+    !firstProblem &&
+    notYetAdded.length > 0 &&
     change(setLines, [
       ...lines,
       {
@@ -206,6 +235,11 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
 
   function save(submit: boolean) {
     setError(null);
+    if (firstProblem) {
+      setError(firstProblem);
+      toast.error(firstProblem);
+      return;
+    }
     if (submit && !window.confirm("Send this purchase order for approval?")) return;
     startTransition(async () => {
       const result = await savePurchaseOrderAction({
@@ -340,11 +374,25 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
       <Card className="space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Product Information</h2>
-          <Button variant="outline" size="sm" onClick={addLine} disabled={!supplier?.items.length}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={addLine}
+            disabled={!notYetAdded.length || Boolean(firstProblem)}
+          >
             <PlusIcon className="size-4" aria-hidden="true" />
             Add Product
           </Button>
         </div>
+        {supplier?.items.length && !notYetAdded.length ? (
+          <p className="text-muted-foreground text-xs">
+            Every product of this supplier is already on the order.
+          </p>
+        ) : firstProblem ? (
+          <p className="text-muted-foreground text-xs">
+            Complete the product above to add another. {firstProblem}
+          </p>
+        ) : null}
         {supplier && !supplier.items.length ? (
           <Notice tone="warning">
             No items are mapped to {supplier.party.name}.{" "}
@@ -390,10 +438,10 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
                     value={l.item}
                     onChange={(id) => pickItem(l.key, id)}
                     ariaLabel={`Item ${i + 1}`}
-                    options={(supplier?.items ?? []).map((x) => ({
-                      value: x.item,
-                      label: x.name,
-                    }))}
+                    // A product already on another row is not offered again.
+                    options={(supplier?.items ?? [])
+                      .filter((x) => x.item === l.item || !chosen.has(x.item))
+                      .map((x) => ({ value: x.item, label: x.name }))}
                   />
                 </td>
                 <td>{mapped(l.item)?.uom ?? "—"}</td>
@@ -412,6 +460,22 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
                       })
                     }
                   />
+                  {(mapped(l.item)?.moq ?? 0) > 0 && !l.qty ? (
+                    <p className="text-muted-foreground mt-1 text-right text-xs">
+                      MOQ {mapped(l.item)!.moq} {mapped(l.item)!.uom}
+                    </p>
+                  ) : null}
+                  {/* Checked once a quantity has been typed. */}
+                  {l.qty && lineProblem(l)?.startsWith("Quantity") ? (
+                    <p role="alert" className="text-destructive mt-1 text-right text-xs font-medium">
+                      {lineProblem(l)}
+                    </p>
+                  ) : null}
+                  {l.qty && lineProblem(l)?.startsWith("Enter a quantity") ? (
+                    <p role="alert" className="text-destructive mt-1 text-right text-xs font-medium">
+                      Quantity must be greater than zero.
+                    </p>
+                  ) : null}
                 </td>
                 <td className="min-w-40">
                   <DateInput
@@ -456,7 +520,8 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
           )}
         </MiniTable>
         <p className="text-muted-foreground text-xs">
-          For split deliveries, add the same item again with a different delivery date.
+          Each product can be added once. Quantity, price and delivery date must be valid before the
+          order can be saved or submitted.
         </p>
       </Card>
 
@@ -544,10 +609,19 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
         <Button variant="outline" onClick={showPreview} disabled={pending}>
           Preview
         </Button>
-        <Button variant="outline" onClick={() => save(false)} disabled={pending}>
+        {firstProblem ? (
+          <p role="status" className="text-destructive mr-auto self-center text-xs">
+            {firstProblem}
+          </p>
+        ) : null}
+        <Button
+          variant="outline"
+          onClick={() => save(false)}
+          disabled={pending || Boolean(firstProblem)}
+        >
           Save Draft
         </Button>
-        <Button onClick={() => save(true)} disabled={pending}>
+        <Button onClick={() => save(true)} disabled={pending || Boolean(firstProblem)}>
           {pending ? "Saving…" : "Submit for Approval"}
         </Button>
       </div>

@@ -5,6 +5,7 @@ import {
   PO_ACTIONS,
   allowedActions,
   isEditable,
+  moqShortfall,
   needsReason,
   orderTotal,
   paymentTerm,
@@ -158,6 +159,7 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
           uom: text(item.uom),
           decimals: uomDecimals(uomList, text(item.uom)),
           lead: Number(line.lead) || 0,
+          moq: Number(line.moq) || 0,
           price: text(line.price),
           effectiveFrom: text(line.effectiveFrom),
           priceHistory: line.priceHistory ?? [],
@@ -366,6 +368,10 @@ function build(input: OrderFields, context: PoContext) {
       delivery: l.delivery,
     };
   });
+
+  // The total of each item, over all its lines, has to reach the MOQ from Supplier–Item Mapping.
+  const shortfall = moqShortfall(lines, supplier.items);
+  if (shortfall) fail(shortfall);
 
   return {
     supplierId: supplier.id,
