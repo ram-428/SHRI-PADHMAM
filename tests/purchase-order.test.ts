@@ -6,6 +6,7 @@ import {
   allowedActions,
   cleanNumber,
   despatchSchedule,
+  moqShortfall,
   orderTotal,
   paymentTerm,
   pdfFileName,
@@ -88,6 +89,16 @@ describe("purchase order rules", () => {
     expect(pdfFileName("SPI-2627-160", "Liquitint Red (Make: X/Y)")).toBe(
       "SPI2627160_Liquitint Red (Make  X Y)",
     );
+  });
+
+  it("checks the minimum order quantity against the item's total over all lines", () => {
+    const items = [{ item: "A", name: "Item A", uom: "KG", moq: 500 }, { item: "B", name: "Item B", uom: "KG", moq: 0 }];
+    expect(moqShortfall([{ item: "A", qty: 15 }], items)).toMatch(
+      /Item A: the total quantity ordered \(15 KG\) is below the Minimum Order Quantity \(MOQ\) of 500 KG/,
+    );
+    expect(moqShortfall([{ item: "A", qty: 300 }, { item: "A", qty: 200 }], items)).toBeNull();
+    expect(moqShortfall([{ item: "A", qty: 500 }], items)).toBeNull();
+    expect(moqShortfall([{ item: "B", qty: 1 }], items)).toBeNull(); // no MOQ set
   });
 
   it("builds an order's terms from the supplier's, with the payment line after GST", () => {
@@ -193,6 +204,31 @@ describe("purchase order workflow", () => {
       ),
     ).toMatch(/on or after the PO date/);
 
+    // Minimum Order Quantity from Supplier–Item Mapping: the item's total over all lines must reach it.
+    const { db } = await import("@/server/db");
+    const maps = (await db()).master("supplier-maps");
+    const setMoq = (moq: string) =>
+      maps.updateOne(
+        { supplier: supplier.id, "lines.item": item.item },
+        { $set: { "lines.$.moq": moq } },
+      );
+    await setMoq("50");
+    expect(errorOf(await savePurchaseOrderAction(order))).toMatch(
+      /total quantity ordered \(10 .*\) is below the Minimum Order Quantity \(MOQ\) of 50/,
+    );
+    const split = [
+      { ...order.lines[0]!, qty: 30 },
+      { ...order.lines[0]!, qty: 30, delivery: "2026-12-27" },
+    ];
+    expect(errorOf(await savePurchaseOrderAction({ ...order, lines: [split[0]!] }))).toMatch(
+      /below the Minimum Order Quantity/,
+    );
+    const reached = await savePurchaseOrderAction({ ...order, lines: split }); // 60 ≥ 50
+    expect(reached.success).toBe(true);
+    if (reached.success)
+      await (await db()).purchaseOrders.deleteOne({ publicId: reached.data.publicId }); // keep PO number 00001 free
+    await setMoq("1");
+
     const saved = await savePurchaseOrderAction(order);
     expect(saved.success).toBe(true);
     if (!saved.success) return;
@@ -263,7 +299,6 @@ describe("purchase order workflow", () => {
     expect((await listPurchaseOrders(actor))[0]).toMatchObject({ publicId, total: 255 });
 
     // An order saved before these details were kept gets them when it is read.
-    const { db } = await import("@/server/db");
     await (await db()).purchaseOrders.updateOne(
       { publicId },
       {

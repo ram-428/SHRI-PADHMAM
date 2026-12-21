@@ -149,6 +149,8 @@ export interface PoSupplierItem extends PoPrice {
   decimals: number;
   /** Lead time in days. */
   lead: number;
+  /** Minimum order quantity from Supplier–Item Mapping, in the item's UOM; 0 when there is none. */
+  moq: number;
 }
 
 export interface PoSupplier {
@@ -236,6 +238,27 @@ export function cleanNumber(raw: string, decimals: number): string {
   const [whole = "", ...rest] = raw.replace(/[^\d.]/g, "").split(".");
   if (!rest.length || decimals <= 0) return whole;
   return `${whole}.${rest.join("").slice(0, decimals)}`;
+}
+
+/**
+ * The total quantity of each item on an order must reach the Minimum Order Quantity (MOQ) set for
+ * it in Supplier–Item Mapping. An item ordered on several lines (split deliveries) counts once, with
+ * the quantities added up. Returns the message for the first item that falls short, or null.
+ */
+export function moqShortfall(
+  lines: readonly { item: string; qty: number }[],
+  items: readonly Pick<PoSupplierItem, "item" | "name" | "uom" | "moq">[],
+): string | null {
+  const totals = new Map<string, number>();
+  for (const l of lines)
+    if (l.item) totals.set(l.item, (totals.get(l.item) ?? 0) + (Number(l.qty) || 0));
+  for (const [code, sum] of totals) {
+    const item = items.find((x) => x.item === code);
+    const total = Math.round(sum * 1e6) / 1e6;
+    if (item && item.moq > 0 && total < item.moq)
+      return `${item.name}: the total quantity ordered (${total} ${item.uom}) is below the Minimum Order Quantity (MOQ) of ${item.moq} ${item.uom} set in Supplier–Item Mapping.`;
+  }
+  return null;
 }
 
 export const lineAmount = (qty: number, rate: number) =>
