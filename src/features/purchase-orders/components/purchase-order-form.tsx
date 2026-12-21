@@ -182,6 +182,8 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
           lines: lines.map((l) => ({
             item: l.item,
             name: mapped(l.item)?.name ?? "",
+            sap: mapped(l.item)?.sap ?? "",
+            specs: mapped(l.item)?.specs ?? [],
             uom: mapped(l.item)?.uom ?? "",
             qty: Number(l.qty) || 0,
             rate: Number(l.rate) || 0,
@@ -192,6 +194,7 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
           specification,
           despatchMode,
           deliveryNote,
+          contact: detail?.contact ?? context.author,
         }
       : null;
 

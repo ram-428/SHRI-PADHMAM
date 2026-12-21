@@ -3,6 +3,7 @@ import type { AuditAction, BranchType, RecordStatus } from "@/constants/status";
 import type { NotificationType } from "@/constants/notifications";
 import type {
   PoLine,
+  PoContact,
   PoParty,
   PoStatus,
   PoTerm,
@@ -222,6 +223,8 @@ export interface PurchaseOrderDoc {
   specification: string;
   despatchMode: string;
   deliveryNote: string;
+  /** Name, e-mail and phone of the user who created the order, as they were then. */
+  creator?: PoContact;
   history: { action: string; by: string; at: Date; reason: string }[];
   createdBy: string;
   createdAt: Date;

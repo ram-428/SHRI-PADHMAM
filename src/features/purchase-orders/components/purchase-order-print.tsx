@@ -7,9 +7,8 @@ import { toast } from "sonner";
 import { PageTitle, StatusPill } from "@/components/mfg/kit";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
-import { formatDate } from "@/utils/format";
 
-import { pdfFileName, type PoDetail } from "../definitions";
+import { pdfFileName, poDate, type PoDetail } from "../definitions";
 import { PurchaseOrderDocument } from "./purchase-order-document";
 
 /** The order as the A4 sheet that is printed or saved as a PDF (the print icon of the list). */
@@ -86,7 +85,7 @@ export function PurchaseOrderPrint({ order }: { order: PoDetail }) {
     <div className="space-y-5">
       <PageTitle
         title={order.no}
-        description={`${order.supplier.name} · ${formatDate(order.date)}`}
+        description={`${order.supplier.name} · ${poDate(order.date)}`}
         back={{ href: ROUTES.PURCHASE_ORDERS, label: "Purchase Orders" }}
         actions={
           <>

@@ -10,12 +10,14 @@ import {
   paymentTerm,
   supplierTerms,
   type PoAction,
+  type PoContact,
   type PoContext,
   type PoDetail,
   type PoLine,
   type PoListItem,
   type PoParty,
   type PoRights,
+  type PoSpec,
   type PoStatus,
   type PoSupplier,
   type PoSupplierItem,
@@ -64,6 +66,16 @@ interface AddressSource {
   email?: unknown;
 }
 
+/** An item's characteristics and Standards, as printed under Specifications. */
+function specsOf(rows: unknown): PoSpec[] {
+  return (Array.isArray(rows) ? rows : [])
+    .map((r: { characteristic?: unknown; standard?: unknown }) => ({
+      characteristic: text(r?.characteristic),
+      standard: text(r?.standard),
+    }))
+    .filter((r) => r.characteristic || r.standard);
+}
+
 const party = (key: string, name: string, r: AddressSource): PoParty => ({
   key,
   name,
@@ -84,15 +96,18 @@ const party = (key: string, name: string, r: AddressSource): PoParty => ({
 export async function getPoContext(actor: ActorContext): Promise<PoContext> {
   assertPermission(actor, PERMISSIONS.PURCHASE_ORDER.VIEW);
   const col = await db();
-  const [selected, organization, branches, suppliers, maps, items, uoms] = await Promise.all([
-    getSelectedBranch(actor),
-    col.organization.findOne({}),
-    col.branches.find({ status: "ACTIVE" }).sort({ name: 1 }).toArray(),
-    listMaster("suppliers"),
-    listMaster("supplier-maps"),
-    listMaster("items"),
-    listMaster("uoms"),
-  ]);
+  const [selected, organization, branches, suppliers, maps, items, uoms, characteristics, me] =
+    await Promise.all([
+      getSelectedBranch(actor),
+      col.organization.findOne({}),
+      col.branches.find({ status: "ACTIVE" }).sort({ name: 1 }).toArray(),
+      listMaster("suppliers"),
+      listMaster("supplier-maps"),
+      listMaster("items"),
+      listMaster("uoms"),
+      listMaster("item-characteristics"),
+      col.users.findOne({ publicId: actor.user.publicId }),
+    ]);
   if (!organization) throw new NotFoundError();
 
   const company = party("company", organization.name, {
@@ -110,18 +125,19 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
     party(`branch:${b.code}`, `${organization.name} - ${b.name}`, { ...b, address1: b.address }),
   );
   const ownBranch = branchParties.find((b) => b.key === `branch:${selected.code}`);
-  // A branch whose address is not filled in yet prints the company's registered address.
+  // The order's header carries the company name only, never the branch's. A branch whose address
+  // is not filled in yet prints the company's registered address.
   const issuer = ownBranch?.address
-    ? ownBranch
+    ? { ...ownBranch, name: company.name }
     : {
         ...company,
-        name: ownBranch?.name ?? company.name,
         gst: ownBranch?.gst || company.gst,
         phone: ownBranch?.phone || company.phone,
         email: ownBranch?.email || company.email,
       };
 
   const itemById = new Map(items.filter((i) => i.active !== false).map((i) => [i.id, i]));
+  const specsByItem = new Map(characteristics.map((c) => [text(c.item), specsOf(c.specifications)]));
   const uomList = uoms.map((u) => ({ symbol: text(u.symbol), decimals: Number(u.decimals ?? 3) }));
 
   const supplierOptions: PoSupplier[] = suppliers
@@ -137,6 +153,8 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
         mapped.set(line.item, {
           item: item.id,
           name: text(item.name),
+          sap: text(item.fer),
+          specs: specsByItem.get(item.id) ?? [],
           uom: text(item.uom),
           decimals: uomDecimals(uomList, text(item.uom)),
           lead: Number(line.lead) || 0,
@@ -188,6 +206,7 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
     billTo: buying,
     shipTo: { Company: buying, Subcontractor: subcontractorParties },
     defaultParty: ownBranch?.key ?? "company",
+    author: { name: actorName(actor), email: actor.user.email, phone: me?.phone ?? "" },
   };
 }
 
@@ -228,6 +247,23 @@ async function findOrder(actor: ActorContext, publicId: string): Promise<Purchas
 export async function getPurchaseOrder(actor: ActorContext, publicId: string): Promise<PoDetail> {
   assertPermission(actor, PERMISSIONS.PURCHASE_ORDER.VIEW);
   const d = await findOrder(actor, publicId);
+  const col = await db();
+  // Orders saved before SAP codes, specifications and the creator's contact were stored get them
+  // from the Masters and the user record.
+  const needsItems = d.lines.some((l) => l.sap === undefined || l.specs === undefined);
+  const [organization, author, items, characteristics] = await Promise.all([
+    col.organization.findOne({}),
+    d.creator ? Promise.resolve(null) : col.users.findOne({ publicId: d.createdBy }),
+    needsItems ? listMaster("items") : Promise.resolve([]),
+    needsItems ? listMaster("item-characteristics") : Promise.resolve([]),
+  ]);
+  const sapOf = new Map(items.map((i) => [i.id, text(i.fer)]));
+  const specsOfItem = new Map(characteristics.map((c) => [text(c.item), specsOf(c.specifications)]));
+  const contact: PoContact =
+    d.creator ??
+    (author
+      ? { name: `${author.firstName} ${author.lastName}`.trim(), email: author.email, phone: author.phone ?? "" }
+      : { name: "", email: "", phone: "" });
   return {
     publicId: d.publicId,
     no: d.no,
@@ -236,16 +272,22 @@ export async function getPurchaseOrder(actor: ActorContext, publicId: string): P
     requisition: d.requisition,
     supplierId: d.supplierId,
     shipCategory: d.shipCategory,
-    issuer: { ...d.issuer },
+    // The header carries the company name only; orders saved earlier had the branch added to it.
+    issuer: { ...d.issuer, name: organization?.name ?? d.issuer.name },
     supplier: { ...d.supplier },
     billTo: { ...d.billTo },
     shipTo: { ...d.shipTo },
-    lines: d.lines.map((l) => ({ ...l })),
+    lines: d.lines.map((l) => ({
+      ...l,
+      sap: l.sap ?? sapOf.get(l.item) ?? "",
+      specs: l.specs ?? specsOfItem.get(l.item) ?? [],
+    })),
     total: d.total,
     terms: d.terms.map((t) => ({ ...t })),
     specification: d.specification,
     despatchMode: d.despatchMode ?? "",
     deliveryNote: d.deliveryNote ?? "",
+    contact,
     history: d.history.map((h) => ({ ...h, at: h.at.toISOString() })),
     version: d.updatedAt.toISOString(),
   };
@@ -316,6 +358,8 @@ function build(input: OrderFields, context: PoContext) {
     return {
       item: item.item,
       name: item.name,
+      sap: item.sap,
+      specs: item.specs,
       uom: item.uom,
       qty: l.qty,
       rate: l.rate,
@@ -417,6 +461,7 @@ export async function savePurchaseOrder(
     getMasterContext(actor),
   ]);
   const publicId = newPublicId("po");
+  const creator = context.author;
   for (let attempt = 0; ; attempt += 1) {
     const seq = await nextSequence(branch.code, year);
     const no = `${branch.code}-PO-${year}-${String(seq).padStart(5, "0")}`;
@@ -428,6 +473,7 @@ export async function savePurchaseOrder(
         year,
         seq,
         createdBy: actor.user.publicId,
+        creator,
         createdAt: now,
         history: [entry],
         ...fields,

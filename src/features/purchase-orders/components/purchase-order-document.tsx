@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
 
 import {
   PO_NOTE,
-  deliverySchedule,
+  despatchSchedule,
   lineAmount,
-  shortDate,
+  poDate,
   type PoDocumentData,
   type PoParty,
 } from "../definitions";
@@ -82,7 +82,7 @@ function Row({ n, label, children }: { n: number; label: string; children: React
       <span />
       <b>{label}</b>
       <span>-</span>
-      <div className="whitespace-pre-wrap">{children}</div>
+      <div className="min-w-0 whitespace-pre-wrap">{children}</div>
     </div>
   );
 }
@@ -98,6 +98,10 @@ export function PurchaseOrderDocument({
   const { issuer } = order;
   const released = order.status === "Approved" || order.status === "Issued";
   const [specFirst = "", ...specRest] = order.specification.split("\n");
+  // Each item's characteristics once, even when it is ordered for more than one date.
+  const specItems = order.lines.filter(
+    (l, i) => l.specs?.length && order.lines.findIndex((x) => x.item === l.item) === i,
+  );
 
   return (
     <div className={cn("overflow-x-auto print:overflow-visible", className)}>
@@ -128,8 +132,9 @@ export function PurchaseOrderDocument({
               <Value label="Pin Code :">{issuer.pin}</Value>
             </div>
             <div className="flex flex-wrap justify-center gap-x-3">
+              <Value label="Phone :">{order.contact.phone || "-NA-"}</Value>
               <Value label="Fax :">-NA-</Value>
-              <Value label="E-Mail_ID :">{issuer.email || "-NA-"}</Value>
+              <Value label="E-Mail_ID :">{order.contact.email || "-NA-"}</Value>
             </div>
             <div>
               <b>GSTIN.:</b> {issuer.gst}
@@ -139,7 +144,7 @@ export function PurchaseOrderDocument({
             <dt className="font-bold">PO Code:</dt>
             <dd className="text-right">{order.no ?? "On save"}</dd>
             <dt className="font-bold">PO Date :</dt>
-            <dd className="text-right">{shortDate(order.date)}</dd>
+            <dd className="text-right whitespace-nowrap">{poDate(order.date)}</dd>
           </dl>
         </header>
 
@@ -155,23 +160,34 @@ export function PurchaseOrderDocument({
           <Party title="Ship to :" party={order.shipTo} own />
         </div>
 
-        <table className="w-full border-collapse">
+        <table className="w-full table-fixed border-collapse">
+          <colgroup>
+            <col className="w-[6%]" />
+            <col className="w-[13%]" />
+            <col />
+            <col className="w-[8%]" />
+            <col className="w-[11%]" />
+            <col className="w-[11%]" />
+            <col className="w-[13%]" />
+            <col className="w-[8%]" />
+          </colgroup>
           <thead>
             <tr>
-              {["Item Name", "UOM", "Quantity", "Unit Price", "Amount", "Currency"].map((h, i) => (
-                <th
-                  key={h}
-                  className={cn(cell, "text-center font-bold", i === 0 && "w-[45%]")}
-                >
-                  {h}
-                </th>
-              ))}
+              {["S.No.", "SAP Code", "Item Name", "UOM", "Quantity", "Unit Price", "Amount", "Currency"].map(
+                (h) => (
+                  <th key={h} className={cn(cell, "text-center font-bold")}>
+                    {h}
+                  </th>
+                ),
+              )}
             </tr>
           </thead>
           <tbody>
             {order.lines.map((l, i) => (
               <tr key={`${l.item}-${i}`} className="break-inside-avoid">
-                <td className={cn(cell, "text-center")}>{l.name}</td>
+                <td className={cn(cell, "text-center tabular-nums")}>{i + 1}</td>
+                <td className={cn(cell, "text-center")}>{l.sap || "-"}</td>
+                <td className={cn(cell, "text-left break-words")}>{l.name}</td>
                 <td className={cn(cell, "text-center")}>{l.uom}</td>
                 <td className={cn(cell, "text-right tabular-nums")}>{num(l.qty, 2, 3)}</td>
                 <td className={cn(cell, "text-right tabular-nums")}>{num(l.rate, 3, 4)}</td>
@@ -182,7 +198,9 @@ export function PurchaseOrderDocument({
               </tr>
             ))}
             <tr className="break-inside-avoid font-bold">
-              <td className={cell} colSpan={4} aria-label="Total" />
+              <td className={cn(cell, "text-right")} colSpan={6}>
+                Total
+              </td>
               <td className={cn(cell, "text-right tabular-nums")}>{num(order.total, 2)}</td>
               <td className={cn(cell, "text-center")}>{CURRENCY}</td>
             </tr>
@@ -201,29 +219,73 @@ export function PurchaseOrderDocument({
           {specFirst}
           {specRest.length ? <b className="block">{specRest.join("\n")}</b> : null}
         </Row>
+        {specItems.length ? (
+          <Row n={2} label="Item Specifications">
+            <table className="w-full table-fixed border-collapse">
+              <colgroup>
+                <col className="w-[34%]" />
+                <col className="w-[33%]" />
+                <col />
+              </colgroup>
+              <thead>
+                <tr>
+                  {["Item Name", "Characteristic", "Standard"].map((h) => (
+                    <th key={h} className={cn(cell, "text-center font-bold")}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {specItems.map((l) =>
+                  (l.specs ?? []).map((spec, i) => (
+                    <tr key={`${l.item}-${i}`} className="break-inside-avoid">
+                      {i === 0 ? (
+                        <td className={cn(cell, "break-words")} rowSpan={l.specs?.length}>
+                          {l.name}
+                        </td>
+                      ) : null}
+                      <td className={cn(cell, "break-words")}>{spec.characteristic}</td>
+                      <td className={cn(cell, "break-words")}>{spec.standard}</td>
+                    </tr>
+                  )),
+                )}
+              </tbody>
+            </table>
+          </Row>
+        ) : null}
 
         <Heading>Comments</Heading>
         <Row n={1} label="Mode of Despatch">
           {order.despatchMode}
         </Row>
-        <Row n={2} label="Delivery Schedule">
-          <table className="w-full border-collapse text-center">
+        <Row n={2} label="Despatch Schedule">
+          <table className="w-full table-fixed border-collapse">
+            <colgroup>
+              <col />
+              <col className="w-[22%]" />
+              <col className="w-[28%]" />
+            </colgroup>
             <thead>
               <tr>
-                <th className={cn(cell, "font-normal")} colSpan={2}>
-                  To reach us by on or before
-                </th>
+                <th className={cn(cell, "font-bold")}>Item Name</th>
+                <th className={cn(cell, "font-bold")}>Quantity</th>
+                <th className={cn(cell, "font-bold")}>To reach us by on or before</th>
               </tr>
             </thead>
             <tbody>
-              {deliverySchedule(order.lines, order.deliveryNote).map(([what, when], i) => (
-                <tr key={i}>
-                  <td className={cn(cell, "w-1/2")}>{what}</td>
-                  <td className={cell}>{when}</td>
+              {despatchSchedule(order.lines).map((row, i) => (
+                <tr key={i} className="break-inside-avoid">
+                  <td className={cn(cell, "text-left break-words")}>{row.name}</td>
+                  <td className={cn(cell, "text-right tabular-nums")}>
+                    {num(row.qty, 2, 3)} {row.uom}
+                  </td>
+                  <td className={cn(cell, "text-center whitespace-nowrap")}>{row.date}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {order.deliveryNote ? <p className="mt-1">{order.deliveryNote}</p> : null}
         </Row>
 
         <div className="mt-3 break-inside-avoid border border-neutral-800 p-1 pb-4">

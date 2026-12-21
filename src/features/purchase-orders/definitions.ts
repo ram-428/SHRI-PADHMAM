@@ -49,14 +49,31 @@ export const addressText = (p: PoParty | undefined) =>
         .join(", ") || "No address recorded in the master."
     : "";
 
+/** One characteristic of an item and its Standard, from Item Characteristics Mapping. */
+export interface PoSpec {
+  characteristic: string;
+  standard: string;
+}
+
 export interface PoLine {
   /** Item Master code. */
   item: string;
   name: string;
+  /** SAP FER Code of the item. Older orders do not have it stored; it is filled in when they are read. */
+  sap?: string;
   uom: string;
   qty: number;
   rate: number;
   delivery: string;
+  /** The item's specification details (characteristics and Standards) printed on the order. */
+  specs?: PoSpec[];
+}
+
+/** The user who prepared the order; their contact details are printed in its header. */
+export interface PoContact {
+  name: string;
+  email: string;
+  phone: string;
 }
 
 export interface PoTerm {
@@ -98,8 +115,10 @@ export interface PoDocumentData {
   specification: string;
   /** "Mode of Despatch" under Comments. */
   despatchMode: string;
-  /** "To reach us by on or before"; blank prints the expected delivery dates. */
+  /** Older orders could carry a free-text note instead of dates; it is printed under the schedule. */
   deliveryNote: string;
+  /** Who created the order. */
+  contact: PoContact;
 }
 
 export interface PoDetail extends PoDocumentData {
@@ -123,6 +142,8 @@ export interface PoPrice {
 export interface PoSupplierItem extends PoPrice {
   item: string;
   name: string;
+  sap: string;
+  specs: PoSpec[];
   uom: string;
   /** Decimal places allowed by the item's UOM. */
   decimals: number;
@@ -148,6 +169,8 @@ export interface PoContext {
   shipTo: Record<ShipCategory, PoParty[]>;
   /** Pre-selected Bill To / Ship To: the branch chosen in the header. */
   defaultParty: string;
+  /** The signed-in user: the contact printed on an order they create. */
+  author: PoContact;
 }
 
 export interface PoRights {
@@ -284,6 +307,21 @@ export const PO_NOTE =
 
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 
+/** "2026-12-21" → "21-Dec-2026": the date format used everywhere on a purchase order. */
+export const poDate = (iso: string) => shortDate(iso, true);
+
+/** An ISO timestamp as "21-Dec-2026, 03:05 pm" (shown in the order's history). */
+export function poDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const hour = d.getHours();
+  const date = shortDate(
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+    true,
+  );
+  return `${date}, ${String(hour % 12 || 12).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+}
+
 /** "2026-12-08" → "08-Dec", or "08-Dec-2026" with the year. */
 export function shortDate(iso: string, withYear = false): string {
   const [year, month, day] = iso.split("-");
@@ -292,16 +330,23 @@ export function shortDate(iso: string, withYear = false): string {
   return withYear ? `${day}-${name}-${year}` : `${day}-${name}`;
 }
 
-/** Rows of the Delivery Schedule box: what, and by when. */
-export function deliverySchedule(
-  lines: readonly Pick<PoLine, "name" | "delivery">[],
-  note: string,
-): [string, string][] {
-  if (note) return [["As listed above", note]];
-  const dates = [...new Set(lines.map((l) => l.delivery))];
-  if (dates.length <= 1) return [["As listed above", shortDate(dates[0] ?? "", true)]];
-  // Different dates: say which product is due when.
-  return lines.map((l) => [l.name, shortDate(l.delivery, true)]);
+/** A row of the Despatch Schedule: a product, the quantity, and the date it is to reach us by. */
+export interface PoScheduleRow {
+  name: string;
+  qty: number;
+  uom: string;
+  date: string;
+}
+
+/**
+ * The Despatch Schedule exactly as entered while preparing the order: one row per line, in the
+ * same order, with that line's expected delivery date. An item split over several dates shows
+ * once per date.
+ */
+export function despatchSchedule(
+  lines: readonly Pick<PoLine, "name" | "qty" | "uom" | "delivery">[],
+): PoScheduleRow[] {
+  return lines.map((l) => ({ name: l.name, qty: l.qty, uom: l.uom, date: poDate(l.delivery) }));
 }
 
 /** Default name of the saved PDF, e.g. "SPI2627160_Liquitint PG Red". */

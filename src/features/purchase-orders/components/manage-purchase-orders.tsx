@@ -21,12 +21,12 @@ import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { ROUTES } from "@/constants/routes";
 import { toCsv } from "@/utils/csv";
-import { formatDate } from "@/utils/format";
 
 import {
   PO_STATUSES,
   isEditable,
   money,
+  poDate,
   type PoListItem,
   type PoStatus,
 } from "../definitions";
@@ -84,7 +84,7 @@ export function ManagePurchaseOrders({
       sort: (r) => r.no,
       render: (r) => <span className="font-medium tabular-nums">{r.no}</span>,
     },
-    { key: "date", header: "PO Date", sort: (r) => r.date, render: (r) => formatDate(r.date) },
+    { key: "date", header: "PO Date", sort: (r) => r.date, render: (r) => poDate(r.date) || "—" },
     {
       key: "supplier",
       header: "Supplier",
@@ -95,7 +95,7 @@ export function ManagePurchaseOrders({
       key: "delivery",
       header: "Expected Delivery",
       sort: (r) => r.delivery,
-      render: (r) => formatDate(r.delivery),
+      render: (r) => poDate(r.delivery) || "—",
     },
     {
       key: "total",
@@ -135,9 +135,9 @@ export function ManagePurchaseOrders({
       ["PO Number", "PO Date", "Supplier", "Expected Delivery", "Order Value", "Status"],
       rows.map((o) => [
         o.no,
-        formatDate(o.date),
+        poDate(o.date),
         o.supplierName,
-        formatDate(o.delivery),
+        poDate(o.delivery),
         o.total,
         o.status,
       ]),
