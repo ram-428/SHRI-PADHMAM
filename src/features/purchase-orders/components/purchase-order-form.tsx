@@ -93,7 +93,7 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
     detail?.specification ?? DEFAULT_SPECIFICATION,
   );
   const [despatchMode, setDespatchMode] = useState(detail?.despatchMode ?? "");
-  const [deliveryNote, setDeliveryNote] = useState(detail?.deliveryNote ?? "");
+  const deliveryNote = detail?.deliveryNote ?? "";
   const [editingTerms, setEditingTerms] = useState(false);
   // Terms typed on this order are kept when another supplier is chosen.
   const [termsEdited, setTermsEdited] = useState(Boolean(detail));
@@ -512,27 +512,14 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
 
       <Card className="space-y-3 p-4 sm:p-5">
         <h2 className="text-sm font-semibold">Comments</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Mode of Despatch">
-            <Input
-              value={despatchMode}
-              maxLength={100}
-              placeholder="e.g. Thru courier service"
-              onChange={(e) => change(setDespatchMode, e.target.value)}
-            />
-          </Field>
-          <Field
-            label="Delivery Schedule (to reach us by)"
-            hint="Leave blank to print the expected delivery dates."
-          >
-            <Input
-              value={deliveryNote}
-              maxLength={100}
-              placeholder="e.g. Immediate"
-              onChange={(e) => change(setDeliveryNote, e.target.value)}
-            />
-          </Field>
-        </div>
+        <Field label="Mode of Despatch" className="max-w-md">
+          <Input
+            value={despatchMode}
+            maxLength={100}
+            placeholder="e.g. Thru courier service"
+            onChange={(e) => change(setDespatchMode, e.target.value)}
+          />
+        </Field>
       </Card>
 
       <Card className="space-y-4 p-4 sm:p-5">
