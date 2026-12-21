@@ -484,6 +484,8 @@ export interface PriceHistory {
   price: string;
   effectiveFrom: string;
   effectiveTo: string;
+  /** Who changed the price (the user whose save replaced this one). Absent on older entries. */
+  updatedBy?: string;
 }
 export interface SupplierLine {
   item: string;

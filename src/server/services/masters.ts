@@ -456,7 +456,7 @@ async function validateBySlug(
       return { warehouses };
     }
     case "supplier-maps":
-      return validateSupplierMap(id, vals, input, existing);
+      return validateSupplierMap(actor, id, vals, input, existing);
     case "boms":
       return validateBom(id, vals, input);
     case "machines": {
@@ -585,6 +585,7 @@ async function validateSupplier(vals: Record<string, unknown>) {
 }
 
 async function validateSupplierMap(
+  actor: ActorContext,
   id: string,
   vals: Record<string, unknown>,
   input: SaveMasterInput,
@@ -652,6 +653,7 @@ async function validateSupplierMap(
           price: text(before.price),
           effectiveFrom: text(before.effectiveFrom) || "Not specified",
           effectiveTo: l.effectiveFrom,
+          updatedBy: `${actor.user.firstName} ${actor.user.lastName}`.trim(),
         },
       ];
     }
