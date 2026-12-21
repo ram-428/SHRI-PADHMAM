@@ -54,11 +54,10 @@ export default async function MasterPage({ params }: { params: Promise<{ slug: s
       { mappingId: m.id, specifications: (m.specifications ?? []) as SpecRow[] },
     ]),
   );
-  // Every master has its own permissions (the Branch master uses the Branches ones). A company
-  // is never created or deleted here.
-  const canCreate = slug !== "companies" && hasPermission(actor, masterPermission(slug, "create"));
+  // Every master has its own permissions (the Branch master uses the Branches ones).
+  const canCreate = hasPermission(actor, masterPermission(slug, "create"));
   const canEdit = hasPermission(actor, masterPermission(slug, "edit"));
-  const canDelete = slug !== "companies" && hasPermission(actor, masterPermission(slug, "delete"));
+  const canDelete = hasPermission(actor, masterPermission(slug, "delete"));
 
   return (
     <PageContainer>

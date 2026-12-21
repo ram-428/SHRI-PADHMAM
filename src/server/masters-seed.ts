@@ -520,7 +520,13 @@ export async function assignMastersToBranches(col: Collections): Promise<void> {
   }
   // Activity written before the branch was kept belongs with the Head Office records.
   await col.auditLogs.updateMany(
-    { $or: [{ branchCode: { $exists: false } }, { branchCode: null }, { branchCode: "" }] },
+    {
+      $or: [
+        { branchCode: { $exists: false } },
+        { branchCode: { $type: "null" } },
+        { branchCode: "" },
+      ],
+    },
     { $set: { branchCode: head.code } },
   );
 }
