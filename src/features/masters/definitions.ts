@@ -146,7 +146,6 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     prefix: "COM",
     fields: [
       f("name", "Company Name", "text", true),
-      f("gst", "GST Number"),
       f("address1", "Registered Address Line 1", "text", true),
       f("address2", "Registered Address Line 2"),
       f("city", "City / Town", "text", true),
@@ -159,7 +158,7 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
       f("startDay", "Numbering Year Start Day", "number", true),
       f("yearLabel", "Year Shown in Document Number", "choice:Starting Year|Ending Year", true),
     ],
-    cols: ["id", "name", "gst", "yearType"],
+    cols: ["id", "name", "yearType"],
     note: "One Company Master for all branches (the same record as Settings › Company Details). Enter the registered address in Indian format. Numbering year-end is configured here; bank details remain at Branch level.",
   },
   branches: {

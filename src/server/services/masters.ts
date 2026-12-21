@@ -59,7 +59,6 @@ function companyRecord(o: OrganizationDoc): MasterRecord {
   return {
     id: o.code,
     name: o.name,
-    gst: o.taxId ?? "",
     address1: o.addressLine ?? "",
     address2: o.addressLine2 ?? "",
     city: o.city ?? "",
@@ -751,7 +750,6 @@ async function saveCompany(actor: ActorContext, input: SaveMasterInput): Promise
     {
       $set: {
         name: vals.name!,
-        taxId: vals.gst || null,
         addressLine: vals.address1 || null,
         addressLine2: vals.address2 || null,
         city: vals.city || null,

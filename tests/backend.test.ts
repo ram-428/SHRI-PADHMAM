@@ -907,7 +907,6 @@ describe("masters (prototype v13)", () => {
     await signInAs("admin@test.local", "Admin#Pass2026");
     const company = {
       name: "Shri Padhmam Mfg",
-      gst: "33AAA",
       address1: "SIPCOT",
       city: "Hosur",
       state: "Tamil Nadu",
