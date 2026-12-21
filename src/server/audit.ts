@@ -3,6 +3,7 @@ import { after } from "next/server";
 import type { AuditAction } from "@/constants/status";
 import type { ActorContext } from "@/types/session";
 
+import { getSelectedBranch } from "./branch-context";
 import { db } from "./db";
 
 /** Appends to the audit log. Failures are logged, never thrown, so auditing cannot block a save. */
@@ -14,6 +15,17 @@ export async function audit(
   summary: string | null,
   who?: { name: string | null; email: string | null; publicId: string | null },
 ): Promise<void> {
+  // The branch the action was done in (the one chosen in the header), so each branch's activity list
+  // shows only its own. Read the header choice now: the log itself is written after the response.
+  // Outside a request there is no header choice, so the user's own branch is used.
+  let branchCode: string | undefined = actor?.user.branch.code;
+  if (actor) {
+    try {
+      branchCode = (await getSelectedBranch(actor)).code;
+    } catch {
+      /* no request context */
+    }
+  }
   const entry = {
     action,
     actorPublicId: actor?.user.publicId ?? who?.publicId ?? null,
@@ -23,6 +35,7 @@ export async function audit(
     entityPublicId,
     summary,
     ipAddress: actor?.ipAddress ?? null,
+    ...(branchCode ? { branchCode } : {}),
     createdAt: new Date(),
   };
   const write = async () => {

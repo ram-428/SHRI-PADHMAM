@@ -7,6 +7,7 @@ import {
   PHONE_PATTERN,
   MOBILE10_PATTERN,
   ERP_DOCUMENTS,
+  MASTER_SLUGS,
   decimalPlaces,
   uomDecimals,
   isBomParent,
@@ -107,8 +108,12 @@ const org = cache(async (): Promise<OrganizationDoc> => {
   return o;
 });
 
-async function all(slug: MasterSlug): Promise<MasterRecord[]> {
-  const docs = await (await db()).master(slug).find().sort({ id: 1 }).toArray();
+/**
+ * Every master except Company and Branch belongs to one branch, and a branch sees only its own
+ * records. `branch` is the branch code kept on each record.
+ */
+async function all(slug: MasterSlug, branch: string): Promise<MasterRecord[]> {
+  const docs = await (await db()).master(slug).find({ branch }).sort({ id: 1 }).toArray();
   return docs.map((d) => strip(d)!);
 }
 
@@ -118,34 +123,39 @@ const allOnce = cache(all);
 // ---------------------------------------------------------------- reads
 
 /**
- * Records of a master, most recently updated first (ties by created time, then code).
- * Equipment is branch-bound, so pass the selected branch code to list only that branch's machines.
+ * Records of a master, most recently updated first (ties by created time, then code). Only the
+ * records of the given branch are returned. Company Profile is the one company for every branch.
  */
-export async function listMaster(slug: MasterSlug, branchCode?: string): Promise<MasterRecord[]> {
+export async function listMaster(slug: MasterSlug, branchCode: string): Promise<MasterRecord[]> {
   if (slug === "companies") return [companyRecord(await org())];
   if (slug === "branches") {
     const [o, branches] = await Promise.all([
       org(),
-      (await db()).branches.find().sort({ updatedAt: -1, createdAt: -1, code: -1 }).toArray(),
+      (await db())
+        .branches.find({ code: branchCode })
+        .sort({ updatedAt: -1, createdAt: -1, code: -1 })
+        .toArray(),
     ]);
     return branches.map((b) => branchRecord(b, o.name));
   }
   const records = (
-    await (await db()).master(slug).find().sort({ updatedAt: -1, createdAt: -1, id: -1 }).toArray()
+    await (await db())
+      .master(slug)
+      .find({ branch: branchCode })
+      .sort({ updatedAt: -1, createdAt: -1, id: -1 })
+      .toArray()
   ).map((d) => strip(d)!);
   if (slug === "item-characteristics") {
-    const items = new Map((await all("items")).map((i) => [i.id, i]));
+    const items = new Map((await all("items", branchCode)).map((i) => [i.id, i]));
     return records.map((r) => {
       const item = items.get(text(r.item));
       return { ...r, itemCode: text(r.item), itemName: text(item?.name), type: text(item?.type) };
     });
   }
-  return slug === "machines" && branchCode
-    ? records.filter((r) => r.branch === branchCode)
-    : records;
+  return records;
 }
 
-export async function getLookups(): Promise<MasterLookups> {
+export async function getLookups(branchCode: string): Promise<MasterLookups> {
   const [
     o,
     branches,
@@ -158,14 +168,14 @@ export async function getLookups(): Promise<MasterLookups> {
     suppliers,
   ] = await Promise.all([
     org(),
-    db().then((c) => c.branches.find().sort({ createdAt: 1 }).toArray()),
-    allOnce("uoms"),
-    allOnce("item-categories"),
-    allOnce("product-categories"),
-    allOnce("equipment-categories"),
-    allOnce("characteristics"),
-    allOnce("items"),
-    allOnce("suppliers"),
+    db().then((c) => c.branches.find({ code: branchCode }).sort({ createdAt: 1 }).toArray()),
+    allOnce("uoms", branchCode),
+    allOnce("item-categories", branchCode),
+    allOnce("product-categories", branchCode),
+    allOnce("equipment-categories", branchCode),
+    allOnce("characteristics", branchCode),
+    allOnce("items", branchCode),
+    allOnce("suppliers", branchCode),
   ]);
   const pick = (r: MasterRecord) => ({ id: r.id, name: text(r.name), active: r.active !== false });
   return {
@@ -250,8 +260,14 @@ function values(slug: MasterSlug, input: Record<string, unknown>): Record<string
   return out;
 }
 
-async function uniqueName(slug: MasterSlug, name: string, id: string | null, message: string) {
-  const clash = (await all(slug)).find(
+async function uniqueName(
+  slug: MasterSlug,
+  name: string,
+  id: string | null,
+  message: string,
+  branch: string,
+) {
+  const clash = (await all(slug, branch)).find(
     (r) => r.id !== id && lower(r.name) === name.toLocaleLowerCase(),
   );
   if (clash) fail(message);
@@ -284,10 +300,12 @@ export async function saveMaster(
   assertPermission(actor, masterPermission(slug, input.id ? "edit" : "create"));
 
   const col = (await db()).master(slug);
+  // A record belongs to the branch it was created in, and only that branch can open or change it.
+  const branch = (await getSelectedBranch(actor)).code;
   // Independent reads, so they go out together (each one costs a network round trip).
   const [existing, idDocs] = await Promise.all([
-    input.id ? col.findOne({ id: input.id }) : Promise.resolve(null),
-    // Codes are only needed for a new record.
+    input.id ? col.findOne({ id: input.id, branch }) : Promise.resolve(null),
+    // Codes are only needed for a new record (they are unique across branches).
     input.id ? Promise.resolve([]) : col.find({}, { projection: { id: 1 } }).toArray(),
   ]);
   if (input.id && !existing) throw new NotFoundError();
@@ -297,8 +315,8 @@ export async function saveMaster(
   const now = new Date();
   const doc = { ...vals, ...extra, id, active: input.active };
 
-  if (existing) await col.updateOne({ id }, { $set: { ...doc, updatedAt: now } });
-  else await col.insertOne({ ...doc, createdAt: now, updatedAt: now } as MasterDoc);
+  if (existing) await col.updateOne({ id, branch }, { $set: { ...doc, updatedAt: now } });
+  else await col.insertOne({ ...doc, branch, createdAt: now, updatedAt: now } as MasterDoc);
   await audit(
     actor,
     existing ? "UPDATE" : "CREATE",
@@ -318,10 +336,12 @@ async function validateBySlug(
   existing: MasterDoc | null,
 ): Promise<Record<string, unknown>> {
   const col = await db();
+  // Checks and lookups use the records of the branch being worked in.
+  const branch = (await getSelectedBranch(actor)).code;
   switch (slug) {
     case "uoms": {
       checkFields(slug, vals);
-      const clash = (await all("uoms")).find(
+      const clash = (await all("uoms", branch)).find(
         (r) =>
           r.id !== id &&
           (lower(r.name) === lower(vals.name) || lower(r.symbol) === lower(vals.symbol)),
@@ -332,9 +352,9 @@ async function validateBySlug(
     case "item-categories":
     case "product-categories": {
       checkFields(slug, vals);
-      await uniqueName(slug, text(vals.name), id, "This category already exists.");
+      await uniqueName(slug, text(vals.name), id, "This category already exists.", branch);
       if (slug === "item-categories" && existing && vals.qcCharacteristics === "No") {
-        const itemsOfCategory = (await all("items"))
+        const itemsOfCategory = (await all("items", branch))
           .filter((i) => i.type === existing.name)
           .map((i) => i.id);
         if (
@@ -348,7 +368,7 @@ async function validateBySlug(
         }
       }
       if (slug === "product-categories") {
-        if (!(await all("item-categories")).some((c) => c.name === vals.itemCategory))
+        if (!(await all("item-categories", branch)).some((c) => c.name === vals.itemCategory))
           fail("Choose an Item Category from the Item Category Master.");
         // Items already in this family must stay in the mapped item category.
         if (
@@ -356,7 +376,11 @@ async function validateBySlug(
           existing.itemCategory !== vals.itemCategory &&
           (await col
             .master("items")
-            .countDocuments({ family: existing.name, type: { $ne: vals.itemCategory } })) > 0
+            .countDocuments({
+              branch,
+              family: existing.name,
+              type: { $ne: vals.itemCategory },
+            })) > 0
         ) {
           fail(
             `Items of category ${text(existing.itemCategory)} use this product category. Change those items first.`,
@@ -368,29 +392,32 @@ async function validateBySlug(
         await col
           .master("items")
           .updateMany(
-            { [slug === "item-categories" ? "type" : "family"]: existing.name },
+            { branch, [slug === "item-categories" ? "type" : "family"]: existing.name },
             { $set: { [slug === "item-categories" ? "type" : "family"]: vals.name } },
           );
         if (slug === "item-categories")
           await col
             .master("product-categories")
-            .updateMany({ itemCategory: existing.name }, { $set: { itemCategory: vals.name } });
+            .updateMany(
+              { branch, itemCategory: existing.name },
+              { $set: { itemCategory: vals.name } },
+            );
       }
       return {};
     }
     case "equipment-categories": {
       checkFields(slug, vals);
-      await uniqueName(slug, text(vals.name), id, "This equipment category already exists.");
+      await uniqueName(slug, text(vals.name), id, "This equipment category already exists.", branch);
       // Machines store the category name, so a rename is applied to them too.
       if (existing && existing.name !== vals.name)
         await col
           .master("machines")
-          .updateMany({ category: existing.name }, { $set: { category: vals.name } });
+          .updateMany({ branch, category: existing.name }, { $set: { category: vals.name } });
       if (
         existing &&
         existing.active !== false &&
         !input.active &&
-        (await col.master("machines").countDocuments({ category: existing.name })) > 0
+        (await col.master("machines").countDocuments({ branch, category: existing.name })) > 0
       ) {
         fail("Machines use this equipment category. Change those machines first.");
       }
@@ -398,7 +425,7 @@ async function validateBySlug(
     }
     case "characteristics": {
       checkFields(slug, vals);
-      await uniqueName(slug, text(vals.name), id, "This Characteristic already exists.");
+      await uniqueName(slug, text(vals.name), id, "This Characteristic already exists.", branch);
       if (
         existing &&
         existing.active !== false &&
@@ -423,9 +450,9 @@ async function validateBySlug(
       return {};
     }
     case "items":
-      return validateItem(id, vals);
+      return validateItem(id, vals, branch);
     case "item-characteristics":
-      return validateItemCharacteristics(id, vals, input);
+      return validateItemCharacteristics(id, vals, input, branch);
     case "suppliers":
       return validateSupplier(vals);
     case "customers": {
@@ -456,19 +483,19 @@ async function validateBySlug(
       return { warehouses };
     }
     case "supplier-maps":
-      return validateSupplierMap(actor, id, vals, input, existing);
+      return validateSupplierMap(actor, branch, id, vals, input, existing);
     case "boms":
-      return validateBom(id, vals, input);
+      return validateBom(id, vals, input, branch);
     case "machines": {
       checkFields(slug, vals);
-      if (!(await all("equipment-categories")).some((c) => c.name === vals.category))
+      if (!(await all("equipment-categories", branch)).some((c) => c.name === vals.category))
         fail("Choose an Equipment Category from the Equipment Category Master.");
       const schedules = (input.maintenanceSchedules ?? []) as ScheduleRow[];
       const components = (input.components ?? []) as ComponentRow[];
       const deps = (input.sectionDependencies ?? []) as DependencyRow[];
       if (schedules.some((x) => !text(x.activity)))
         fail("Enter a maintenance activity for every schedule row.");
-      const itemIds = new Set((await all("items")).map((r) => r.id));
+      const itemIds = new Set((await all("items", branch)).map((r) => r.id));
       if (components.some((x) => !itemIds.has(text(x.itemId)) || !(Number(x.qty) > 0)))
         fail("Select a valid component and quantity in every component row.");
       if (deps.some((x) => !text(x.reference)))
@@ -477,7 +504,7 @@ async function validateBySlug(
         rows.map((r) => Object.fromEntries(keys.map((k) => [k, text(r[k])])));
       return {
         // Equipment belongs to the branch it was created in (the signed-in user's branch).
-        branch: existing?.branch ?? (await getSelectedBranch(actor)).code,
+        branch: existing?.branch ?? branch,
         maintenanceSchedules: clean(schedules, ["activity", "frequency", "interval", "notes"]),
         components: clean(components, ["itemId", "qty", "notes"]),
         sectionDependencies: clean(deps, ["dependencyType", "reference", "notes"]),
@@ -488,13 +515,13 @@ async function validateBySlug(
   }
 }
 
-async function validateItem(id: string, vals: Record<string, unknown>) {
+async function validateItem(id: string, vals: Record<string, unknown>, branch: string) {
   checkFields("items", vals);
   const [categories, families, uoms, items] = await Promise.all([
-    all("item-categories"),
-    all("product-categories"),
-    all("uoms"),
-    all("items"),
+    all("item-categories", branch),
+    all("product-categories", branch),
+    all("uoms", branch),
+    all("items", branch),
   ]);
   if (!categories.some((c) => c.name === vals.type))
     fail("Choose an Item Category from the Item Category Master.");
@@ -531,16 +558,17 @@ async function validateItemCharacteristics(
   id: string,
   vals: Record<string, unknown>,
   input: SaveMasterInput,
+  branch: string,
 ) {
   checkFields("item-characteristics", vals);
   const [items, characteristics, mappings] = await Promise.all([
-    all("items"),
-    all("characteristics"),
-    all("item-characteristics"),
+    all("items", branch),
+    all("characteristics", branch),
+    all("item-characteristics", branch),
   ]);
   const item = items.find((i) => i.id === vals.item);
   if (!item) fail("Choose an Item from the Item Master.");
-  const category = (await all("item-categories")).find((c) => c.name === item!.type);
+  const category = (await all("item-categories", branch)).find((c) => c.name === item!.type);
   if (category?.qcCharacteristics === "No")
     fail(
       `QC characteristics are not applicable to ${text(item!.type)} items. Set "QC Characteristics Applicable" to Yes in the Item Category Master first.`,
@@ -586,6 +614,7 @@ async function validateSupplier(vals: Record<string, unknown>) {
 
 async function validateSupplierMap(
   actor: ActorContext,
+  branch: string,
   id: string,
   vals: Record<string, unknown>,
   input: SaveMasterInput,
@@ -593,9 +622,9 @@ async function validateSupplierMap(
 ) {
   checkFields("supplier-maps", vals);
   const [suppliers, items, maps] = await Promise.all([
-    all("suppliers"),
-    all("items"),
-    all("supplier-maps"),
+    all("suppliers", branch),
+    all("items", branch),
+    all("supplier-maps", branch),
   ]);
   if (!suppliers.some((s) => s.id === vals.supplier))
     fail("Choose a Supplier from the Supplier Master.");
@@ -617,7 +646,7 @@ async function validateSupplierMap(
     fail("An item can appear only once per supplier.");
   if (lines.some((l) => l.lead === "" || !Number.isInteger(Number(l.lead)) || Number(l.lead) < 0))
     fail("Each item needs a valid lead time in whole days.");
-  const uomList = (await all("uoms")).map((u) => ({
+  const uomList = (await all("uoms", branch)).map((u) => ({
     symbol: text(u.symbol),
     decimals: Number(u.decimals ?? 3),
   }));
@@ -662,10 +691,15 @@ async function validateSupplierMap(
   return { lines: saved };
 }
 
-async function validateBom(id: string, vals: Record<string, unknown>, input: SaveMasterInput) {
+async function validateBom(
+  id: string,
+  vals: Record<string, unknown>,
+  input: SaveMasterInput,
+  branch: string,
+) {
   checkFields("boms", vals);
   if (!(Number(vals.qty) > 0)) fail("BOM Quantity must be greater than zero.");
-  const [items, boms] = await Promise.all([all("items"), all("boms")]);
+  const [items, boms] = await Promise.all([all("items", branch), all("boms", branch)]);
   const parent = items.find((i) => i.id === vals.parent);
   if (!parent || !isBomParent(parent.type, vals.type))
     fail("Choose a Product / Semi-Finished Item of the selected Item Type.");
@@ -689,7 +723,7 @@ async function validateBom(id: string, vals: Record<string, unknown>, input: Sav
   if (lines.some((l) => l.item === vals.parent))
     fail("Circular BOM: the product cannot be its own component.");
   // Quantities may not have more decimals than the item's UOM allows (kg = 3, Number = 0 …).
-  const uoms = await all("uoms");
+  const uoms = await all("uoms", branch);
   const uomList = uoms.map((u) => ({ symbol: text(u.symbol), decimals: Number(u.decimals ?? 3) }));
   const checkDecimals = (qty: unknown, itemRec: MasterRecord | undefined, what: string) => {
     const dp = uomDecimals(uomList, text(itemRec?.uom));
@@ -735,7 +769,7 @@ async function validateBom(id: string, vals: Record<string, unknown>, input: Sav
 // ---------------------------------------------------------------- company / branch / numbering
 
 async function saveCompany(actor: ActorContext, input: SaveMasterInput): Promise<{ id: string }> {
-  assertPermission(actor, PERMISSIONS.MASTER.companies.EDIT);
+  assertPermission(actor, PERMISSIONS.COMPANY.EDIT);
   const vals = values("companies", input.values);
   if (vals.yearType === "Calendar Year") Object.assign(vals, { startMonth: "1", startDay: "1" });
   if (vals.yearType === "Financial Year") Object.assign(vals, { startMonth: "4", startDay: "1" });
@@ -767,7 +801,7 @@ async function saveCompany(actor: ActorContext, input: SaveMasterInput): Promise
       },
     },
   );
-  await audit(actor, "UPDATE", "Company Master", o.publicId, `Updated Company Master ${vals.name}`);
+  await audit(actor, "UPDATE", "Company Profile", o.publicId, `Updated Company Profile ${vals.name}`);
   return { id: o.code };
 }
 
@@ -777,8 +811,11 @@ async function saveBranch(actor: ActorContext, input: SaveMasterInput): Promise<
   const vals = values("branches", input.values);
   checkFields("branches", vals);
   const status = input.active ? "ACTIVE" : "INACTIVE";
+  const selected = await getSelectedBranch(actor);
   const existing = input.id ? await col.branches.findOne({ code: input.id }) : null;
   if (input.id && !existing) throw new NotFoundError();
+  // An existing branch can be opened only while that branch is selected in the header.
+  if (existing && existing.code !== selected.code) throw new NotFoundError();
   if (
     await col.branches.findOne({
       name: new RegExp(`^${vals.name!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
@@ -914,15 +951,15 @@ export async function saveNumbering(
  * Values for ERP transaction dropdowns, from the Masters: "ITM0029 Floral Fragrance",
  * "CUS0001 Sample Customer A", … Only active records are offered.
  */
-export async function getErpMasterOptions(): Promise<
+export async function getErpMasterOptions(branchCode: string): Promise<
   Record<"materials" | "skus" | "customers" | "suppliers" | "machines" | "uoms", string[]>
 > {
   const [items, customers, suppliers, machines, uoms] = await Promise.all([
-    allOnce("items"),
-    allOnce("customers"),
-    allOnce("suppliers"),
-    allOnce("machines"),
-    allOnce("uoms"),
+    allOnce("items", branchCode),
+    allOnce("customers", branchCode),
+    allOnce("suppliers", branchCode),
+    allOnce("machines", branchCode),
+    allOnce("uoms", branchCode),
   ]);
   const label = (r: MasterRecord) => `${r.id} ${text(r.name)}`;
   const live = (rows: MasterRecord[]) => rows.filter((r) => r.active !== false);
@@ -943,10 +980,15 @@ export async function getErpMasterOptions(): Promise<
 // ---------------------------------------------------------------- delete
 
 /** Why a master record cannot be deleted (it is still used elsewhere), or null. */
-async function usedBy(slug: MasterSlug, record: MasterDoc): Promise<string | null> {
+async function usedBy(
+  slug: MasterSlug,
+  record: MasterDoc,
+  branch: string,
+): Promise<string | null> {
   const col = await db();
   const id = record.id;
-  const count = (s: MasterSlug, filter: object) => col.master(s).countDocuments(filter);
+  const count = (s: MasterSlug, filter: object) =>
+    col.master(s).countDocuments({ ...filter, branch });
   switch (slug) {
     case "uoms":
       return (await count("items", { uom: record.symbol })) ? "Items use this UOM." : null;
@@ -1005,6 +1047,7 @@ export async function deleteMaster(
     assertPermission(actor, PERMISSIONS.BRANCHES.DELETE);
     const branch = await col.branches.findOne({ code: id });
     if (!branch) throw new NotFoundError();
+    if (branch.code !== (await getSelectedBranch(actor)).code) throw new NotFoundError();
     if (branch.isHeadOffice) fail(BRANCH_MESSAGES.HEAD_OFFICE_DELETE);
     if (branch.publicId === actor.user.branch.publicId) fail(BRANCH_MESSAGES.OWN_BRANCH_DELETE);
     if ((await col.branches.countDocuments()) <= 1) fail(BRANCH_MESSAGES.LAST_BRANCH);
@@ -1012,6 +1055,12 @@ export async function deleteMaster(
       fail(BRANCH_MESSAGES.USERS_ASSIGNED_DELETE);
     if ((await col.master("machines").countDocuments({ branch: branch.code })) > 0)
       fail("Equipment belongs to this branch. Move or delete it first.");
+    // Every master is kept per branch, so a branch that still has master records cannot be deleted.
+    for (const master of MASTER_SLUGS) {
+      if (master === "companies" || master === "branches" || master === "number-settings") continue;
+      if ((await col.master(master).countDocuments({ branch: branch.code })) > 0)
+        fail(`${MASTER_DEFS[master].title} records belong to this branch. Delete them first.`);
+    }
     await col.branches.deleteOne({ publicId: branch.publicId });
     await col.master("number-settings").deleteMany({ branch: branch.code });
     await audit(
@@ -1024,12 +1073,14 @@ export async function deleteMaster(
     return null;
   }
   assertPermission(actor, masterPermission(slug, "delete"));
-  const record = await col.master(slug).findOne({ id });
+  // Only a record of the branch being worked in can be deleted.
+  const scope = (await getSelectedBranch(actor)).code;
+  const record = await col.master(slug).findOne({ id, branch: scope });
   if (!record) throw new NotFoundError();
-  const reason = await usedBy(slug, record);
+  const reason = await usedBy(slug, record, scope);
   if (reason)
     fail(`Cannot delete ${id}: ${reason} Remove that link first, or set the record to Inactive.`);
-  await col.master(slug).deleteOne({ id });
+  await col.master(slug).deleteOne({ id, branch: scope });
   await audit(
     actor,
     "DELETE",

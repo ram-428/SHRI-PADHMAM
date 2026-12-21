@@ -32,7 +32,7 @@ export interface OrganizationDoc {
   status: RecordStatus;
   passwordPolicy: PasswordPolicyId;
   inactivityDeactivateAfterDays: number | null;
-  /** Company Master extras (Indian address + document-numbering year). */
+  /** Company Profile extras (Indian address + document-numbering year). */
   addressLine2?: string | null;
   district?: string | null;
   yearType?: string;
@@ -138,6 +138,8 @@ export interface AuditLogDoc {
   entityPublicId: string | null;
   summary: string | null;
   ipAddress: string | null;
+  /** Branch the action was done in. Absent on entries written before this was kept. */
+  branchCode?: string;
   createdAt: Date;
 }
 
@@ -157,6 +159,8 @@ export type ErpCell = string | number;
 /** One ERP screen table (e.g. "monthly-plan:0"): its rows and per-record change log. */
 export interface ErpTableDoc {
   key: string;
+  /** Branch code the table was saved in; two branches may save the same screen table. */
+  branch: string;
   rows: Record<string, ErpCell>[];
   history: Record<string, string[]>;
   /** Incremented on every save; a save based on an older version is rejected. */

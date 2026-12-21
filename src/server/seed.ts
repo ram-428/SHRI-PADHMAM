@@ -11,8 +11,26 @@ const P = PERMISSIONS;
 
 /** Built-in roles and their starting permissions. Admins can change them in Role Permissions. */
 const ROLES: Omit<RoleDoc, "createdAt" | "updatedAt">[] = [
-  { publicId: "role_superadmin", slug: "super_admin", name: "Super Admin", description: "Full access to every module.", isSystem: true, isSuperAdmin: true, status: "ACTIVE", permissions: [...ALL_PERMISSION_KEYS] },
-  { publicId: "role_admin00001", slug: "admin", name: "Admin", description: "Manages users, roles and branches.", isSystem: true, isSuperAdmin: false, status: "ACTIVE", permissions: [...ALL_PERMISSION_KEYS] },
+  {
+    publicId: "role_superadmin",
+    slug: "super_admin",
+    name: "Super Admin",
+    description: "Full access to every module.",
+    isSystem: true,
+    isSuperAdmin: true,
+    status: "ACTIVE",
+    permissions: [...ALL_PERMISSION_KEYS],
+  },
+  {
+    publicId: "role_admin00001",
+    slug: "admin",
+    name: "Admin",
+    description: "Manages users, roles and branches.",
+    isSystem: true,
+    isSuperAdmin: false,
+    status: "ACTIVE",
+    permissions: [...ALL_PERMISSION_KEYS],
+  },
   {
     publicId: "role_manager0001",
     slug: "manager",
@@ -21,10 +39,44 @@ const ROLES: Omit<RoleDoc, "createdAt" | "updatedAt">[] = [
     isSystem: true,
     isSuperAdmin: false,
     status: "ACTIVE",
-    permissions: [P.DASHBOARD.VIEW, P.USERS.VIEW, P.BRANCHES.VIEW, P.PROFILE.VIEW, P.PROFILE.EDIT, P.SECURITY.VIEW, P.SECURITY.EDIT, P.SETTINGS.VIEW],
+    permissions: [
+      P.DASHBOARD.VIEW,
+      P.USERS.VIEW,
+      P.BRANCHES.VIEW,
+      P.PROFILE.VIEW,
+      P.PROFILE.EDIT,
+      P.SECURITY.VIEW,
+      P.SECURITY.EDIT,
+      P.SETTINGS.VIEW,
+    ],
   },
-  { publicId: "role_employee001", slug: "employee", name: "Employee", description: "Standard staff access.", isSystem: true, isSuperAdmin: false, status: "ACTIVE", permissions: [P.DASHBOARD.VIEW, P.PROFILE.VIEW, P.PROFILE.EDIT, P.SECURITY.VIEW, P.SECURITY.EDIT, P.SETTINGS.VIEW] },
-  { publicId: "role_viewer00001", slug: "viewer", name: "Viewer", description: "Read-only access.", isSystem: true, isSuperAdmin: false, status: "ACTIVE", permissions: viewKeys },
+  {
+    publicId: "role_employee001",
+    slug: "employee",
+    name: "Employee",
+    description: "Standard staff access.",
+    isSystem: true,
+    isSuperAdmin: false,
+    status: "ACTIVE",
+    permissions: [
+      P.DASHBOARD.VIEW,
+      P.PROFILE.VIEW,
+      P.PROFILE.EDIT,
+      P.SECURITY.VIEW,
+      P.SECURITY.EDIT,
+      P.SETTINGS.VIEW,
+    ],
+  },
+  {
+    publicId: "role_viewer00001",
+    slug: "viewer",
+    name: "Viewer",
+    description: "Read-only access.",
+    isSystem: true,
+    isSuperAdmin: false,
+    status: "ACTIVE",
+    permissions: viewKeys,
+  },
 ];
 
 /**
@@ -53,6 +105,25 @@ export async function migrateMasterPermissions(col: Collections): Promise<void> 
 }
 
 /**
+ * Company details moved from Masters › Company Master to Settings › Company Profile.
+ * A role that could open or edit Company Master keeps the matching Company Profile permission.
+ */
+export async function migrateCompanyProfilePermissions(col: Collections): Promise<void> {
+  const roles = await col.roles
+    .find({ permissions: { $in: ["master_companies:view", "master_companies:edit"] } })
+    .toArray();
+  for (const role of roles) {
+    const next = new Set(role.permissions.filter((key) => !key.startsWith("master_companies:")));
+    if (role.permissions.includes("master_companies:view")) next.add("company:view");
+    if (role.permissions.includes("master_companies:edit")) next.add("company:edit");
+    await col.roles.updateOne(
+      { publicId: role.publicId },
+      { $set: { permissions: [...next], updatedAt: new Date() } },
+    );
+  }
+}
+
+/**
  * First-run bootstrap. Runs only when the database has no users: creates the
  * company record, a Head Office branch, built-in roles and the first Super Admin.
  */
@@ -66,21 +137,25 @@ export async function seedIfEmpty(col: Collections): Promise<void> {
     // Do not take the live site down. The first account is created on the next
     // request after ADMIN_EMAIL and ADMIN_PASSWORD are set on the host.
     if (process.env.NODE_ENV === "production") {
-      console.error("[seed] No users yet. Set ADMIN_EMAIL and ADMIN_PASSWORD in the hosting environment, then redeploy.");
+      console.error(
+        "[seed] No users yet. Set ADMIN_EMAIL and ADMIN_PASSWORD in the hosting environment, then redeploy.",
+      );
       return;
     }
     adminPassword = temporaryPassword();
-    console.warn(`\n[seed] Created the first Super Admin.\n[seed]   Sign in with: ${adminEmail}\n[seed]   Temporary password: ${adminPassword}\n[seed] You will be asked to change it. Set ADMIN_EMAIL / ADMIN_PASSWORD in .env.local to choose your own.\n`);
+    console.warn(
+      `\n[seed] Created the first Super Admin.\n[seed]   Sign in with: ${adminEmail}\n[seed]   Temporary password: ${adminPassword}\n[seed] You will be asked to change it. Set ADMIN_EMAIL / ADMIN_PASSWORD in .env.local to choose your own.\n`,
+    );
   }
 
-  // Only the minimum the system needs: a company record (filled in later under Masters › Company Master)
+  // Only the minimum the system needs: a company record (filled in later under Settings › Company Profile)
   // and one Head Office branch for the first user. No sample records.
   await col.organization.updateOne(
     {},
     {
       $setOnInsert: {
         publicId: "org_shripadhmam",
-        name: process.env.NEXT_PUBLIC_APP_NAME || "Shri Padhmam Manufacturing",
+        name: "SHRI PADHMAM INDUSTRIES - PDY",
         legalName: null,
         code: "SPM",
         email: null,
@@ -104,12 +179,33 @@ export async function seedIfEmpty(col: Collections): Promise<void> {
   await col.branches.updateOne(
     { isHeadOffice: true },
     {
-      $setOnInsert: { publicId: "brn_ho000000", code: "HO", name: "Head Office", type: "HEAD_OFFICE", isHeadOffice: true, gst: null, address: null, email: null, phone: null, city: null, state: null, country: "India", status: "ACTIVE", createdAt: now, updatedAt: now },
+      $setOnInsert: {
+        publicId: "brn_ho000000",
+        code: "HO",
+        name: "SHRI PADHMAM INDUSTRIES - PDY",
+        type: "HEAD_OFFICE",
+        isHeadOffice: true,
+        gst: null,
+        address: null,
+        email: null,
+        phone: null,
+        city: null,
+        state: null,
+        country: "India",
+        status: "ACTIVE",
+        createdAt: now,
+        updatedAt: now,
+      },
     },
     { upsert: true },
   );
 
-  for (const role of ROLES) await col.roles.updateOne({ slug: role.slug }, { $setOnInsert: { ...role, createdAt: now, updatedAt: now } }, { upsert: true });
+  for (const role of ROLES)
+    await col.roles.updateOne(
+      { slug: role.slug },
+      { $setOnInsert: { ...role, createdAt: now, updatedAt: now } },
+      { upsert: true },
+    );
 
   const headOffice = await col.branches.findOne({ isHeadOffice: true });
   await col.users.insertOne({
@@ -122,7 +218,9 @@ export async function seedIfEmpty(col: Collections): Promise<void> {
     joinDate: null,
     passwordHash: await hashPassword(adminPassword),
     mustChangePassword: !process.env.ADMIN_PASSWORD?.trim(),
-    temporaryPasswordExpiresAt: process.env.ADMIN_PASSWORD?.trim() ? null : temporaryPasswordExpiresAt(now),
+    temporaryPasswordExpiresAt: process.env.ADMIN_PASSWORD?.trim()
+      ? null
+      : temporaryPasswordExpiresAt(now),
     status: "ACTIVE",
     rolePublicId: "role_superadmin",
     branchPublicId: headOffice?.publicId ?? "brn_ho000000",

@@ -55,7 +55,7 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   order: "Purchase Order",
   settings: "Settings",
   general: "General Settings",
-  company: "Company Details",
+  company: "Company Profile",
   security: "Security",
   profile: "Profile",
   "change-password": "Change Password",

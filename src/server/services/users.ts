@@ -15,6 +15,7 @@ import { toCsv } from "@/utils/csv";
 import type { CreateUserInput, ExportUsersInput, UpdateUserInput } from "@/validations/user";
 
 import { audit } from "../audit";
+import { getSelectedBranch } from "../branch-context";
 import { hashPassword, newPublicId, temporaryPassword } from "../crypto";
 import { db } from "../db";
 import type { BranchDoc, RoleDoc, UserDoc } from "../models";
@@ -87,17 +88,22 @@ export async function listUsers(params: RawSearchParams, branchPublicId?: string
   return buildPaginatedResult(docs.map((u) => toDetail(u, maps.roles.get(u.rolePublicId), maps.branches.get(u.branchPublicId))), total, pagination);
 }
 
-export async function getUser(publicId: string): Promise<UserDetail> {
+export async function getUser(actor: ActorContext, publicId: string): Promise<UserDetail> {
   const col = await db();
-  const u = await col.users.findOne({ publicId });
+  const branch = await getSelectedBranch(actor);
+  const u = await col.users.findOne({ publicId, branchPublicId: branch.publicId });
   if (!u) throw new NotFoundError();
   const maps = await lookups();
   return toDetail(u, maps.roles.get(u.rolePublicId), maps.branches.get(u.branchPublicId));
 }
 
-export async function getAssignmentOptions(): Promise<UserAssignmentOptions> {
+export async function getAssignmentOptions(actor: ActorContext): Promise<UserAssignmentOptions> {
   const col = await db();
-  const [branches, roles] = await Promise.all([col.branches.find({ status: "ACTIVE" }).sort({ name: 1 }).toArray(), col.roles.find({ status: "ACTIVE" }).sort({ name: 1 }).toArray()]);
+  const selected = await getSelectedBranch(actor);
+  const [branches, roles] = await Promise.all([
+    col.branches.find({ publicId: selected.publicId, status: "ACTIVE" }).sort({ name: 1 }).toArray(),
+    col.roles.find({ status: "ACTIVE" }).sort({ name: 1 }).toArray(),
+  ]);
   const superRoles = roles.filter((r) => r.isSuperAdmin).map((r) => r.publicId);
   return {
     branches: branches.map(({ publicId, code, name }) => ({ publicId, code, name })),
@@ -134,6 +140,12 @@ export async function createUser(actor: ActorContext, input: CreateUserInput): P
   const email = normalizeEmail(input.email);
   const employeeCode = normalizeCode(input.employeeCode);
   await assertUnique(email, employeeCode);
+  const selected = await getSelectedBranch(actor);
+  if (input.branchPublicId !== selected.publicId) {
+    throw new ValidationError("Choose the branch selected in the header.", {
+      fieldErrors: [{ field: "branchPublicId", message: "Choose the branch selected in the header." }],
+    });
+  }
   const { role, branch } = await assertAssignment(input);
   const password = temporaryPassword();
   const now = new Date();
@@ -201,7 +213,8 @@ This password expires in 1 day. You will be asked to choose your own password af
 
 async function loadForChange(actor: ActorContext, publicId: string): Promise<UserDoc> {
   const col = await db();
-  const u = await col.users.findOne({ publicId });
+  const selected = await getSelectedBranch(actor);
+  const u = await col.users.findOne({ publicId, branchPublicId: selected.publicId });
   if (!u) throw new NotFoundError();
   const role = await col.roles.findOne({ publicId: u.rolePublicId });
   if (role?.isSuperAdmin && !actor.user.role.isSuperAdmin) throw new ForbiddenError(USER_MESSAGES.SUPER_ADMIN_EDIT);
@@ -222,6 +235,12 @@ export async function updateUser(actor: ActorContext, input: UpdateUserInput): P
   const email = normalizeEmail(input.email);
   const employeeCode = normalizeCode(input.employeeCode);
   await assertUnique(email, employeeCode, existing.publicId);
+  const selected = await getSelectedBranch(actor);
+  if (input.branchPublicId !== selected.publicId) {
+    throw new ValidationError("Choose the branch selected in the header.", {
+      fieldErrors: [{ field: "branchPublicId", message: "Choose the branch selected in the header." }],
+    });
+  }
   const { role, branch } = await assertAssignment(input, existing);
   if (existing.rolePublicId !== role.publicId) await assertNotLastSuperAdmin(existing);
   await (await db()).users.updateOne(
@@ -266,9 +285,10 @@ export async function sendUserPasswordReset(actor: ActorContext, publicId: strin
   return null;
 }
 
-export async function exportUsers(input: ExportUsersInput): Promise<UserExportResult> {
+export async function exportUsers(actor: ActorContext, input: ExportUsersInput): Promise<UserExportResult> {
   const col = await db();
-  const filter = await userFilter(input.search, input.status, input.rolePublicId, input.branchPublicId);
+  const branch = await getSelectedBranch(actor);
+  const filter = await userFilter(input.search, input.status, input.rolePublicId, branch.publicId);
   const [docs, total, maps] = await Promise.all([col.users.find(filter).sort({ updatedAt: -1, createdAt: -1 }).limit(EXPORT_MAX_ROWS).toArray(), col.users.countDocuments(filter), lookups()]);
   const rows = docs
     .filter((u) => !(input.excludeSuperAdmin && maps.roles.get(u.rolePublicId)?.isSuperAdmin))

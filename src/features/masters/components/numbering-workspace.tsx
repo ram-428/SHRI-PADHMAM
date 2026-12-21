@@ -113,7 +113,7 @@ export function NumberingWorkspace({ rows, ctx, canEdit }: NumberingWorkspacePro
           <div className="space-y-5">
             {error ? <Notice tone="destructive">{error}</Notice> : null}
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Company" hint="From Company Master">
+              <Field label="Company" hint="From Company Profile">
                 <Input value={ctx.companyName} readOnly disabled />
               </Field>
               <Field label="Branch" hint="Branch selected in the header">
@@ -125,7 +125,7 @@ export function NumberingWorkspace({ rows, ctx, canEdit }: NumberingWorkspacePro
               <Field label="Module Abbreviation">
                 <Input value={editing.document} readOnly disabled />
               </Field>
-              <Field label="Numbering Year" hint="Calculated from the year settings in Company Master">
+              <Field label="Numbering Year" hint="Calculated from the year settings in Company Profile">
                 <Input value={ctx.numberingYear} readOnly disabled />
               </Field>
               <Field label="Starting Sequence" required hint="The only editable value. Digits, e.g. 00001.">
@@ -135,7 +135,7 @@ export function NumberingWorkspace({ rows, ctx, canEdit }: NumberingWorkspacePro
             <div>
               <h3 className="mb-2 text-sm font-semibold">Document Number Preview</h3>
               <p className="bg-primary/10 inline-block rounded-lg px-4 py-3 text-lg font-bold tracking-wide tabular-nums">{preview(editing.document, pad(serial))}</p>
-              <p className="text-muted-foreground mt-2 text-xs">The ERP increments the sequence as transactions are numbered. The numbering year follows the Company Master settings.</p>
+              <p className="text-muted-foreground mt-2 text-xs">The ERP increments the sequence as transactions are numbered. The numbering year follows the Company Profile settings.</p>
             </div>
           </div>
         </Modal>

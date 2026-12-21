@@ -97,16 +97,16 @@ const party = (key: string, name: string, r: AddressSource): PoParty => ({
 export async function getPoContext(actor: ActorContext): Promise<PoContext> {
   assertPermission(actor, PERMISSIONS.PURCHASE_ORDER.VIEW);
   const col = await db();
-  const [selected, organization, branches, suppliers, maps, items, uoms, characteristics, me] =
+  const selected = await getSelectedBranch(actor);
+  const [organization, branches, suppliers, maps, items, uoms, characteristics, me] =
     await Promise.all([
-      getSelectedBranch(actor),
       col.organization.findOne({}),
       col.branches.find({ status: "ACTIVE" }).sort({ name: 1 }).toArray(),
-      listMaster("suppliers"),
-      listMaster("supplier-maps"),
-      listMaster("items"),
-      listMaster("uoms"),
-      listMaster("item-characteristics"),
+      listMaster("suppliers", selected.code),
+      listMaster("supplier-maps", selected.code),
+      listMaster("items", selected.code),
+      listMaster("uoms", selected.code),
+      listMaster("item-characteristics", selected.code),
       col.users.findOne({ publicId: actor.user.publicId }),
     ]);
   if (!organization) throw new NotFoundError();
@@ -256,8 +256,8 @@ export async function getPurchaseOrder(actor: ActorContext, publicId: string): P
   const [organization, author, items, characteristics] = await Promise.all([
     col.organization.findOne({}),
     d.creator ? Promise.resolve(null) : col.users.findOne({ publicId: d.createdBy }),
-    needsItems ? listMaster("items") : Promise.resolve([]),
-    needsItems ? listMaster("item-characteristics") : Promise.resolve([]),
+    needsItems ? listMaster("items", d.branchCode) : Promise.resolve([]),
+    needsItems ? listMaster("item-characteristics", d.branchCode) : Promise.resolve([]),
   ]);
   const sapOf = new Map(items.map((i) => [i.id, text(i.fer)]));
   const specsOfItem = new Map(characteristics.map((c) => [text(c.item), specsOf(c.specifications)]));

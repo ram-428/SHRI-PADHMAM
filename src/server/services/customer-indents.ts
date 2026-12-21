@@ -34,15 +34,15 @@ const fail = (message: string): never => {
 // ---------------------------------------------------------------- lookups
 
 /** Active customers and finished-goods SKUs from the Masters. */
-async function masterLists(): Promise<{
+async function masterLists(branchCode: string): Promise<{
   customers: IndentCustomer[];
   skus: IndentSku[];
   allCustomers: Map<string, string>;
   allSkus: Map<string, IndentSku>;
 }> {
   const [customerRecords, itemRecords] = await Promise.all([
-    listMaster("customers"),
-    listMaster("items"),
+    listMaster("customers", branchCode),
+    listMaster("items", branchCode),
   ]);
   const customers = customerRecords
     .filter((c) => c.active !== false)
@@ -83,7 +83,7 @@ export async function listIndents(actor: ActorContext): Promise<IndentListItem[]
       .find({ branchCode: branch.code })
       .sort({ createdAt: -1, seq: -1 })
       .toArray(),
-    masterLists(),
+    masterLists(branch.code),
   ]);
   return docs.map((d) => toListItem(d, allCustomers));
 }
@@ -93,7 +93,7 @@ export async function getIndent(actor: ActorContext, publicId: string): Promise<
   const branch = await getSelectedBranch(actor);
   const doc = await (await db()).customerIndents.findOne({ publicId, branchCode: branch.code });
   if (!doc) throw new NotFoundError();
-  const { allCustomers } = await masterLists();
+  const { allCustomers } = await masterLists(branch.code);
   return {
     ...toListItem(doc, allCustomers),
     remarks: doc.remarks,
@@ -104,7 +104,8 @@ export async function getIndent(actor: ActorContext, publicId: string): Promise<
 /** What the entry screen needs: active customers and finished-goods SKUs. A new indent starts with no lines. */
 export async function getEntryContext(actor: ActorContext): Promise<IndentEntryContext> {
   assertPermission(actor, PERMISSIONS.CUSTOMER_INDENT.VIEW);
-  const { customers, skus } = await masterLists();
+  const branch = await getSelectedBranch(actor);
+  const { customers, skus } = await masterLists(branch.code);
   return { customers, skus };
 }
 
@@ -183,7 +184,7 @@ export async function saveIndent(
     input.publicId
       ? col.customerIndents.findOne({ publicId: input.publicId, branchCode: branch.code })
       : Promise.resolve(null),
-    masterLists(),
+    masterLists(branch.code),
     input.publicId ? Promise.resolve(null) : getMasterContext(actor),
   ]);
   if (input.publicId && !existing) throw new NotFoundError();

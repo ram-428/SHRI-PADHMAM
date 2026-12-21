@@ -5,11 +5,7 @@
  * re-running the seed — no schema change, no page-level permission strings.
  */
 
-import {
-  MASTER_DEFS,
-  MASTER_GROUPS,
-  type MasterSlug,
-} from "@/features/masters/definitions";
+import { MASTER_DEFS, MASTER_GROUPS, type MasterSlug } from "@/features/masters/definitions";
 
 export const PERMISSION_KEY_SEPARATOR = ":" as const;
 
@@ -26,6 +22,8 @@ export const PERMISSION_MODULES = {
   PURCHASE_ORDER: "purchase_order",
   /** General Settings (theme / accent). Stable key — do not rename. */
   SETTINGS: "settings",
+  /** Company Profile under Settings. */
+  COMPANY: "company",
   PROFILE: "profile",
   SECURITY: "security",
   AUDIT_LOGS: "audit_logs",
@@ -35,14 +33,15 @@ export const PERMISSION_MODULES = {
  * Every master has its own permission module (master_items, master_suppliers, …) so a role can be
  * given access to one master without the others. The Branch master uses the Branches permission.
  */
-export type MasterPermissionSlug = Exclude<MasterSlug, "branches">;
-type Underscored<S extends string> = S extends `${infer A}-${infer B}` ? `${A}_${Underscored<B>}` : S;
+export type MasterPermissionSlug = Exclude<MasterSlug, "branches" | "companies">;
+type Underscored<S extends string> = S extends `${infer A}-${infer B}`
+  ? `${A}_${Underscored<B>}`
+  : S;
 type MasterModuleOf<S extends string> = `master_${Underscored<S>}`;
 export type MasterPermissionModule = MasterModuleOf<MasterPermissionSlug>;
 
 export type PermissionModule =
-  | (typeof PERMISSION_MODULES)[keyof typeof PERMISSION_MODULES]
-  | MasterPermissionModule;
+  (typeof PERMISSION_MODULES)[keyof typeof PERMISSION_MODULES] | MasterPermissionModule;
 
 /** Sidebar-aligned groups. The matrix nests catalog modules under these. */
 export const PERMISSION_GROUPS = {
@@ -104,14 +103,16 @@ export function parsePermissionKey(key: string): { module: string; action: strin
   return { module, action };
 }
 
-/** Company and Number Settings are only viewed and edited; the other masters also create and delete. */
-type MasterActionOf<S extends string> = S extends "companies" | "number-settings"
+/** Number Settings is only viewed and edited; the other masters also create and delete. */
+type MasterActionOf<S extends string> = S extends "number-settings"
   ? "view" | "edit"
   : "view" | "create" | "edit" | "delete";
 
 type MasterPermissionMap = {
   [S in MasterPermissionSlug]: {
-    [A in MasterActionOf<S> as Uppercase<A>]: `${MasterModuleOf<S>}${typeof PERMISSION_KEY_SEPARATOR}${A}`;
+    [
+      A in MasterActionOf<S> as Uppercase<A>
+    ]: `${MasterModuleOf<S>}${typeof PERMISSION_KEY_SEPARATOR}${A}`;
   };
 };
 
@@ -124,7 +125,7 @@ export const masterModule = (slug: MasterPermissionSlug): MasterPermissionModule
   `master_${slug.replaceAll("-", "_")}` as MasterPermissionModule;
 
 const masterActions = (slug: MasterPermissionSlug): readonly PermissionAction[] =>
-  slug === "companies" || slug === "number-settings"
+  slug === "number-settings"
     ? [PERMISSION_ACTIONS.VIEW, PERMISSION_ACTIONS.EDIT]
     : [
         PERMISSION_ACTIONS.VIEW,
@@ -200,6 +201,10 @@ export const PERMISSIONS = {
     VIEW: buildPermissionKey(PERMISSION_MODULES.SETTINGS, PERMISSION_ACTIONS.VIEW),
     EDIT: buildPermissionKey(PERMISSION_MODULES.SETTINGS, PERMISSION_ACTIONS.EDIT),
   },
+  COMPANY: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.COMPANY, PERMISSION_ACTIONS.VIEW),
+    EDIT: buildPermissionKey(PERMISSION_MODULES.COMPANY, PERMISSION_ACTIONS.EDIT),
+  },
   PROFILE: {
     VIEW: buildPermissionKey(PERMISSION_MODULES.PROFILE, PERMISSION_ACTIONS.VIEW),
     EDIT: buildPermissionKey(PERMISSION_MODULES.PROFILE, PERMISSION_ACTIONS.EDIT),
@@ -226,18 +231,22 @@ export type PermissionKey = StaticPermissionKey | MasterPermissionKey;
 
 /**
  * The permission that guards `action` on a master. The Branch master follows the Branches
- * permission; every other master has its own. Actions a master does not have (e.g. creating a
- * company) resolve to a key nobody holds except Super Admin.
+ * permission; Company Profile uses the Settings company permission; every other master has its own.
+ * Actions a master does not have (e.g. creating a company) resolve to a key nobody holds except Super Admin.
  */
 export function masterPermission(
   slug: MasterSlug,
   action: "view" | "create" | "edit" | "delete",
 ): PermissionKey {
-  return (
-    slug === "branches"
-      ? buildPermissionKey(PERMISSION_MODULES.BRANCHES, action)
-      : `${masterModule(slug)}${PERMISSION_KEY_SEPARATOR}${action}`
-  ) as PermissionKey;
+  if (slug === "branches") return buildPermissionKey(PERMISSION_MODULES.BRANCHES, action);
+  if (slug === "companies") {
+    return (
+      action === "view" || action === "edit"
+        ? buildPermissionKey(PERMISSION_MODULES.COMPANY, action)
+        : `${PERMISSION_MODULES.COMPANY}${PERMISSION_KEY_SEPARATOR}${action}`
+    ) as PermissionKey;
+  }
+  return `${masterModule(slug)}${PERMISSION_KEY_SEPARATOR}${action}` as PermissionKey;
 }
 
 export interface PermissionModuleDefinition {
@@ -317,7 +326,8 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     module: PERMISSION_MODULES.CUSTOMER_INDENT,
     group: PERMISSION_GROUPS.CUSTOMER_INDENT,
     label: "Customer Indent",
-    description: "Enter, review, edit and delete draft customer indents (monthly demand and weekly supply)",
+    description:
+      "Enter, review, edit and delete draft customer indents (monthly demand and weekly supply)",
     order: 1,
     actions: actionsFromGroup(PERMISSIONS.CUSTOMER_INDENT),
   },
@@ -336,6 +346,14 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     description: "Theme and accent colour preferences",
     order: 1,
     actions: actionsFromGroup(PERMISSIONS.SETTINGS),
+  },
+  {
+    module: PERMISSION_MODULES.COMPANY,
+    group: PERMISSION_GROUPS.SETTINGS,
+    label: "Company Profile",
+    description: "Company name, registered address and document-numbering year",
+    order: 2,
+    actions: actionsFromGroup(PERMISSIONS.COMPANY),
   },
   {
     module: PERMISSION_MODULES.PROFILE,
@@ -362,16 +380,14 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     actions: actionsFromGroup(PERMISSIONS.AUDIT_LOGS),
   },
   // One row per master, so each can be granted on its own.
-  ...MASTER_PERMISSION_SLUGS.map(
-    (slug, index): PermissionModuleDefinition => ({
-      module: masterModule(slug),
-      group: PERMISSION_GROUPS.MASTERS,
-      label: MASTER_DEFS[slug].title,
-      description: `Open and manage the ${MASTER_DEFS[slug].title}`,
-      order: index + 1,
-      actions: actionsFromGroup(MASTER_PERMISSIONS[slug]),
-    }),
-  ),
+  ...MASTER_PERMISSION_SLUGS.map((slug, index): PermissionModuleDefinition => ({
+    module: masterModule(slug),
+    group: PERMISSION_GROUPS.MASTERS,
+    label: MASTER_DEFS[slug].title,
+    description: `Open and manage the ${MASTER_DEFS[slug].title}`,
+    order: index + 1,
+    actions: actionsFromGroup(MASTER_PERMISSIONS[slug]),
+  })),
 ];
 
 export interface PermissionCatalogGroup {

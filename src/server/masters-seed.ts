@@ -1,3 +1,5 @@
+import { MASTER_SLUGS } from "@/features/masters/definitions";
+
 import type { Collections } from "./db";
 import type { MasterDoc } from "./models";
 
@@ -287,12 +289,13 @@ export async function seedMastersOnce(col: Collections): Promise<void> {
   const org = await col.organization.findOne({});
   if (!org || org.mastersSeeded) return;
   const now = new Date();
-  const stamp = { active: true, createdAt: now, updatedAt: now };
+  // The sample masters belong to Head Office; every master is kept per branch.
+  const stamp = { active: true, branch: "HO", createdAt: now, updatedAt: now };
   const put = async (slug: string, docs: Record<string, unknown>[]) => {
     const target = col.master(slug);
     await target.createIndex({ id: 1 }, { unique: true });
     if ((await target.estimatedDocumentCount()) === 0 && docs.length)
-      await target.insertMany(docs.map((d) => ({ ...stamp, ...d }) as MasterDoc));
+      await target.insertMany(docs.map((d) => ({ ...stamp, ...d }) as unknown as MasterDoc));
   };
 
   await put(
@@ -495,6 +498,37 @@ export async function moveItemSpecsToMappings(col: Collections): Promise<void> {
     }
     await col.master("items").updateOne({ id: item.id }, { $unset: { specifications: "" } });
   }
+}
+
+/**
+ * Masters are kept per branch: a branch sees only its own records. Records saved before that have
+ * no branch and go to Head Office. Safe to run on every start.
+ */
+export async function assignMastersToBranches(col: Collections): Promise<void> {
+  const head =
+    (await col.branches.findOne({ isHeadOffice: true })) ??
+    (await col.branches.find().sort({ createdAt: 1 }).limit(1).next());
+  if (!head) return;
+  for (const slug of MASTER_SLUGS) {
+    if (slug === "companies" || slug === "branches") continue;
+    await col
+      .master(slug)
+      .updateMany(
+        { $or: [{ branch: { $exists: false } }, { branch: null }, { branch: "" }] },
+        { $set: { branch: head.code } },
+      );
+  }
+  // Activity written before the branch was kept belongs with the Head Office records.
+  await col.auditLogs.updateMany(
+    {
+      $or: [
+        { branchCode: { $exists: false } },
+        { branchCode: { $type: "null" } },
+        { branchCode: "" },
+      ],
+    },
+    { $set: { branchCode: head.code } },
+  );
 }
 
 /** Product families created before they had an Item Category belong to Finished Goods. Safe to run on every start. */
