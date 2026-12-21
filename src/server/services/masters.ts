@@ -1,7 +1,7 @@
 import { cache } from "react";
 
 import { BRANCH_MESSAGES } from "@/constants/messages";
-import { PERMISSIONS } from "@/constants/permissions";
+import { PERMISSIONS, masterPermission } from "@/constants/permissions";
 import {
   MASTER_DEFS,
   PHONE_PATTERN,
@@ -281,7 +281,7 @@ export async function saveMaster(
   if (slug === "companies") return saveCompany(actor, input);
   if (slug === "branches") return saveBranch(actor, input);
   if (slug === "number-settings") fail("Use Configure Sequence to change document numbering.");
-  assertPermission(actor, input.id ? PERMISSIONS.MASTERS.EDIT : PERMISSIONS.MASTERS.CREATE);
+  assertPermission(actor, masterPermission(slug, input.id ? "edit" : "create"));
 
   const col = (await db()).master(slug);
   // Independent reads, so they go out together (each one costs a network round trip).
@@ -733,7 +733,7 @@ async function validateBom(id: string, vals: Record<string, unknown>, input: Sav
 // ---------------------------------------------------------------- company / branch / numbering
 
 async function saveCompany(actor: ActorContext, input: SaveMasterInput): Promise<{ id: string }> {
-  assertPermission(actor, PERMISSIONS.MASTERS.EDIT);
+  assertPermission(actor, PERMISSIONS.MASTER.companies.EDIT);
   const vals = values("companies", input.values);
   if (vals.yearType === "Calendar Year") Object.assign(vals, { startMonth: "1", startDay: "1" });
   if (vals.yearType === "Financial Year") Object.assign(vals, { startMonth: "4", startDay: "1" });
@@ -870,7 +870,7 @@ export async function saveNumbering(
   document: string,
   startSerial: string,
 ): Promise<{ id: string }> {
-  assertPermission(actor, PERMISSIONS.MASTERS.EDIT);
+  assertPermission(actor, PERMISSIONS.MASTER["number-settings"].EDIT);
   if (!ERP_DOCUMENTS.some(([d]) => d === document)) fail("Unrecognized transaction type.");
   if (!/^[0-9]{1,9}$/.test(startSerial) || Number(startSerial) < 1)
     fail("Starting Sequence must be a positive whole number.");
@@ -1021,7 +1021,7 @@ export async function deleteMaster(
     );
     return null;
   }
-  assertPermission(actor, PERMISSIONS.MASTERS.DELETE);
+  assertPermission(actor, masterPermission(slug, "delete"));
   const record = await col.master(slug).findOne({ id });
   if (!record) throw new NotFoundError();
   const reason = await usedBy(slug, record);

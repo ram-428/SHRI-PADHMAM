@@ -28,6 +28,31 @@ const ROLES: Omit<RoleDoc, "createdAt" | "updatedAt">[] = [
 ];
 
 /**
+ * Masters used to share one "Master Data" permission (masters:view / create / edit / delete). Each
+ * master now has its own. A role that held the old permission is given the matching permission on
+ * every master, so nobody loses access when this runs; it can then be narrowed in Role Permissions.
+ * Safe to run repeatedly.
+ */
+export async function migrateMasterPermissions(col: Collections): Promise<void> {
+  const actions = ["view", "create", "edit", "delete"] as const;
+  const legacy = actions.map((action) => `masters:${action}`);
+  const roles = await col.roles.find({ permissions: { $in: legacy } }).toArray();
+  for (const role of roles) {
+    const next = new Set(role.permissions.filter((key) => !key.startsWith("masters:")));
+    for (const action of actions) {
+      if (!role.permissions.includes(`masters:${action}`)) continue;
+      for (const key of ALL_PERMISSION_KEYS) {
+        if (key.startsWith("master_") && key.endsWith(`:${action}`)) next.add(key);
+      }
+    }
+    await col.roles.updateOne(
+      { publicId: role.publicId },
+      { $set: { permissions: [...next], updatedAt: new Date() } },
+    );
+  }
+}
+
+/**
  * First-run bootstrap. Runs only when the database has no users: creates the
  * company record, a Head Office branch, built-in roles and the first Super Admin.
  */

@@ -31,7 +31,7 @@ describe("navigation permissions", () => {
   });
 
   it("shows Master Data and Customer Indent only when their view permissions are granted", () => {
-    expect(labels([PERMISSIONS.MASTERS.VIEW])).toEqual(["Masters"]);
+    expect(labels([PERMISSIONS.MASTER.uoms.VIEW])).toEqual(["Masters"]);
     expect(labels([PERMISSIONS.CUSTOMER_INDENT.VIEW])).toEqual(["Customer Indent"]);
     expect(labels([PERMISSIONS.PURCHASE_ORDER.VIEW])).toEqual(["Purchase"]);
   });

@@ -1,4 +1,4 @@
-import { PERMISSIONS, type PermissionKey } from "@/constants/permissions";
+import { PERMISSIONS, masterPermission, type PermissionKey } from "@/constants/permissions";
 import { ROUTES } from "@/constants/routes";
 import { MENUS, erpHref, screensFor } from "@/features/erp";
 import { MASTER_DEFS, MASTER_GROUPS, masterHref } from "@/features/masters/definitions";
@@ -91,7 +91,7 @@ const ERP_GROUPS: NavGroup[] = MENUS.map((menu) => ({
             label: MASTER_DEFS[slug].title,
             href: masterHref(slug),
             icon: "costing-list",
-            permission: PERMISSIONS.MASTERS.VIEW,
+            permission: masterPermission(slug, "view"),
             ...(i === 0 ? { section } : {}),
           })),
         )
