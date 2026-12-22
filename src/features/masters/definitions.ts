@@ -360,20 +360,20 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
 
 /** Masters menu, grouped as in the prototype. */
 export const MASTER_GROUPS: readonly (readonly [string, readonly MasterSlug[]])[] = [
-  ["Organization & Administration", ["branches", "number-settings", "uoms"]],
+  ["Organization & General", ["branches", "number-settings", "uoms"]],
+  ["Business Partner", ["customers", "suppliers", "supplier-maps"]],
   [
-    "Purchasing & Inventory",
+    "Item & Product",
     [
-      "suppliers",
       "item-categories",
       "characteristics",
       "items",
       "item-characteristics",
-      "supplier-maps",
+      "product-categories",
+      "boms",
     ],
   ],
-  ["Customers & Product Families", ["customers", "product-categories"]],
-  ["Manufacturing & Stores", ["boms", "equipment-categories", "machines"]],
+  ["Machine & Equipment", ["equipment-categories", "machines"]],
 ];
 
 export const masterHref = (slug: MasterSlug) => `/master/${slug}`;
