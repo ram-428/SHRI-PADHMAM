@@ -310,9 +310,9 @@ export async function saveMaster(
   // Independent reads, so they go out together (each one costs a network round trip).
   const [existing, idDocs] = await Promise.all([
     input.id ? col.findOne({ id: input.id, branch, isDeleted: { $ne: true } }) : Promise.resolve(null),
-    // Codes are scoped per branch: each branch starts its own sequence so the same
-    // name/code (e.g. UOM0001 "Kilogram") may exist independently in different branches.
-    input.id ? Promise.resolve([]) : col.find({ branch, isDeleted: { $ne: true } }, { projection: { id: 1 } }).toArray(),
+    // Scan ALL docs in the branch (including soft-deleted) for code generation so we never
+    // produce a code that already exists in the {id, branch} unique index.
+    input.id ? Promise.resolve([]) : col.find({ branch }, { projection: { id: 1 } }).toArray(),
   ]);
   if (input.id && !existing) throw new NotFoundError();
   const id = existing?.id ?? nextCode(MASTER_DEFS[slug].prefix, idDocs.map((d) => d.id));
@@ -321,8 +321,17 @@ export async function saveMaster(
   const now = new Date();
   const doc = { ...vals, ...extra, id, active: input.active };
 
-  if (existing) await col.updateOne({ id, branch }, { $set: { ...doc, updatedAt: now } });
-  else await col.insertOne({ ...doc, branch, createdAt: now, updatedAt: now } as MasterDoc);
+  if (existing) {
+    await col.updateOne({ id, branch }, { $set: { ...doc, updatedAt: now } });
+  } else {
+    // Use updateOne+upsert instead of insertOne so that if a soft-deleted document with this
+    // {id, branch} already exists in MongoDB it gets restored rather than causing E11000.
+    await col.updateOne(
+      { id, branch },
+      { $set: { ...doc, isDeleted: false, updatedAt: now }, $setOnInsert: { createdAt: now } as never },
+      { upsert: true },
+    );
+  }
   await audit(
     actor,
     existing ? "UPDATE" : "CREATE",
