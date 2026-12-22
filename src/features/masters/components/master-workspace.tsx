@@ -585,7 +585,7 @@ export function MasterWorkspace({
           }}
           size="sm"
           title={`Delete ${def.title} ${deleting.id}?`}
-          description="This permanently removes the record. It cannot be undone."
+          description="The record will be hidden from the list and all dropdowns."
           footer={
             <>
               <Button variant="outline" onClick={() => setDeleting(null)} disabled={pending}>
@@ -605,8 +605,7 @@ export function MasterWorkspace({
                   deleting.parent ?? deleting.item ?? deleting.supplier,
                 )}
             </strong>{" "}
-            will be deleted. If other records still use it, the delete is refused — set it to
-            Inactive instead.
+            will be hidden from the list and all dropdowns. If other records still use it, the delete is refused — set it to Inactive instead.
           </p>
         </Modal>
       ) : null}
@@ -706,15 +705,10 @@ export function MasterWorkspace({
           value={value}
           disabled={readOnly}
           type="tel"
-          inputMode="tel"
-          maxLength={16}
-          placeholder="10–15 digits, e.g. 9876543210"
-          // Digits only, with an optional leading "+", at most 15 digits.
-          onChange={(e) => {
-            const raw = e.target.value.replace(/[^\d+]/g, "");
-            const plus = raw.startsWith("+") ? "+" : "";
-            set(plus + raw.replace(/\+/g, "").slice(0, 15));
-          }}
+          inputMode="numeric"
+          maxLength={10}
+          placeholder="10-digit number, e.g. 9876543210"
+          onChange={(e) => set(e.target.value.replace(/\D/g, "").slice(0, 10))}
         />
       );
     if (t === "mobile10")

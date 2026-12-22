@@ -183,10 +183,10 @@ const MASTER_ICONS: Readonly<Record<string, LucideIcon>> = {
 };
 
 const SECTION_ICONS: Readonly<Record<string, LucideIcon>> = {
-  "Organization & Administration": BuildingIcon,
-  "Purchasing & Inventory": WarehouseIcon,
-  "Customers & Product Families": ContactRoundIcon,
-  "Manufacturing & Stores": FactoryIcon,
+  "Organization & General": BuildingIcon,
+  "Business Partner": ContactRoundIcon,
+  "Item & Product": WarehouseIcon,
+  "Machine & Equipment": FactoryIcon,
 };
 
 /** Icon for a dropdown section heading. */

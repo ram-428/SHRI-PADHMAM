@@ -49,7 +49,7 @@ export function UserMenu({ user, onSignOut }: UserMenuProps) {
             {user.email}
           </span>
           <span className="text-muted-foreground mt-1 block truncate text-xs font-normal">
-            {user.branch.name} · {user.role.name}
+            {user.role.name}
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

@@ -239,6 +239,8 @@ export interface PurchaseOrderDoc {
 export interface MasterDoc {
   id: string;
   active: boolean;
+  /** Soft-delete flag. True means the record is hidden everywhere; the document stays in MongoDB. */
+  isDeleted?: boolean;
   createdAt: Date;
   updatedAt: Date;
   [field: string]: unknown;

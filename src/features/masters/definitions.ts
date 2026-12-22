@@ -30,7 +30,7 @@ export type MasterSlug = (typeof MASTER_SLUGS)[number];
  * - cat:<slug>   pick a record by name (categories)
  * - symbols      UOM symbol        - bomparent    FG / semi-finished item for a BOM
  * - specitem     item whose category carries characteristic specifications
- * - phone        10–15 digits, optional leading "+"
+ * - phone        exactly 10 digits (mobile number format)
  * - indianStates, months, pincode (6-digit), india (fixed "India"), singlecompany (read-only)
  */
 export type FieldType =
@@ -360,20 +360,20 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
 
 /** Masters menu, grouped as in the prototype. */
 export const MASTER_GROUPS: readonly (readonly [string, readonly MasterSlug[]])[] = [
-  ["Organization & Administration", ["branches", "number-settings", "uoms"]],
+  ["Organization & General", ["branches", "number-settings", "uoms"]],
+  ["Business Partner", ["customers", "suppliers", "supplier-maps"]],
   [
-    "Purchasing & Inventory",
+    "Item & Product",
     [
-      "suppliers",
       "item-categories",
       "characteristics",
       "items",
       "item-characteristics",
-      "supplier-maps",
+      "product-categories",
+      "boms",
     ],
   ],
-  ["Customers & Product Families", ["customers", "product-categories"]],
-  ["Manufacturing & Stores", ["boms", "equipment-categories", "machines"]],
+  ["Machine & Equipment", ["equipment-categories", "machines"]],
 ];
 
 export const masterHref = (slug: MasterSlug) => `/master/${slug}`;
@@ -451,8 +451,8 @@ export const SPEC_APPLICABLE = [
   "Finished Goods",
 ] as const;
 
-/** Phone numbers: 10–15 digits, optionally starting with "+". */
-export const PHONE_PATTERN = /^\+?\d{10,15}$/;
+/** Phone / contact numbers: exactly 10 digits. */
+export const PHONE_PATTERN = /^\d{10}$/;
 
 /** Mobile / contact numbers that must be exactly 10 digits. */
 export const MOBILE10_PATTERN = /^\d{10}$/;

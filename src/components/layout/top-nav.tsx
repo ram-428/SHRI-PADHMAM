@@ -1,15 +1,17 @@
 "use client";
 
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
 
-import { LeafIcon, sectionIcon } from "@/components/layout/nav-icons";
+
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { NavGroup, NavItem, NavLeaf } from "@/constants/navigation";
@@ -96,58 +98,40 @@ function GroupMenu({
   onNavigate: (href: string) => void;
 }) {
   const sections = sectionsOf(group.children);
-  const currentSection =
-    sections.find(
-      (sec) => sec.section && sec.leaves.some((leaf) => matches(pathname, leaf.href, all)),
-    )?.section ?? null;
-  // One titled section is expanded at a time, inside this same dropdown (accordion style).
-  const [expanded, setExpanded] = useState<string | null>(currentSection);
 
   return (
-    <DropdownMenu onOpenChange={(open) => open && setExpanded(currentSection)}>
+    <DropdownMenu>
       <DropdownMenuTrigger className={cn(BASE, active ? ACTIVE : IDLE)}>
         {group.label}
         <ChevronDownIcon className="size-3.5 opacity-80" aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-[75vh] min-w-64 overflow-y-auto">
+      <DropdownMenuContent align="start" className="min-w-56">
         {sections.map(({ section, leaves }) => {
-          const leafItems = (indent: boolean) =>
-            leaves.map((leaf) => (
-              <DropdownMenuItem
-                key={leaf.href}
-                onSelect={() => onNavigate(leaf.href)}
-                className={cn(
-                  indent && "pl-7",
-                  matches(pathname, leaf.href, all) && "text-primary font-semibold",
-                )}
-              >
-                <LeafIcon leaf={leaf} className="size-4" />
-                {leaf.label}
-              </DropdownMenuItem>
-            ));
-          if (!section) return leafItems(false);
-          const isOpen = expanded === section;
-          const SectionIcon = sectionIcon(section);
+          const leafItems = leaves.map((leaf) => (
+            <DropdownMenuItem
+              key={leaf.href}
+              onSelect={() => onNavigate(leaf.href)}
+              className={cn(matches(pathname, leaf.href, all) && "text-primary font-semibold")}
+            >
+              {leaf.label}
+            </DropdownMenuItem>
+          ));
+
+          if (!section) return leafItems;
+
+          const isActiveSection = leaves.some((leaf) => matches(pathname, leaf.href, all));
+
           return (
-            <div key={section}>
-              <DropdownMenuItem
-                aria-expanded={isOpen}
-                // Keep the dropdown open; just expand or collapse this section.
-                onSelect={(event) => {
-                  event.preventDefault();
-                  setExpanded(isOpen ? null : section);
-                }}
-                className={cn("font-semibold", section === currentSection && "text-primary")}
+            <DropdownMenuSub key={section}>
+              <DropdownMenuSubTrigger
+                className={cn("font-semibold", isActiveSection && "text-primary")}
               >
-                <ChevronRightIcon
-                  className={cn("size-4 transition-transform", isOpen && "rotate-90")}
-                  aria-hidden="true"
-                />
-                <SectionIcon className="size-4 shrink-0" aria-hidden="true" />
                 {section}
-              </DropdownMenuItem>
-              {isOpen ? leafItems(true) : null}
-            </div>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="min-w-56">
+                {leafItems}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
           );
         })}
       </DropdownMenuContent>
