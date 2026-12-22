@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  BuildingIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -90,16 +89,13 @@ export function BranchMenu({ branches, currentPublicId }: BranchMenuProps) {
             type="button"
             aria-label="Select branch"
             disabled={Boolean(switchingTo)}
-            className="branch-chip group focus-visible:ring-ring/40 flex cursor-pointer items-center gap-2.5 p-1.5 pr-3 transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-wait"
+            className="branch-chip group focus-visible:ring-ring/40 flex cursor-pointer items-center gap-2.5 py-1.5 pl-3 pr-3 transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-wait"
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#4f9bff,#1e4b8f)] text-white">
-              <BuildingIcon className="size-4" aria-hidden="true" />
-            </span>
             <span className="hidden min-w-0 text-left leading-tight sm:block">
               <span className="block text-[0.5625rem] font-semibold tracking-wider uppercase opacity-60">
                 Branch
               </span>
-              <span className="block max-w-36 truncate text-xs font-semibold text-[color:var(--hdr-active-fg)]">
+              <span className="block max-w-52 truncate text-xs font-semibold text-[color:var(--hdr-active-fg)]">
                 {selected?.name ?? "Select branch"}
               </span>
             </span>

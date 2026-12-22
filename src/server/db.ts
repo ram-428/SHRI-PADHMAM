@@ -99,7 +99,35 @@ function collections(db: Db): Collections {
   };
 }
 
+// Master slugs that live in per-branch master_* collections (excludes companies, branches, number-settings).
+const BRANCH_MASTER_SLUGS = [
+  "uoms",
+  "suppliers",
+  "item-categories",
+  "characteristics",
+  "items",
+  "item-characteristics",
+  "supplier-maps",
+  "customers",
+  "product-categories",
+  "boms",
+  "equipment-categories",
+  "machines",
+  "number-settings",
+] as const;
+
 async function ensureIndexes(col: Collections): Promise<void> {
+  // Migrate every master collection from the old globally-unique {id:1} index to a
+  // compound {id, branch} unique index so the same master code can exist in different
+  // branches (e.g. UOM0001 "Kilogram" in branch HO and UOM0001 "Kilogram" in branch SP2).
+  for (const slug of BRANCH_MASTER_SLUGS) {
+    const c = col.master(slug);
+    await c.dropIndex("id_1").catch(() => {
+      /* index may not exist yet — that's fine */
+    });
+    await c.createIndex({ id: 1, branch: 1 }, { unique: true });
+  }
+
   await Promise.all([
     col.branches.createIndex({ publicId: 1 }, { unique: true }),
     col.branches.createIndex({ code: 1 }, { unique: true }),
@@ -136,7 +164,7 @@ async function ensureIndexes(col: Collections): Promise<void> {
  * Bump this whenever an index, seed or migration below changes. A database that already ran this
  * version skips them all (one query instead of dozens) — which matters with a remote database.
  */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 /** Typed collections. Indexes and the first-run seed are applied once per database version. */
 export async function db(): Promise<Collections> {
