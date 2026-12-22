@@ -49,10 +49,11 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function strip(doc: MasterDoc | null): MasterRecord | null {
   if (!doc) return null;
-  const { _id, createdAt, updatedAt, ...rest } = doc as MasterDoc & { _id?: unknown };
+  const { _id, createdAt, updatedAt, isDeleted, ...rest } = doc as MasterDoc & { _id?: unknown };
   void _id;
   void createdAt;
   void updatedAt;
+  void isDeleted;
   return rest as MasterRecord;
 }
 
@@ -113,7 +114,11 @@ const org = cache(async (): Promise<OrganizationDoc> => {
  * records. `branch` is the branch code kept on each record.
  */
 async function all(slug: MasterSlug, branch: string): Promise<MasterRecord[]> {
-  const docs = await (await db()).master(slug).find({ branch }).sort({ id: 1 }).toArray();
+  const docs = await (await db())
+    .master(slug)
+    .find({ branch, isDeleted: { $ne: true } })
+    .sort({ id: 1 })
+    .toArray();
   return docs.map((d) => strip(d)!);
 }
 
@@ -141,7 +146,7 @@ export async function listMaster(slug: MasterSlug, branchCode: string): Promise<
   const records = (
     await (await db())
       .master(slug)
-      .find({ branch: branchCode })
+      .find({ branch: branchCode, isDeleted: { $ne: true } })
       .sort({ updatedAt: -1, createdAt: -1, id: -1 })
       .toArray()
   ).map((d) => strip(d)!);
@@ -241,7 +246,7 @@ function checkFields(
     if (field.type === "mobile10" && !MOBILE10_PATTERN.test(value))
       fail(`${field.label} must be exactly 10 digits.`);
     if (field.type === "phone" && !PHONE_PATTERN.test(value.replace(/[\s-]/g, "")))
-      fail(`${field.label} must be 10 to 15 digits (an optional leading + is allowed).`);
+      fail(`${field.label} must be exactly 10 digits.`);
     if (field.type.startsWith("choice:") && !field.type.slice(7).split("|").includes(value))
       fail(`${field.label}: choose one of the listed values.`);
   }
@@ -304,10 +309,10 @@ export async function saveMaster(
   const branch = (await getSelectedBranch(actor)).code;
   // Independent reads, so they go out together (each one costs a network round trip).
   const [existing, idDocs] = await Promise.all([
-    input.id ? col.findOne({ id: input.id, branch }) : Promise.resolve(null),
+    input.id ? col.findOne({ id: input.id, branch, isDeleted: { $ne: true } }) : Promise.resolve(null),
     // Codes are scoped per branch: each branch starts its own sequence so the same
     // name/code (e.g. UOM0001 "Kilogram") may exist independently in different branches.
-    input.id ? Promise.resolve([]) : col.find({ branch }, { projection: { id: 1 } }).toArray(),
+    input.id ? Promise.resolve([]) : col.find({ branch, isDeleted: { $ne: true } }, { projection: { id: 1 } }).toArray(),
   ]);
   if (input.id && !existing) throw new NotFoundError();
   const id = existing?.id ?? nextCode(MASTER_DEFS[slug].prefix, idDocs.map((d) => d.id));
@@ -989,7 +994,7 @@ async function usedBy(
   const col = await db();
   const id = record.id;
   const count = (s: MasterSlug, filter: object) =>
-    col.master(s).countDocuments({ ...filter, branch });
+    col.master(s).countDocuments({ ...filter, branch, isDeleted: { $ne: true } });
   switch (slug) {
     case "uoms":
       return (await count("items", { uom: record.symbol })) ? "Items use this UOM." : null;
@@ -1054,12 +1059,12 @@ export async function deleteMaster(
     if ((await col.branches.countDocuments()) <= 1) fail(BRANCH_MESSAGES.LAST_BRANCH);
     if ((await col.users.countDocuments({ branchPublicId: branch.publicId })) > 0)
       fail(BRANCH_MESSAGES.USERS_ASSIGNED_DELETE);
-    if ((await col.master("machines").countDocuments({ branch: branch.code })) > 0)
+    if ((await col.master("machines").countDocuments({ branch: branch.code, isDeleted: { $ne: true } })) > 0)
       fail("Equipment belongs to this branch. Move or delete it first.");
     // Every master is kept per branch, so a branch that still has master records cannot be deleted.
     for (const master of MASTER_SLUGS) {
       if (master === "companies" || master === "branches" || master === "number-settings") continue;
-      if ((await col.master(master).countDocuments({ branch: branch.code })) > 0)
+      if ((await col.master(master).countDocuments({ branch: branch.code, isDeleted: { $ne: true } })) > 0)
         fail(`${MASTER_DEFS[master].title} records belong to this branch. Delete them first.`);
     }
     await col.branches.deleteOne({ publicId: branch.publicId });
@@ -1074,14 +1079,18 @@ export async function deleteMaster(
     return null;
   }
   assertPermission(actor, masterPermission(slug, "delete"));
-  // Only a record of the branch being worked in can be deleted.
+  // Only a record of the branch being worked in can be soft-deleted.
   const scope = (await getSelectedBranch(actor)).code;
-  const record = await col.master(slug).findOne({ id, branch: scope });
+  const record = await col.master(slug).findOne({ id, branch: scope, isDeleted: { $ne: true } });
   if (!record) throw new NotFoundError();
   const reason = await usedBy(slug, record, scope);
   if (reason)
     fail(`Cannot delete ${id}: ${reason} Remove that link first, or set the record to Inactive.`);
-  await col.master(slug).deleteOne({ id, branch: scope });
+  // Soft-delete: mark isDeleted so the record is hidden everywhere but never removed from MongoDB.
+  await col.master(slug).updateOne(
+    { id, branch: scope },
+    { $set: { isDeleted: true, updatedAt: new Date() } },
+  );
   await audit(
     actor,
     "DELETE",

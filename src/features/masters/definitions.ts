@@ -30,7 +30,7 @@ export type MasterSlug = (typeof MASTER_SLUGS)[number];
  * - cat:<slug>   pick a record by name (categories)
  * - symbols      UOM symbol        - bomparent    FG / semi-finished item for a BOM
  * - specitem     item whose category carries characteristic specifications
- * - phone        10–15 digits, optional leading "+"
+ * - phone        exactly 10 digits (mobile number format)
  * - indianStates, months, pincode (6-digit), india (fixed "India"), singlecompany (read-only)
  */
 export type FieldType =
@@ -451,8 +451,8 @@ export const SPEC_APPLICABLE = [
   "Finished Goods",
 ] as const;
 
-/** Phone numbers: 10–15 digits, optionally starting with "+". */
-export const PHONE_PATTERN = /^\+?\d{10,15}$/;
+/** Phone / contact numbers: exactly 10 digits. */
+export const PHONE_PATTERN = /^\d{10}$/;
 
 /** Mobile / contact numbers that must be exactly 10 digits. */
 export const MOBILE10_PATTERN = /^\d{10}$/;
