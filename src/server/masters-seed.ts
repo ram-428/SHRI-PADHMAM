@@ -293,7 +293,9 @@ export async function seedMastersOnce(col: Collections): Promise<void> {
   const stamp = { active: true, branch: "HO", createdAt: now, updatedAt: now };
   const put = async (slug: string, docs: Record<string, unknown>[]) => {
     const target = col.master(slug);
-    await target.createIndex({ id: 1 }, { unique: true });
+    // Master records are scoped per branch: uniqueness is (id, branch) not globally on id.
+    await target.dropIndex("id_1").catch(() => { /* index may not exist yet */ });
+    await target.createIndex({ id: 1, branch: 1 }, { unique: true });
     if ((await target.estimatedDocumentCount()) === 0 && docs.length)
       await target.insertMany(docs.map((d) => ({ ...stamp, ...d }) as unknown as MasterDoc));
   };
@@ -480,7 +482,8 @@ export async function moveItemSpecsToMappings(col: Collections): Promise<void> {
     .toArray();
   if (!items.length) return;
   const mappings = col.master("item-characteristics");
-  await mappings.createIndex({ id: 1 }, { unique: true });
+  await mappings.dropIndex("id_1").catch(() => { /* index may not exist yet */ });
+  await mappings.createIndex({ id: 1, branch: 1 }, { unique: true });
   for (const item of items) {
     if (!(await mappings.findOne({ item: item.id }))) {
       const ids = (await mappings.find({}, { projection: { id: 1 } }).toArray()).map(
@@ -577,7 +580,8 @@ export async function seedEquipmentCategories(col: Collections): Promise<void> {
   const org = await col.organization.findOne({});
   if (!org || org.equipmentCategoriesSeeded) return;
   const target = col.master("equipment-categories");
-  await target.createIndex({ id: 1 }, { unique: true });
+  await target.dropIndex("id_1").catch(() => { /* index may not exist yet */ });
+  await target.createIndex({ id: 1, branch: 1 }, { unique: true });
   const used = (await col.master("machines").distinct("category")).map(String).filter(Boolean);
   const existing = new Set(
     (await target.find().toArray()).map((c) => String(c.name).toLowerCase()),

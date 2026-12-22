@@ -305,8 +305,9 @@ export async function saveMaster(
   // Independent reads, so they go out together (each one costs a network round trip).
   const [existing, idDocs] = await Promise.all([
     input.id ? col.findOne({ id: input.id, branch }) : Promise.resolve(null),
-    // Codes are only needed for a new record (they are unique across branches).
-    input.id ? Promise.resolve([]) : col.find({}, { projection: { id: 1 } }).toArray(),
+    // Codes are scoped per branch: each branch starts its own sequence so the same
+    // name/code (e.g. UOM0001 "Kilogram") may exist independently in different branches.
+    input.id ? Promise.resolve([]) : col.find({ branch }, { projection: { id: 1 } }).toArray(),
   ]);
   if (input.id && !existing) throw new NotFoundError();
   const id = existing?.id ?? nextCode(MASTER_DEFS[slug].prefix, idDocs.map((d) => d.id));
