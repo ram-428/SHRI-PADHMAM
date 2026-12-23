@@ -107,7 +107,7 @@ describe("administration", () => {
       email: "asha@test.local",
       phone: "",
       joinDate: "",
-      branchPublicId: options.branches[0]!.publicId,
+      branchPublicId: options.branches.find((b) => b.code === "HO")!.publicId,
       rolePublicId: employee.publicId,
     });
     expect(created.success).toBe(true);
@@ -121,7 +121,7 @@ describe("administration", () => {
       email: "asha@test.local",
       phone: "",
       joinDate: "",
-      branchPublicId: options.branches[0]!.publicId,
+      branchPublicId: options.branches.find((b) => b.code === "HO")!.publicId,
       rolePublicId: employee.publicId,
     });
     expect(duplicate.success).toBe(false);
@@ -136,7 +136,7 @@ describe("administration", () => {
       email: "x@test.local",
       phone: "",
       joinDate: "",
-      branchPublicId: options.branches[0]!.publicId,
+      branchPublicId: options.branches.find((b) => b.code === "HO")!.publicId,
       rolePublicId: employee.publicId,
     });
     expect(forbidden.success ? null : forbidden.code).toBe("FORBIDDEN");
@@ -187,7 +187,7 @@ describe("administration", () => {
       email: "second@test.local",
       phone: "",
       joinDate: "",
-      branchPublicId: options.branches[0]!.publicId,
+      branchPublicId: options.branches.find((b) => b.code === "HO")!.publicId,
       rolePublicId: superRole.publicId,
     });
     expect(result.success).toBe(false);
@@ -1009,7 +1009,7 @@ describe("email (SMTP)", () => {
         email: "mail.test@test.local",
         phone: "",
         joinDate: "",
-        branchPublicId: options.branches[0]!.publicId,
+        branchPublicId: options.branches.find((b) => b.code === "HO")!.publicId,
         rolePublicId: options.roles.find((r) => r.slug === "employee")!.publicId,
       });
       expect(created.success && created.data.mailDelivered).toBe(true);
@@ -1061,7 +1061,7 @@ describe("email (SMTP)", () => {
       email: "no.mail@test.local",
       phone: "",
       joinDate: "",
-      branchPublicId: options.branches[0]!.publicId,
+      branchPublicId: options.branches.find((b) => b.code === "HO")!.publicId,
       rolePublicId: options.roles.find((r) => r.slug === "employee")!.publicId,
     });
     expect(created.success && created.data.mailDelivered).toBe(false);
@@ -1227,7 +1227,7 @@ describe("customer indent", () => {
       email: "no.indent@test.local",
       phone: "",
       joinDate: "",
-      branchPublicId: options.branches[0]!.publicId,
+      branchPublicId: options.branches.find((b) => b.code === "HO")!.publicId,
       rolePublicId: options.roles.find((r) => r.slug === "employee")!.publicId,
     });
     expect(created.success).toBe(true);
