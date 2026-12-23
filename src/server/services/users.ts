@@ -101,7 +101,11 @@ export async function getAssignmentOptions(actor: ActorContext): Promise<UserAss
   const col = await db();
   const selected = await getSelectedBranch(actor);
   const [branches, roles] = await Promise.all([
-    col.branches.find({ publicId: selected.publicId, status: "ACTIVE" }).sort({ name: 1 }).toArray(),
+    // A Super Admin can assign a user to any active branch; everyone else only to the branch they are working in.
+    col.branches
+      .find(actor.user.role.isSuperAdmin ? { status: "ACTIVE" } : { publicId: selected.publicId, status: "ACTIVE" })
+      .sort({ name: 1 })
+      .toArray(),
     col.roles.find({ status: "ACTIVE" }).sort({ name: 1 }).toArray(),
   ]);
   const superRoles = roles.filter((r) => r.isSuperAdmin).map((r) => r.publicId);
@@ -111,6 +115,14 @@ export async function getAssignmentOptions(actor: ActorContext): Promise<UserAss
     roles: roles.filter((r) => !r.isSuperAdmin).map(({ publicId, name, slug, isSuperAdmin }) => ({ publicId, name, slug, isSuperAdmin })),
     superAdminCount: await col.users.countDocuments({ rolePublicId: { $in: superRoles } }),
   };
+}
+
+/** A Super Admin may put a user in any active branch; everyone else only in the branch selected in the header. */
+function assertBranchChoice(actor: ActorContext, chosen: string, selected: string) {
+  if (actor.user.role.isSuperAdmin || chosen === selected) return;
+  throw new ValidationError("Choose the branch selected in the header.", {
+    fieldErrors: [{ field: "branchPublicId", message: "Choose the branch selected in the header." }],
+  });
 }
 
 /** Checks the role and branch picked on the user form. */
@@ -141,11 +153,7 @@ export async function createUser(actor: ActorContext, input: CreateUserInput): P
   const employeeCode = normalizeCode(input.employeeCode);
   await assertUnique(email, employeeCode);
   const selected = await getSelectedBranch(actor);
-  if (input.branchPublicId !== selected.publicId) {
-    throw new ValidationError("Choose the branch selected in the header.", {
-      fieldErrors: [{ field: "branchPublicId", message: "Choose the branch selected in the header." }],
-    });
-  }
+  assertBranchChoice(actor, input.branchPublicId, selected.publicId);
   const { role, branch } = await assertAssignment(input);
   const password = temporaryPassword();
   const now = new Date();
@@ -236,11 +244,7 @@ export async function updateUser(actor: ActorContext, input: UpdateUserInput): P
   const employeeCode = normalizeCode(input.employeeCode);
   await assertUnique(email, employeeCode, existing.publicId);
   const selected = await getSelectedBranch(actor);
-  if (input.branchPublicId !== selected.publicId) {
-    throw new ValidationError("Choose the branch selected in the header.", {
-      fieldErrors: [{ field: "branchPublicId", message: "Choose the branch selected in the header." }],
-    });
-  }
+  assertBranchChoice(actor, input.branchPublicId, selected.publicId);
   const { role, branch } = await assertAssignment(input, existing);
   if (existing.rolePublicId !== role.publicId) await assertNotLastSuperAdmin(existing);
   await (await db()).users.updateOne(
