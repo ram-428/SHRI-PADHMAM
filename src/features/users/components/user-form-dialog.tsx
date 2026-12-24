@@ -4,9 +4,21 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm, type Resolver } from "react-hook-form";
 
+import {
+  Building2Icon,
+  CalendarIcon,
+  CircleCheckIcon,
+  HashIcon,
+  MailIcon,
+  PhoneIcon,
+  ShieldCheckIcon,
+  UserIcon,
+} from "lucide-react";
+
 import { FormActions } from "@/components/forms/form-actions";
 import { FormField } from "@/components/forms/form-field";
 import { FormSection } from "@/components/forms/form-section";
+import { ViewFields } from "@/components/forms/view-fields";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -19,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createUserAction, updateUserAction } from "@/features/users/actions";
+import { RECORD_STATUS_LABELS } from "@/constants/status";
 import { SUCCESS_MESSAGES, USER_MESSAGES } from "@/constants/messages";
 import {
   PHONE_DIGIT_COUNT,
@@ -27,6 +40,7 @@ import {
   selectPlaceholder,
 } from "@/lib/form-fields";
 import { applyServerFieldErrors } from "@/lib/form-action-errors";
+import { formatDate } from "@/utils/format";
 import type { CreateUserResult, UserBranchOption, UserDetail, UserRoleOption } from "@/types/user";
 import { createUserSchema, updateUserSchema, type CreateUserInput } from "@/validations/user";
 
@@ -248,6 +262,26 @@ export function UserFormDialog({
     >
       {mode !== "create" && !detail ? (
         <p className="text-muted-foreground text-sm">Loading user…</p>
+      ) : readOnly && detail ? (
+        <div className="space-y-5">
+          <ViewFields
+            items={[
+              { label: "Employee Code", value: detail.employeeCode, icon: HashIcon },
+              { label: "Email", value: detail.email, icon: MailIcon },
+              { label: "First Name", value: detail.firstName, icon: UserIcon },
+              { label: "Last Name", value: detail.lastName, icon: UserIcon },
+              { label: "Phone", value: detail.phone, icon: PhoneIcon },
+              {
+                label: "Join Date",
+                value: detail.joinDate ? formatDate(detail.joinDate.slice(0, 10)) : "",
+                icon: CalendarIcon,
+              },
+              { label: "Branch", value: detail.branch.name, icon: Building2Icon },
+              { label: "Role", value: detail.role.name, icon: ShieldCheckIcon },
+              { label: "Status", value: RECORD_STATUS_LABELS[detail.status], icon: CircleCheckIcon },
+            ]}
+          />
+        </div>
       ) : (
         <form
           id="user-form"

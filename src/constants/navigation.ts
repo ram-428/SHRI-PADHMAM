@@ -134,6 +134,13 @@ const PURCHASE_GROUP: NavGroup = {
       icon: "purchase",
       permission: PERMISSIONS.PURCHASE_ORDER.VIEW,
     },
+    {
+      kind: "link",
+      label: "Goods Receipt Notes",
+      href: ROUTES.GOODS_RECEIPTS,
+      icon: "stock",
+      permission: PERMISSIONS.GOODS_RECEIPT.VIEW,
+    },
   ],
 };
 

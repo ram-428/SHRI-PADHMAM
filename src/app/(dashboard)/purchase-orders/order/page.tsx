@@ -8,6 +8,7 @@ import { PurchaseOrderForm } from "@/features/purchase-orders/components/purchas
 import { PurchaseOrderPrint } from "@/features/purchase-orders/components/purchase-order-print";
 import { PurchaseOrderView } from "@/features/purchase-orders/components/purchase-order-view";
 import { isEditable } from "@/features/purchase-orders/definitions";
+import { hasPermission } from "@/lib/authorization";
 import { NotFoundError } from "@/lib/errors";
 import { requirePagePermission } from "@/server/page-auth";
 import { getPoContext, getPurchaseOrder, poRights } from "@/server/services/purchase-orders";
@@ -56,7 +57,11 @@ export default async function PurchaseOrderPage({
           )}
         />
       ) : (
-        <PurchaseOrderView order={detail!} rights={rights} />
+        <PurchaseOrderView
+          order={detail!}
+          rights={rights}
+          canReceive={hasPermission(actor, PERMISSIONS.GOODS_RECEIPT.CREATE)}
+        />
       )}
     </PageContainer>
   );

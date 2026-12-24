@@ -4,13 +4,17 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 
+import { AlignLeftIcon, CircleCheckIcon, HashIcon, ShieldCheckIcon } from "lucide-react";
+
 import { FormActions } from "@/components/forms/form-actions";
 import { FormField } from "@/components/forms/form-field";
 import { FormSection } from "@/components/forms/form-section";
+import { ViewFields } from "@/components/forms/view-fields";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { RECORD_STATUS_LABELS } from "@/constants/status";
 import { createRoleAction, updateRoleAction } from "@/features/roles/actions";
 import { applyServerFieldErrors } from "@/lib/form-action-errors";
 import { enterPlaceholder } from "@/lib/form-fields";
@@ -140,6 +144,15 @@ export function RoleFormDialog({
     >
       {isLoading && mode !== "create" && !detail ? (
         <p className="text-muted-foreground text-sm">Loading role…</p>
+      ) : readOnly && detail ? (
+        <ViewFields
+          items={[
+            { label: "Name", value: detail.name, icon: ShieldCheckIcon },
+            { label: "Slug", value: detail.slug, icon: HashIcon },
+            { label: "Status", value: RECORD_STATUS_LABELS[detail.status], icon: CircleCheckIcon },
+            { label: "Description", value: detail.description, icon: AlignLeftIcon, fullWidth: true },
+          ]}
+        />
       ) : (
         <form id="role-form" onSubmit={onSubmit} className="space-y-6" noValidate>
           {formError ? (

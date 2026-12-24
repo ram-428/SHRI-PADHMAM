@@ -1,6 +1,7 @@
 import type { PasswordPolicyId } from "@/constants/password-policy";
 import type { AuditAction, BranchType, RecordStatus } from "@/constants/status";
 import type { NotificationType } from "@/constants/notifications";
+import type { GrnLine, GrnTotals } from "@/features/goods-receipts/definitions";
 import type {
   PoLine,
   PoContact,
@@ -230,6 +231,49 @@ export interface PurchaseOrderDoc {
   /** Name, e-mail and phone of the user who created the order, as they were then. */
   creator?: PoContact;
   history: { action: string; by: string; at: Date; reason: string }[];
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * A Goods Receipt Note: material received against an issued purchase order. Names and prices are
+ * copied from the order, so a later change to a master does not rewrite a receipt already made.
+ */
+export interface GoodsReceiptDoc {
+  publicId: string;
+  /** Document number, e.g. HO-GRN-26-00001 (branch · GRN · numbering year · sequence). */
+  no: string;
+  branchCode: string;
+  year: string;
+  seq: number;
+  date: string;
+  supplierId: string;
+  supplierName: string;
+  poPublicId: string;
+  poNo: string;
+  poDate: string;
+  documentNo: string;
+  documentDate: string;
+  gateNo: string;
+  gateDate: string;
+  boxCount: string;
+  coaEnclosed: string;
+  certificate: string;
+  transporter: string;
+  freight: string;
+  freightBilled: string;
+  freightAmount: number;
+  delivery: string;
+  collection: number;
+  handling: number;
+  lrNo: string;
+  lrDate: string;
+  lrDetails: string;
+  purchaseType: string;
+  lines: GrnLine[];
+  totals: GrnTotals;
+  history: { action: string; by: string; at: Date }[];
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
