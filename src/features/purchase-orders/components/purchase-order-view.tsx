@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilIcon } from "lucide-react";
+import { PackageCheckIcon, PencilIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -33,7 +33,16 @@ import {
 const TABS = ["Overview", "Activity"] as const;
 
 /** The order laid out like its edit form, with every field read-only. */
-export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: PoRights }) {
+export function PurchaseOrderView({
+  order,
+  rights,
+  canReceive = false,
+}: {
+  order: PoDetail;
+  rights: PoRights;
+  /** The user may record a goods receipt against this order. */
+  canReceive?: boolean;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
@@ -85,6 +94,14 @@ export function PurchaseOrderView({ order, rights }: { order: PoDetail; rights: 
                 <Link href={`${ROUTES.PURCHASE_ORDER}?id=${order.publicId}&mode=edit`}>
                   <PencilIcon className="size-4" aria-hidden="true" />
                   Edit
+                </Link>
+              </Button>
+            ) : null}
+            {canReceive && (order.status === "Approved" || order.status === "Issued") ? (
+              <Button asChild>
+                <Link href={`${ROUTES.GOODS_RECEIPT}?po=${order.publicId}`}>
+                  <PackageCheckIcon className="size-4" aria-hidden="true" />
+                  Create GRN
                 </Link>
               </Button>
             ) : null}

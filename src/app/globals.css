@@ -1439,3 +1439,14 @@
     background: #fff !important;
   }
 }
+
+/* A goods receipt note is printed on A4 landscape. */
+@page grn-landscape {
+  size: A4 landscape;
+  margin: 8mm;
+}
+@media print {
+  .grn-print {
+    page: grn-landscape;
+  }
+}

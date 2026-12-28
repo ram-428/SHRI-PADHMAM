@@ -17,6 +17,13 @@ export const ROUTES = {
   PURCHASE_ORDERS: "/purchase-orders",
   /** One order: create, view or edit. */
   PURCHASE_ORDER: "/purchase-orders/order",
+  GOODS_RECEIPTS: "/goods-receipts",
+  /** One receipt: create, view, edit or print. */
+  GOODS_RECEIPT: "/goods-receipts/receipt",
+  GRN_QC: "/grn-qc",
+  /** The inspection report of one receipt: enter results or view them. */
+  GRN_QC_INSPECTION: "/grn-qc/inspection",
+  STOCK_REGISTER: "/stock-register",
   ROLES: "/administration/roles",
   ROLE_PERMISSIONS: "/administration/role-permissions",
 
@@ -53,6 +60,11 @@ export const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   entry: "Indent Entry",
   "purchase-orders": "Purchase Orders",
   order: "Purchase Order",
+  "goods-receipts": "Goods Receipt Notes",
+  receipt: "Goods Receipt Note",
+  "grn-qc": "GRN QC",
+  inspection: "Incoming Inspection",
+  "stock-register": "Stock Register",
   settings: "Settings",
   general: "General Settings",
   company: "Company Profile",

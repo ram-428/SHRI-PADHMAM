@@ -20,6 +20,12 @@ export const PERMISSION_MODULES = {
   CUSTOMER_INDENT: "customer_indent",
   /** Purchase Orders: raise, approve and issue orders on suppliers. */
   PURCHASE_ORDER: "purchase_order",
+  /** Goods Receipt Notes: record material received against issued purchase orders. */
+  GOODS_RECEIPT: "goods_receipt",
+  /** GRN QC: incoming inspection of goods receipts. */
+  GRN_QC: "grn_qc",
+  /** Stock Register: QC-accepted stock and material issues. */
+  STOCK_REGISTER: "stock_register",
   /** General Settings (theme / accent). Stable key — do not rename. */
   SETTINGS: "settings",
   /** Company Profile under Settings. */
@@ -197,6 +203,24 @@ export const PERMISSIONS = {
     APPROVE: buildPermissionKey(PERMISSION_MODULES.PURCHASE_ORDER, PERMISSION_ACTIONS.APPROVE),
     EXPORT: buildPermissionKey(PERMISSION_MODULES.PURCHASE_ORDER, PERMISSION_ACTIONS.EXPORT),
   },
+  GOODS_RECEIPT: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.GOODS_RECEIPT, PERMISSION_ACTIONS.VIEW),
+    CREATE: buildPermissionKey(PERMISSION_MODULES.GOODS_RECEIPT, PERMISSION_ACTIONS.CREATE),
+    EDIT: buildPermissionKey(PERMISSION_MODULES.GOODS_RECEIPT, PERMISSION_ACTIONS.EDIT),
+    EXPORT: buildPermissionKey(PERMISSION_MODULES.GOODS_RECEIPT, PERMISSION_ACTIONS.EXPORT),
+  },
+  GRN_QC: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.GRN_QC, PERMISSION_ACTIONS.VIEW),
+    /** Enter inspection results: approve or reject a receipt. */
+    CREATE: buildPermissionKey(PERMISSION_MODULES.GRN_QC, PERMISSION_ACTIONS.CREATE),
+    EXPORT: buildPermissionKey(PERMISSION_MODULES.GRN_QC, PERMISSION_ACTIONS.EXPORT),
+  },
+  STOCK_REGISTER: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.STOCK_REGISTER, PERMISSION_ACTIONS.VIEW),
+    /** Record a material issue (stock out). */
+    CREATE: buildPermissionKey(PERMISSION_MODULES.STOCK_REGISTER, PERMISSION_ACTIONS.CREATE),
+    EXPORT: buildPermissionKey(PERMISSION_MODULES.STOCK_REGISTER, PERMISSION_ACTIONS.EXPORT),
+  },
   SETTINGS: {
     VIEW: buildPermissionKey(PERMISSION_MODULES.SETTINGS, PERMISSION_ACTIONS.VIEW),
     EDIT: buildPermissionKey(PERMISSION_MODULES.SETTINGS, PERMISSION_ACTIONS.EDIT),
@@ -338,6 +362,30 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     description: "Raise, approve, issue and cancel purchase orders on suppliers",
     order: 1,
     actions: actionsFromGroup(PERMISSIONS.PURCHASE_ORDER),
+  },
+  {
+    module: PERMISSION_MODULES.GOODS_RECEIPT,
+    group: PERMISSION_GROUPS.PURCHASE,
+    label: "Goods Receipt Note",
+    description: "Record, edit and print goods receipts against issued purchase orders",
+    order: 2,
+    actions: actionsFromGroup(PERMISSIONS.GOODS_RECEIPT),
+  },
+  {
+    module: PERMISSION_MODULES.GRN_QC,
+    group: PERMISSION_GROUPS.PURCHASE,
+    label: "GRN QC",
+    description: "Inspect received material and approve or reject it into stock",
+    order: 3,
+    actions: actionsFromGroup(PERMISSIONS.GRN_QC),
+  },
+  {
+    module: PERMISSION_MODULES.STOCK_REGISTER,
+    group: PERMISSION_GROUPS.PURCHASE,
+    label: "Stock Register",
+    description: "See QC-accepted stock and record material issues",
+    order: 4,
+    actions: actionsFromGroup(PERMISSIONS.STOCK_REGISTER),
   },
   {
     module: PERMISSION_MODULES.SETTINGS,

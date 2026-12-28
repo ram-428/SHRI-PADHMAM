@@ -16,6 +16,8 @@ interface DateInputProps {
   disabled?: boolean;
   id?: string;
   className?: string;
+  /** Hint shown while empty; defaults to the format. */
+  placeholder?: string;
   "aria-label"?: string;
   "aria-invalid"?: boolean;
 }
@@ -31,7 +33,7 @@ function mask(raw: string): string {
  * (the browser's own date box follows the system locale). The calendar button opens the
  * native picker for people who prefer to click.
  */
-export function DateInput({ value, onChange, disabled, id, className, ...aria }: DateInputProps) {
+export function DateInput({ value, onChange, disabled, id, className, placeholder = "DD-MM-YYYY", ...aria }: DateInputProps) {
   const [text, setText] = useState(isoToDisplay(value));
   const picker = useRef<HTMLInputElement>(null);
 
@@ -54,7 +56,7 @@ export function DateInput({ value, onChange, disabled, id, className, ...aria }:
         inputMode="numeric"
         autoComplete="off"
         maxLength={10}
-        placeholder="DD-MM-YYYY"
+        placeholder={placeholder}
         disabled={disabled}
         value={text}
         aria-label={aria["aria-label"]}
