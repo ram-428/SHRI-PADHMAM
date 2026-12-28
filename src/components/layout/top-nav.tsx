@@ -2,7 +2,7 @@
 
 import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 
 
 import {
@@ -39,7 +39,6 @@ function matches(pathname: string, href: string, all: readonly string[]) {
 /** Horizontal navigation for the app header; groups open as dropdown menus. */
 export function TopNav({ items }: { items: readonly NavItem[] }) {
   const pathname = usePathname();
-  const router = useRouter();
   const all = items.flatMap((item) =>
     item.kind === "link" ? [item.href] : item.children.map((c) => c.href),
   );
@@ -66,7 +65,6 @@ export function TopNav({ items }: { items: readonly NavItem[] }) {
             active={item.children.some((c) => matches(pathname, c.href, all))}
             pathname={pathname}
             all={all}
-            onNavigate={(href) => router.push(href)}
           />
         ),
       )}
@@ -89,13 +87,11 @@ function GroupMenu({
   active,
   pathname,
   all,
-  onNavigate,
 }: {
   group: NavGroup;
   active: boolean;
   pathname: string;
   all: readonly string[];
-  onNavigate: (href: string) => void;
 }) {
   const sections = sectionsOf(group.children);
 
@@ -107,15 +103,23 @@ function GroupMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
         {sections.map(({ section, leaves }) => {
-          const leafItems = leaves.map((leaf) => (
-            <DropdownMenuItem
-              key={leaf.href}
-              onSelect={() => onNavigate(leaf.href)}
-              className={cn(matches(pathname, leaf.href, all) && "text-primary font-semibold")}
-            >
-              {leaf.label}
-            </DropdownMenuItem>
-          ));
+          const leafItems = leaves.map((leaf) => {
+            const isActive = matches(pathname, leaf.href, all);
+            return (
+              <DropdownMenuItem key={leaf.href} asChild>
+                <Link
+                  href={leaf.href}
+                  aria-current={isActive ? "page" : undefined}
+                  className={cn(
+                    "cursor-pointer",
+                    isActive && "text-primary font-semibold",
+                  )}
+                >
+                  {leaf.label}
+                </Link>
+              </DropdownMenuItem>
+            );
+          });
 
           if (!section) return leafItems;
 

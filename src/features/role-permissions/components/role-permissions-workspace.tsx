@@ -78,7 +78,8 @@ import { EMPTY_VALUE_PLACEHOLDER, formatDate } from "@/utils/format";
 const GROUP_ICONS: Readonly<Record<PermissionGroupId, NavIconName>> = {
   dashboard: "dashboard",
   administration: "administration",
-  customer_management: "customer-management",
+  // Customers permission module temporarily hidden
+  // customer_management: "customer-management",
   masters: "masters",
   customer_indent: "customer-management",
   purchase: "purchase",
@@ -92,7 +93,8 @@ const MODULE_ICONS: Readonly<Partial<Record<PermissionModule, NavIconName>>> = {
   roles: "roles",
   role_permissions: "permissions",
   branches: "branches",
-  customers: "customers",
+  // Customers permission module temporarily hidden
+  // customers: "customers",
   customer_indent: "customer-management",
   purchase_order: "purchase",
   goods_receipt: "purchase",

@@ -123,8 +123,11 @@ export function Field({
   children,
   className,
   icon,
+  inline,
 }: {
   label: string;
+  /** Label sits beside the control instead of above it. */
+  inline?: boolean;
   required?: boolean;
   hint?: string;
   error?: string | null;
@@ -134,16 +137,16 @@ export function Field({
   icon?: ReactNode;
 }) {
   return (
-    <div className={cn("space-y-1.5", className)}>
-      <Label required={required} className="text-xs">
+    <div className={cn(inline ? "grid grid-cols-[8.5rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1" : "space-y-1.5", className)}>
+      <Label required={required} className={cn("text-xs", inline && "pt-1.5 leading-tight")}>
         {icon}
         {label}
       </Label>
-      {withPlaceholder(children, label)}
+      {inline ? <div className="min-w-0">{withPlaceholder(children, label)}</div> : withPlaceholder(children, label)}
       {error ? (
-        <p className="text-destructive text-xs">{error}</p>
+        <p className={cn("text-destructive text-xs", inline && "col-start-2")}>{error}</p>
       ) : hint ? (
-        <p className="text-muted-foreground text-[11px]">{hint}</p>
+        <p className={cn("text-muted-foreground text-[11px]", inline && "col-start-2")}>{hint}</p>
       ) : null}
     </div>
   );
@@ -185,8 +188,10 @@ export function ReadValue({
   align = "left",
   strong,
   className,
+  inline,
 }: {
   label: string;
+  inline?: boolean;
   value: ReactNode;
   unit?: string;
   align?: "left" | "right";
@@ -194,8 +199,8 @@ export function ReadValue({
   className?: string;
 }) {
   return (
-    <div className={cn("space-y-1.5", className)}>
-      <p className="text-muted-foreground text-xs font-medium">{label}</p>
+    <div className={cn(inline ? "grid grid-cols-[8.5rem_minmax(0,1fr)] items-start gap-x-2" : "space-y-1.5", className)}>
+      <p className={cn("text-muted-foreground text-xs font-medium", inline && "pt-1.5 leading-tight")}>{label}</p>
       <div
         className={cn(
           "bg-muted/60 border-border flex min-h-10 items-center rounded-lg border border-dashed px-3 py-2 text-sm tabular-nums",

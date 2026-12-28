@@ -71,6 +71,9 @@ export interface QcLine {
   accepted: number;
   rejected: number;
   reason: string;
+  /** COI/COA report attached for this item (stored file id and the original file name). */
+  certificateId: string;
+  certificateName: string;
   /** Landed cost (excl. GST) of the accepted quantity: what goes into the stock value. */
   value: number;
 }
@@ -94,6 +97,10 @@ export interface QcRights {
 
 /** An inspection line as the screen needs it: the receipt line plus what was entered. */
 export interface QcSheetLine extends Omit<QcLine, "accepted" | "rejected" | "value"> {
+  /** The receipt says a COI/COA is enclosed, so the report must be attached. */
+  coaRequired: boolean;
+  /** Characteristics and standards mapped to this item in Item Characteristics Mapping. */
+  specs: { characteristicId: string; characteristic: string; standard: string }[];
   /** Decimal places the UOM allows. */
   decimals: number;
   /** null until entered. */

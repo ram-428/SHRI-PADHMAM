@@ -52,7 +52,6 @@ interface ManagePurchaseOrdersProps {
 /** Every purchase order of the selected branch, newest first. */
 export function ManagePurchaseOrders({
   orders,
-  branchName,
   canCreate,
   canEdit,
   canExport,
@@ -154,7 +153,6 @@ export function ManagePurchaseOrders({
     <div className="space-y-5">
       <PageTitle
         title="Purchase Orders"
-        description={`Supplier orders of ${branchName}, from draft to issue.`}
         actions={
           <>
             {canExport ? (

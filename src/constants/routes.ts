@@ -25,6 +25,7 @@ export const ROUTES = {
   GRN_QC_INSPECTION: "/grn-qc/inspection",
   STOCK_REGISTER: "/stock-register",
   ROLES: "/administration/roles",
+  AUDIT_TRAIL: "/administration/audit-trail",
   ROLE_PERMISSIONS: "/administration/role-permissions",
 
 

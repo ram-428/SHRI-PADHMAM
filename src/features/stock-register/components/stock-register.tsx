@@ -59,7 +59,7 @@ interface StockRegisterProps {
 }
 
 /** QC-accepted stock on hand, the stock-in / stock-out ledger, and material issues. */
-export function StockRegister({ data, rights, branchName, today }: StockRegisterProps) {
+export function StockRegister({ data, rights, today }: StockRegisterProps) {
   const [tab, setTab] = useState<Tab>("Stock Statement");
   const [issuing, setIssuing] = useState(false);
 
@@ -75,7 +75,6 @@ export function StockRegister({ data, rights, branchName, today }: StockRegister
       ),
     [data.statement, grn, search],
   );
-  const totalValue = statement.reduce((s, r) => s + r.value, 0);
 
   // ---- transaction filters
   const [type, setType] = useState("");
@@ -133,6 +132,7 @@ export function StockRegister({ data, rights, branchName, today }: StockRegister
         <Badge variant={r.type === "GRN QC" ? "success" : "warning"}>{r.type}</Badge>
       ),
     },
+    { key: "ref", header: "Reference", render: (r) => <span className="tabular-nums">{r.ref}</span> },
     {
       key: "material",
       header: "Material",
@@ -144,9 +144,8 @@ export function StockRegister({ data, rights, branchName, today }: StockRegister
         </>
       ),
     },
+    { key: "batch", header: "Batch No.", render: (r) => r.batch || "—" },
     { key: "uom", header: "UOM", render: (r) => r.uom },
-    { key: "batch", header: "Batch", render: (r) => r.batch || "—" },
-    { key: "ref", header: "Reference", render: (r) => <span className="tabular-nums">{r.ref}</span> },
     {
       key: "in",
       header: "Stock In",
@@ -176,8 +175,8 @@ export function StockRegister({ data, rights, branchName, today }: StockRegister
       download(
         "stock-transactions.csv",
         toCsv(
-          ["Date", "Type", "Material", "Item Code", "UOM", "Batch", "Reference", "Stock In", "Stock Out", "Value (INR)"],
-          transactions.map((t) => [poDate(t.date), t.type, t.name, t.item, t.uom, t.batch, t.ref, t.qtyIn, t.qtyOut, t.value]),
+          ["Date", "Type", "Reference", "Material", "Item Code", "Batch No.", "UOM", "Stock In", "Stock Out", "Value (INR)"],
+          transactions.map((t) => [poDate(t.date), t.type, t.ref, t.name, t.item, t.batch, t.uom, t.qtyIn, t.qtyOut, t.value]),
         ),
       );
   }
@@ -188,7 +187,6 @@ export function StockRegister({ data, rights, branchName, today }: StockRegister
     <div className="space-y-5">
       <PageTitle
         title="Stock Register"
-        description={`Material accepted by GRN QC at ${branchName}, less what has been issued.`}
         actions={
           <>
             {rights.export ? (
@@ -242,16 +240,6 @@ export function StockRegister({ data, rights, branchName, today }: StockRegister
             resetKey={`${grn}|${search}`}
             empty="No available QC-accepted stock matches the filters."
           />
-          <p className="text-muted-foreground text-xs">
-            Quantity and value include QC-accepted material, less stock issued. Value is the landed cost
-            excluding GST.
-            {statement.length ? (
-              <>
-                {" "}
-                Total value shown: <b className="tabular-nums">{grnMoney(totalValue)}</b>
-              </>
-            ) : null}
-          </p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -295,10 +283,6 @@ export function StockRegister({ data, rights, branchName, today }: StockRegister
             resetKey={`${type}|${material}|${from}|${to}`}
             empty="No stock transactions match the selected filters."
           />
-          <p className="text-muted-foreground text-xs">
-            GRN QC posts the accepted quantity to Stock In. A Material Issue posts the issued quantity to
-            Stock Out.
-          </p>
         </div>
       )}
 
