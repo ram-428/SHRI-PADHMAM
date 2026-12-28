@@ -434,7 +434,7 @@ export function GoodsReceiptForm({
 
       <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
         <h2 className="text-sm font-semibold">Goods Receipt &amp; Purchase Order Details</h2>
-        <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-x-4 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-4 [&>div]:grid-cols-[6.5rem_minmax(0,1fr)]">
           <Field inline label="Vendor" required>
             {saved ? (
               <Input value={detail.supplierName} readOnly disabled />
@@ -477,6 +477,22 @@ export function GoodsReceiptForm({
           </Field>
           <Field inline label="Gate Entry Date">
             <DateInput value={gateDate} aria-label="Gate entry date" onChange={(iso) => change(setGateDate, iso)} />
+          </Field>
+          <Field inline label="COA / COI Enclosed">
+            <SelectBox aria-label="COA / COI Enclosed" value={coaEnclosed} onChange={(e) => change(setCoaEnclosed, e.target.value)}>
+              <option value="">Select</option>
+              {COA_OPTIONS.map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </SelectBox>
+          </Field>
+          <Field inline label="Test Certificate">
+            <SelectBox aria-label="Test Certificate" value={certificate} onChange={(e) => change(setCertificate, e.target.value)}>
+              <option value="">Select</option>
+              {CERTIFICATE_OPTIONS.map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </SelectBox>
           </Field>
         </div>
       </Card>
@@ -661,28 +677,6 @@ export function GoodsReceiptForm({
             The items and delivery dates of a saved receipt are fixed. Quantities, batch details and charges can be corrected.
           </p>
         ) : null}
-      </Card>
-
-      <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
-        <h2 className="text-sm font-semibold">COI / COA Certificate</h2>
-        <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          <Field inline label="COA / COI Enclosed">
-            <SelectBox aria-label="COA / COI Enclosed" value={coaEnclosed} onChange={(e) => change(setCoaEnclosed, e.target.value)}>
-              <option value="">Select</option>
-              {COA_OPTIONS.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </SelectBox>
-          </Field>
-          <Field inline label="Test Certificate">
-            <SelectBox aria-label="Test Certificate" value={certificate} onChange={(e) => change(setCertificate, e.target.value)}>
-              <option value="">Select</option>
-              {CERTIFICATE_OPTIONS.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </SelectBox>
-          </Field>
-        </div>
       </Card>
 
       <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
