@@ -31,6 +31,7 @@ import { audit } from "../audit";
 import { getSelectedBranch } from "../branch-context";
 import { newPublicId } from "../crypto";
 import { db } from "../db";
+import { saveFile } from "../files";
 import type { GoodsReceiptDoc } from "../models";
 import { decimalsOf } from "./goods-receipts";
 
@@ -146,6 +147,9 @@ export async function getQcSheet(actor: ActorContext, grnPublicId: string): Prom
         accepted: done ? done.accepted : null,
         rejected: done ? done.rejected : null,
         reason: done?.reason ?? "",
+        certificateId: done?.certificateId ?? "",
+        certificateName: done?.certificateName ?? "",
+        coaRequired: grn.coaEnclosed === "Yes",
         value: done?.value ?? 0,
       };
     }),
@@ -165,6 +169,20 @@ export interface QcLineInput {
   approvedBy: string;
   accepted: number;
   reason: string;
+  certificateId: string;
+  certificateName: string;
+}
+
+const CERTIFICATE_TYPES = ["application/pdf", "image/png", "image/jpeg"];
+const CERTIFICATE_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Stores an attached COI/COA report after checking its type and size. */
+export async function uploadQcCertificate(actor: ActorContext, file: File): Promise<{ id: string; name: string }> {
+  assertPermission(actor, PERMISSIONS.GRN_QC.CREATE);
+  if (!CERTIFICATE_TYPES.includes(file.type)) fail("Attach a PDF, PNG or JPG file.");
+  if (file.size === 0) fail("The file is empty.");
+  if (file.size > CERTIFICATE_MAX_BYTES) fail("The file must be 5 MB or smaller.");
+  return { id: await saveFile(file), name: file.name.slice(0, 200) };
 }
 
 export interface SaveQcInput {
@@ -223,6 +241,10 @@ export async function saveGrnQc(actor: ActorContext, input: SaveQcInput): Promis
       return test;
     });
 
+    const certificateId = text(l.certificateId);
+    if (grn.coaEnclosed === "Yes" && !certificateId) fail(`${who}: attach the COI/COA report.`);
+    const certificateName = certificateId ? text(l.certificateName) : "";
+
     const remarks = text(l.remarks);
     const testedBy = text(l.testedBy);
     const approvedBy = text(l.approvedBy);
@@ -266,6 +288,8 @@ export async function saveGrnQc(actor: ActorContext, input: SaveQcInput): Promis
       accepted: roundQty(accepted),
       rejected,
       reason: rejected > 0 ? l.reason : "",
+      certificateId,
+      certificateName,
       value: acceptedValue(g.landed.total, g.received, accepted),
     };
   });

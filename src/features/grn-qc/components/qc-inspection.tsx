@@ -6,10 +6,11 @@ import {
   FileTextIcon,
   HashIcon,
   PlusIcon,
-  Trash2Icon,
+  UploadIcon,
+  XIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { ViewFields } from "@/components/forms/view-fields";
@@ -24,7 +25,7 @@ import { ROUTES } from "@/constants/routes";
 import { grnQty } from "@/features/goods-receipts/definitions";
 import { cleanNumber, poDate } from "@/features/purchase-orders/definitions";
 
-import { saveGrnQcAction } from "../actions";
+import { saveGrnQcAction, uploadQcCertificateAction } from "../actions";
 import {
   QC_REJECT_REASONS,
   QC_RESULTS,
@@ -50,6 +51,8 @@ interface LineState {
   approvedBy: string;
   accepted: string;
   reason: string;
+  certificateId: string;
+  certificateName: string;
 }
 
 const fromSheet = (l: QcSheetLine, today: string): LineState => ({
@@ -61,6 +64,8 @@ const fromSheet = (l: QcSheetLine, today: string): LineState => ({
   approvedBy: l.approvedBy,
   accepted: l.accepted === null ? "" : String(l.accepted),
   reason: l.reason,
+  certificateId: l.certificateId,
+  certificateName: l.certificateName,
 });
 
 /** Accepted quantity as a number, or null when blank or outside 0…received. */
@@ -82,6 +87,7 @@ function lineProblem(l: QcSheetLine, s: LineState, action: QcAction, grnDate: st
     if (!t.method.trim() || !t.observation.trim() || !t.result)
       return `${who}: complete the method, observation and result of "${t.name}".`;
   }
+  if (l.coaRequired && !s.certificateId) return `${who}: attach the COI/COA report.`;
   if (!s.remarks.trim()) return `${who}: enter the inspection remarks.`;
   if (!s.testedBy.trim() || !s.approvedBy.trim()) return `${who}: enter the QC tester and the QA approver.`;
   const accepted = acceptedOf(l, s);
@@ -116,6 +122,23 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
   };
   const setTest = (i: number, j: number, next: Partial<QcTest>) =>
     setLine(i, { tests: lines[i]!.tests.map((t, n) => (n === j ? { ...t, ...next } : t)) });
+
+  const [uploading, setUploading] = useState<number | null>(null);
+  const fileInputs = useRef<Record<number, HTMLInputElement | null>>({});
+  async function attach(i: number, file: File | undefined) {
+    if (!file) return;
+    setUploading(i);
+    const body = new FormData();
+    body.set("file", file);
+    const result = await uploadQcCertificateAction(body);
+    setUploading(null);
+    if (!result.success) {
+      const message = result.errors[0]?.message ?? result.message;
+      toast.error(message);
+      return;
+    }
+    setLine(i, { certificateId: result.data.id, certificateName: result.data.name });
+  }
 
   function setAccepted(i: number, raw: string) {
     const l = sheet.lines[i]!;
@@ -156,6 +179,8 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
             approvedBy: s.approvedBy,
             accepted: Number(s.accepted) || 0,
             reason: Number(s.accepted) >= l.received ? "" : s.reason,
+            certificateId: s.certificateId,
+            certificateName: s.certificateName,
           };
         }),
       });
@@ -297,7 +322,6 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                   { label: "Test Method No. *" },
                   { label: "Observation *" },
                   { label: "Result *" },
-                  ...(editable ? [{ label: "" }] : []),
                 ]}
               >
                 {s.tests.map((t, j) => (
@@ -418,19 +442,6 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                             ))}
                           </SelectBox>
                         </td>
-                        <td>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="text-destructive hover:bg-destructive/10 hover:text-destructive size-8"
-                            aria-label={`Remove test ${i + 1}.${j + 1}`}
-                            title="Remove"
-                            disabled={s.tests.length === 1}
-                            onClick={() => setLine(i, { tests: s.tests.filter((_, n) => n !== j) })}
-                          >
-                            <Trash2Icon className="size-4" />
-                          </Button>
-                        </td>
                       </>
                     ) : (
                       <>
@@ -455,18 +466,56 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
               </MiniTable>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {editable ? (
                 <>
-                  <Field label="Inspection Remarks" required className="sm:col-span-3">
-                    <Textarea
-                      aria-label={`Inspection remarks ${i + 1}`}
-                      rows={2}
-                      maxLength={500}
-                      placeholder="e.g. Meets specification"
-                      value={s.remarks}
-                      onChange={(e) => setLine(i, { remarks: e.target.value })}
+                  <Field label="COI/COA Report" required={l.coaRequired}>
+                    <input
+                      ref={(el) => {
+                        fileInputs.current[i] = el;
+                      }}
+                      type="file"
+                      className="hidden"
+                      accept="application/pdf,image/png,image/jpeg"
+                      aria-label={`COI/COA report ${i + 1}`}
+                      onChange={(e) => {
+                        void attach(i, e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
                     />
+                    {s.certificateId ? (
+                      <div className="border-input bg-surface flex h-10 items-center gap-1 rounded-sm border pr-1 pl-3 text-sm">
+                        <a
+                          href={`/api/files/${s.certificateId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-primary min-w-0 flex-1 truncate underline-offset-2 hover:underline"
+                          title={s.certificateName}
+                        >
+                          {s.certificateName || "Report"}
+                        </a>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-7 shrink-0"
+                          aria-label={`Remove COI/COA report ${i + 1}`}
+                          title="Remove"
+                          onClick={() => setLine(i, { certificateId: "", certificateName: "" })}
+                        >
+                          <XIcon className="size-4" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        className="h-10 w-full justify-start"
+                        disabled={uploading === i}
+                        onClick={() => fileInputs.current[i]?.click()}
+                      >
+                        <UploadIcon className="size-4" aria-hidden="true" />
+                        {uploading === i ? "Uploading…" : "Attach file"}
+                      </Button>
+                    )}
                   </Field>
                   <Field label="Tested By: QC" required>
                     <Input
@@ -486,12 +535,38 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                       onChange={(e) => setLine(i, { approvedBy: e.target.value })}
                     />
                   </Field>
+                  <Field label="Inspection Remarks" required>
+                    <Input
+                      aria-label={`Inspection remarks ${i + 1}`}
+                      maxLength={500}
+                      placeholder="e.g. Meets specification"
+                      value={s.remarks}
+                      onChange={(e) => setLine(i, { remarks: e.target.value })}
+                    />
+                  </Field>
                 </>
               ) : (
                 <>
-                  <ReadValue label="Inspection Remarks" value={s.remarks || "Not recorded"} className="sm:col-span-3" />
+                  <ReadValue
+                    label="COI/COA Report"
+                    value={
+                      s.certificateId ? (
+                        <a
+                          href={`/api/files/${s.certificateId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-primary underline-offset-2 hover:underline"
+                        >
+                          {s.certificateName || "Report"}
+                        </a>
+                      ) : (
+                        "Not attached"
+                      )
+                    }
+                  />
                   <ReadValue label="Tested By: QC" value={s.testedBy || "Not recorded"} />
                   <ReadValue label="Approved By: QA" value={s.approvedBy || "Not recorded"} />
+                  <ReadValue label="Inspection Remarks" value={s.remarks || "Not recorded"} />
                 </>
               )}
             </div>
