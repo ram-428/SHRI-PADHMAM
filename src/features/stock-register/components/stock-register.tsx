@@ -75,7 +75,6 @@ export function StockRegister({ data, rights, today }: StockRegisterProps) {
       ),
     [data.statement, grn, search],
   );
-  const totalValue = statement.reduce((s, r) => s + r.value, 0);
 
   // ---- transaction filters
   const [type, setType] = useState("");
@@ -241,11 +240,6 @@ export function StockRegister({ data, rights, today }: StockRegisterProps) {
             resetKey={`${grn}|${search}`}
             empty="No available QC-accepted stock matches the filters."
           />
-          {statement.length ? (
-            <p className="text-muted-foreground text-xs">
-              Total value shown: <b className="tabular-nums">{grnMoney(totalValue)}</b>
-            </p>
-          ) : null}
         </div>
       ) : (
         <div className="space-y-4">
