@@ -15,7 +15,8 @@ export const PERMISSION_MODULES = {
   ROLES: "roles",
   ROLE_PERMISSIONS: "role_permissions",
   BRANCHES: "branches",
-  CUSTOMERS: "customers",
+  // Customers permission module temporarily hidden
+  // CUSTOMERS: "customers",
   /** Customer Indent: monthly demand and the firm-month weekly supply schedule. */
   CUSTOMER_INDENT: "customer_indent",
   /** Purchase Orders: raise, approve and issue orders on suppliers. */
@@ -53,7 +54,8 @@ export type PermissionModule =
 export const PERMISSION_GROUPS = {
   DASHBOARD: "dashboard",
   ADMINISTRATION: "administration",
-  CUSTOMER_MANAGEMENT: "customer_management",
+  // Customers permission module temporarily hidden
+  // CUSTOMER_MANAGEMENT: "customer_management",
   MASTERS: "masters",
   CUSTOMER_INDENT: "customer_indent",
   PURCHASE: "purchase",
@@ -65,7 +67,8 @@ export type PermissionGroupId = (typeof PERMISSION_GROUPS)[keyof typeof PERMISSI
 export const PERMISSION_GROUP_ORDER = [
   PERMISSION_GROUPS.DASHBOARD,
   PERMISSION_GROUPS.ADMINISTRATION,
-  PERMISSION_GROUPS.CUSTOMER_MANAGEMENT,
+  // Customers permission module temporarily hidden
+  // PERMISSION_GROUPS.CUSTOMER_MANAGEMENT,
   PERMISSION_GROUPS.MASTERS,
   PERMISSION_GROUPS.CUSTOMER_INDENT,
   PERMISSION_GROUPS.PURCHASE,
@@ -75,7 +78,8 @@ export const PERMISSION_GROUP_ORDER = [
 export const PERMISSION_GROUP_LABELS: Readonly<Record<PermissionGroupId, string>> = {
   dashboard: "Dashboard",
   administration: "Administration",
-  customer_management: "Customer Management",
+  // Customers permission module temporarily hidden
+  // customer_management: "Customer Management",
   masters: "Masters",
   customer_indent: "Customer Indent",
   purchase: "Purchase",
@@ -181,13 +185,14 @@ export const PERMISSIONS = {
     DELETE: buildPermissionKey(PERMISSION_MODULES.BRANCHES, PERMISSION_ACTIONS.DELETE),
     EXPORT: buildPermissionKey(PERMISSION_MODULES.BRANCHES, PERMISSION_ACTIONS.EXPORT),
   },
-  CUSTOMERS: {
-    VIEW: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.VIEW),
-    CREATE: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.CREATE),
-    EDIT: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.EDIT),
-    DELETE: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.DELETE),
-    EXPORT: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.EXPORT),
-  },
+  // Customers permission module temporarily hidden
+  // CUSTOMERS: {
+  //   VIEW: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.VIEW),
+  //   CREATE: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.CREATE),
+  //   EDIT: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.EDIT),
+  //   DELETE: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.DELETE),
+  //   EXPORT: buildPermissionKey(PERMISSION_MODULES.CUSTOMERS, PERMISSION_ACTIONS.EXPORT),
+  // },
   /** One entry per master, e.g. PERMISSIONS.MASTER.items.EDIT. */
   MASTER: MASTER_PERMISSIONS,
   CUSTOMER_INDENT: {
@@ -338,14 +343,15 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     order: 4,
     actions: actionsFromGroup(PERMISSIONS.ROLE_PERMISSIONS),
   },
-  {
-    module: PERMISSION_MODULES.CUSTOMERS,
-    group: PERMISSION_GROUPS.CUSTOMER_MANAGEMENT,
-    label: "Customers",
-    description: "Manage customer records and their operating status",
-    order: 1,
-    actions: actionsFromGroup(PERMISSIONS.CUSTOMERS),
-  },
+  // Customers permission module temporarily hidden
+  // {
+  //   module: PERMISSION_MODULES.CUSTOMERS,
+  //   group: PERMISSION_GROUPS.CUSTOMER_MANAGEMENT,
+  //   label: "Customers",
+  //   description: "Manage customer records and their operating status",
+  //   order: 1,
+  //   actions: actionsFromGroup(PERMISSIONS.CUSTOMERS),
+  // },
   {
     module: PERMISSION_MODULES.CUSTOMER_INDENT,
     group: PERMISSION_GROUPS.CUSTOMER_INDENT,

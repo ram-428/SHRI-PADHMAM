@@ -265,6 +265,7 @@ export function MasterWorkspace({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [isDeleting, startDeleteTransition] = useTransition();
   const [deleting, setDeleting] = useState<MasterRecord | null>(null);
   // The list shown on screen. A save or delete updates it at once, while the server re-reads the page in the
   // background; when the fresh server data arrives it replaces this copy.
@@ -534,7 +535,7 @@ export function MasterWorkspace({
   function confirmDelete() {
     if (!deleting) return;
     const target = deleting;
-    startTransition(async () => {
+    startDeleteTransition(async () => {
       const result = await deleteMasterAction({ slug, id: target.id });
       if (!result.success) {
         toast.error(result.errors.find((e) => e.field === "root")?.message ?? result.message);
@@ -581,18 +582,18 @@ export function MasterWorkspace({
         <Modal
           open
           onOpenChange={(isOpen) => {
-            if (!isOpen && !pending) setDeleting(null);
+            if (!isOpen && !isDeleting) setDeleting(null);
           }}
           size="sm"
           title={`Delete ${def.title} ${deleting.id}?`}
           description="The record will be hidden from the list and all dropdowns."
           footer={
             <>
-              <Button variant="outline" onClick={() => setDeleting(null)} disabled={pending}>
+              <Button variant="outline" onClick={() => setDeleting(null)} disabled={isDeleting}>
                 Cancel
               </Button>
-              <Button variant="destructive" onClick={confirmDelete} loading={pending}>
-                {pending ? "Deleting…" : "Delete"}
+              <Button variant="destructive" onClick={confirmDelete} loading={isDeleting}>
+                {isDeleting ? "Deleting…" : "Delete"}
               </Button>
             </>
           }
@@ -614,7 +615,7 @@ export function MasterWorkspace({
   if (!draft) {
     return (
       <>
-        {pending ? (
+        {isDeleting ? (
           <div className="bg-background/60 fixed inset-0 z-[70] flex items-center justify-center">
             <div className="bg-card flex items-center gap-3 rounded-xl border px-5 py-4 shadow-lg">
               <Spinner className="size-5" label="Deleting" />
@@ -855,7 +856,7 @@ export function MasterWorkspace({
       : field.label;
   const bomUnit = slug === "boms" ? lookups.items.find((i) => i.id === v.parent)?.uom : undefined;
 
-  const busyLabel = deleting ? "Deleting…" : draft?.id ? "Updating…" : "Creating…";
+  const busyLabel = isDeleting ? "Deleting…" : draft?.id ? "Updating…" : "Creating…";
 
   return (
     <>

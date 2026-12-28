@@ -3,7 +3,7 @@
 import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, type MouseEvent } from "react";
 
 import { LeafIcon, NAV_ICONS } from "@/components/layout/nav-icons";
 import {
@@ -26,6 +26,16 @@ interface NavListProps {
 }
 
 const ALL_HREFS = navigationLeaves(NAVIGATION).map((leaf) => leaf.href);
+
+function isPlainLeftClick(event: MouseEvent<HTMLAnchorElement>): boolean {
+  return (
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
+}
 
 /** The longest matching link wins, so /costing/new does not also light up /costing. */
 function isRouteActive(pathname: string, href: string, matchHrefs?: readonly string[]): boolean {
@@ -103,7 +113,10 @@ function NavLink({
     <Link
       href={item.href}
       prefetch
-      onClick={() => {
+      onClick={(event) => {
+        if (!isPlainLeftClick(event)) {
+          return;
+        }
         if (!active) {
           onPending();
         }
@@ -244,7 +257,11 @@ function NavGroupItem({
                 <Link
                   href={child.href}
                   prefetch
-                  onClick={() => {
+                  aria-current={active ? "page" : undefined}
+                  onClick={(event) => {
+                    if (!isPlainLeftClick(event)) {
+                      return;
+                    }
                     if (!active) {
                       onPending(child.href);
                     }
