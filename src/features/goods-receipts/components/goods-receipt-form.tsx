@@ -511,11 +511,13 @@ export function GoodsReceiptForm({
             { label: "Received Qty *" },
             { label: "Short / Excess" },
             { label: "Batch Details" },
+            { label: "Unit Rate", align: "right" },
+            { label: "Total Cost", align: "right" },
           ]}
         >
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={8} className="text-muted-foreground">
+              <td colSpan={10} className="text-muted-foreground">
                 {order
                   ? "No items added. Click + Add Item to choose an item and its delivery date."
                   : "Choose a vendor and a purchase order first."}
@@ -630,6 +632,10 @@ export function GoodsReceiptForm({
                         />
                       </div>
                     </div>
+                  </td>
+                  <td className="text-right tabular-nums">{cost.lines[i]!.unit === null ? "—" : grnMoney(cost.lines[i]!.unit)}</td>
+                  <td className="text-right font-semibold tabular-nums">
+                    {cost.lines[i]!.unit === null ? "—" : grnMoney((Number(r.received) || 0) * cost.lines[i]!.unit)}
                   </td>
                   {!saved ? (
                     <td>
@@ -776,7 +782,6 @@ export function GoodsReceiptForm({
             { label: "Collection", align: "right" },
             { label: "Handling", align: "right" },
             { label: "Total (Excl. GST)", align: "right" },
-            { label: "Unit Cost", align: "right" },
           ]}
         >
           {rows.some((r) => lineOf(r)) ? (
@@ -811,13 +816,12 @@ export function GoodsReceiptForm({
                   <td className="text-right tabular-nums">{grnMoney(c.collection)}</td>
                   <td className="text-right tabular-nums">{grnMoney(c.handling)}</td>
                   <td className="text-right font-semibold tabular-nums">{grnMoney(c.total)}</td>
-                  <td className="text-right tabular-nums">{grnMoney(c.unit)}</td>
                 </tr>
               );
             })
           ) : (
             <tr>
-              <td colSpan={11} className="text-muted-foreground">
+              <td colSpan={10} className="text-muted-foreground">
                 Choose an item and enter the received quantity to calculate the cost.
               </td>
             </tr>
