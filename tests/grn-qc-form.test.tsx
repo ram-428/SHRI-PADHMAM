@@ -83,14 +83,17 @@ function fillEverything() {
 describe("incoming inspection entry", () => {
   it("calculates the rejected quantity and asks for a reason only when something is rejected", () => {
     render_();
+    const rejectedCell = () =>
+      screen.getByRole("textbox", { name: "Accepted quantity 1" }).closest("tr")!.querySelectorAll("td")[6]!.textContent;
+    const reason = () => screen.getByRole("combobox", { name: "Rejection reason 1" }) as HTMLSelectElement;
     type("Accepted quantity 1", "3");
-    expect(screen.getByText("Rejected Qty (calculated)").nextElementSibling?.textContent).toContain("1");
-    expect(screen.getByRole("combobox", { name: "Rejection reason 1" })).toBeTruthy();
+    expect(rejectedCell()).toContain("1");
+    expect(reason().disabled).toBe(false);
     type("Accepted quantity 1", "4");
-    expect(screen.queryByRole("combobox", { name: "Rejection reason 1" })).toBeNull();
+    expect(reason().disabled).toBe(true);
     // More than was received is not a number the rejected quantity can follow.
     type("Accepted quantity 1", "5");
-    expect(screen.getByText("Rejected Qty (calculated)").nextElementSibling?.textContent).toContain("—");
+    expect(rejectedCell()).toContain("—");
   });
 
   it("says what is missing before anything is sent", () => {

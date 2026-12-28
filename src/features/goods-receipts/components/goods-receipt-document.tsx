@@ -17,7 +17,6 @@ import {
 } from "../definitions";
 
 const cell = "border border-neutral-800 px-1.5 py-1 align-middle";
-const MIN_ROWS = 6;
 
 function Value({ children }: { children: ReactNode }) {
   return <b className="font-semibold whitespace-pre-wrap">{children}</b>;
@@ -39,7 +38,6 @@ function Choice({ options, chosen }: { options: readonly string[]; chosen: strin
 
 /** The goods receipt as the A4 landscape sheet that is printed or saved as a PDF. */
 export function GoodsReceiptDocument({ grn }: { grn: GrnDetail }) {
-  const blanks = Math.max(0, MIN_ROWS - grn.lines.length);
   return (
     <article className="mx-auto w-full max-w-[1100px] border border-neutral-300 bg-white p-4 text-[11px] leading-snug text-neutral-900 shadow-sm print:max-w-none print:border-0 print:p-0 print:shadow-none">
       <table className="mb-2 w-full table-fixed border-collapse">
@@ -177,15 +175,6 @@ export function GoodsReceiptDocument({ grn }: { grn: GrnDetail }) {
               <td className={cell}>{poDate(l.mfg)}</td>
               <td className={cell}>{grnAmount(l.landed.unit)}</td>
               <td className={cell}>{grnAmount(l.landed.total)}</td>
-            </tr>
-          ))}
-          {Array.from({ length: blanks }, (_, i) => (
-            <tr key={`blank-${i}`} className="h-8">
-              {Array.from({ length: 13 }, (_, c) => (
-                <td key={c} className={cell}>
-                  &nbsp;
-                </td>
-              ))}
             </tr>
           ))}
         </tbody>

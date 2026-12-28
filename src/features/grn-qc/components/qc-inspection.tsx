@@ -247,7 +247,6 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
       {sheet.lines.map((l, i) => {
         const s = lines[i]!;
         const accepted = acceptedOf(l, s);
-        const rejected = accepted === null ? null : qcRejected(l.received, accepted);
         const outcome = testsOutcome(s.tests);
         return (
           <Card key={l.poLine} className="space-y-4 p-4 sm:p-5">
@@ -571,25 +570,56 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
               )}
             </div>
 
-            <div className="border-border space-y-3 border-t pt-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <h3 className="text-sm font-semibold">Quantity Disposition</h3>
-                <span className="text-muted-foreground text-xs">Tests:</span>
-                <TestsBadge outcome={outcome} />
-                {accepted !== null ? (
-                  <>
-                    <span className="text-muted-foreground text-xs">Result:</span>
-                    <QcStatusBadge status={lineDecision(l.received, accepted)} />
-                  </>
-                ) : null}
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <ReadValue label="PO Qty" value={grnQty(l.ordered)} unit={l.uom} />
-                <ReadValue label="Received Qty" value={grnQty(l.received)} unit={l.uom} />
-                {editable ? (
-                  <Field label="Accepted Qty" required>
+            <div className="border-border flex flex-wrap items-center gap-3 border-t pt-3">
+              <span className="text-muted-foreground text-xs">Tests:</span>
+              <TestsBadge outcome={outcome} />
+              {accepted !== null ? (
+                <>
+                  <span className="text-muted-foreground text-xs">Result:</span>
+                  <QcStatusBadge status={lineDecision(l.received, accepted)} />
+                </>
+              ) : null}
+            </div>
+          </Card>
+        );
+      })}
+
+      <Card className="space-y-3 p-4 sm:p-5">
+        <h2 className="text-sm font-semibold">Item Details &amp; Quantity Disposition</h2>
+        <MiniTable
+          head={[
+            { label: "Item" },
+            { label: "Delivery Date" },
+            { label: "PO Qty", align: "right" },
+            { label: "Received Qty", align: "right" },
+            { label: "Batch No." },
+            { label: editable ? "Accepted Qty *" : "Accepted Qty", align: "right" },
+            { label: "Rejected Qty", align: "right" },
+            { label: "Remarks" },
+          ]}
+        >
+          {sheet.lines.map((l, i) => {
+            const s = lines[i]!;
+            const accepted = acceptedOf(l, s);
+            const rejected = accepted === null ? null : qcRejected(l.received, accepted);
+            return (
+              <tr key={l.poLine} className="align-top">
+                <td className="min-w-48">
+                  <b className="font-semibold">{l.name}</b>
+                  <span className="text-muted-foreground block text-xs">{l.item}</span>
+                </td>
+                <td className="whitespace-nowrap">{poDate(l.delivery)}</td>
+                <td className="text-right tabular-nums whitespace-nowrap">
+                  {grnQty(l.ordered)} {l.uom}
+                </td>
+                <td className="text-right tabular-nums whitespace-nowrap">
+                  {grnQty(l.received)} {l.uom}
+                </td>
+                <td>{l.batch || "—"}</td>
+                <td className="text-right tabular-nums">
+                  {editable ? (
                     <Input
-                      className="text-right tabular-nums"
+                      className="h-8 w-28 px-2 text-right text-xs tabular-nums"
                       inputMode={l.decimals === 0 ? "numeric" : "decimal"}
                       maxLength={12}
                       placeholder="Enter qty"
@@ -597,21 +627,21 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                       value={s.accepted}
                       onChange={(e) => setAccepted(i, e.target.value)}
                     />
-                  </Field>
-                ) : (
-                  <ReadValue label="Accepted Qty" value={l.accepted === null ? "—" : grnQty(l.accepted)} unit={l.uom} />
-                )}
-                <ReadValue
-                  label="Rejected Qty (calculated)"
-                  value={rejected === null ? "—" : grnQty(rejected)}
-                  unit={l.uom}
-                />
-              </div>
-              {rejected !== null && rejected > 0 ? (
-                editable ? (
-                  <Field label="Reason for rejection" required className="sm:max-w-xs">
+                  ) : l.accepted === null ? (
+                    "—"
+                  ) : (
+                    grnQty(l.accepted)
+                  )}
+                </td>
+                <td className="text-right tabular-nums">
+                  {(editable ? rejected : l.rejected) === null ? "—" : grnQty((editable ? rejected : l.rejected) as number)}
+                </td>
+                <td className="min-w-40">
+                  {editable ? (
                     <SelectBox
+                      className="h-8 text-xs"
                       aria-label={`Rejection reason ${i + 1}`}
+                      disabled={!rejected || rejected <= 0}
                       value={s.reason}
                       onChange={(e) => setLine(i, { reason: e.target.value })}
                     >
@@ -620,15 +650,15 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                         <option key={o}>{o}</option>
                       ))}
                     </SelectBox>
-                  </Field>
-                ) : (
-                  <ReadValue label="Reason for rejection" value={s.reason || "Not recorded"} className="sm:max-w-xs" />
-                )
-              ) : null}
-            </div>
-          </Card>
-        );
-      })}
+                  ) : (
+                    s.reason || "—"
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </MiniTable>
+      </Card>
 
       {editable ? (
         <p className="text-muted-foreground text-xs">
