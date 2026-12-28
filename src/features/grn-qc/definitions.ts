@@ -94,6 +94,8 @@ export interface QcRights {
 
 /** An inspection line as the screen needs it: the receipt line plus what was entered. */
 export interface QcSheetLine extends Omit<QcLine, "accepted" | "rejected" | "value"> {
+  /** Characteristics and standards mapped to this item in Item Characteristics Mapping. */
+  specs: { characteristicId: string; characteristic: string; standard: string }[];
   /** Decimal places the UOM allows. */
   decimals: number;
   /** null until entered. */

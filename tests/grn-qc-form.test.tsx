@@ -43,6 +43,7 @@ const sheet = (over: Partial<QcSheet> = {}): QcSheet => ({
       batch: "B-1",
       mfg: "2026-11-01",
       expiry: "2027-11-01",
+      specs: [],
       decimals: 3,
       irNo: "IR-HO-GRN-26-00001-01",
       testingDate: "",

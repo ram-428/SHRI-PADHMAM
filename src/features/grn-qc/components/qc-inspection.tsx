@@ -306,33 +306,87 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                     {editable ? (
                       <>
                         <td className="min-w-44">
-                          <Input
-                            aria-label={`Test name ${i + 1}.${j + 1}`}
-                            maxLength={120}
-                            value={t.name}
-                            onChange={(e) => setTest(i, j, { name: e.target.value })}
-                          />
-                        </td>
-                        <td className="min-w-52">
-                          <Input
-                            aria-label={`Test specification ${i + 1}.${j + 1}`}
-                            maxLength={300}
-                            value={t.specification}
-                            onChange={(e) => setTest(i, j, { specification: e.target.value })}
-                          />
-                        </td>
-                        <td className="min-w-52">
-                          <div className="grid gap-1.5">
+                          {l.specs.length ? (
+                            <SelectBox
+                              aria-label={`Test name ${i + 1}.${j + 1}`}
+                              className="h-8 text-xs"
+                              value={t.name}
+                              onChange={(e) =>
+                                setTest(i, j, {
+                                  name: e.target.value,
+                                  specification: l.specs.find((x) => x.characteristic === e.target.value)?.standard ?? "",
+                                })
+                              }
+                            >
+                              <option value="">Select characteristic</option>
+                              {t.name && !l.specs.some((x) => x.characteristic === t.name) ? (
+                                <option value={t.name}>{t.name}</option>
+                              ) : null}
+                              {l.specs
+                                .filter(
+                                  (x) =>
+                                    x.characteristic === t.name ||
+                                    !s.tests.some((o, n) => n !== j && o.name === x.characteristic),
+                                )
+                                .map((x) => (
+                                  <option key={x.characteristicId} value={x.characteristic}>
+                                    {x.characteristic}
+                                  </option>
+                                ))}
+                            </SelectBox>
+                          ) : (
                             <Input
+                              aria-label={`Test name ${i + 1}.${j + 1}`}
+                              maxLength={120}
+                              value={t.name}
+                              onChange={(e) => setTest(i, j, { name: e.target.value })}
+                            />
+                          )}
+                        </td>
+                        <td className="min-w-52">
+                          {l.specs.length ? (
+                            <SelectBox
+                              aria-label={`Test specification ${i + 1}.${j + 1}`}
+                              className="h-8 text-xs"
+                              disabled={!t.name}
+                              value={t.specification}
+                              onChange={(e) => setTest(i, j, { specification: e.target.value })}
+                            >
+                              <option value="">Select specification</option>
+                              {t.specification &&
+                              l.specs.find((x) => x.characteristic === t.name)?.standard !== t.specification ? (
+                                <option value={t.specification}>{t.specification}</option>
+                              ) : null}
+                              {l.specs
+                                .filter((x) => x.characteristic === t.name)
+                                .map((x) => (
+                                  <option key={x.characteristicId} value={x.standard}>
+                                    {x.standard}
+                                  </option>
+                                ))}
+                            </SelectBox>
+                          ) : (
+                            <Input
+                              aria-label={`Test specification ${i + 1}.${j + 1}`}
+                              maxLength={300}
+                              value={t.specification}
+                              onChange={(e) => setTest(i, j, { specification: e.target.value })}
+                            />
+                          )}
+                        </td>
+                        <td>
+                          <div className="flex items-start gap-1.5">
+                            <Input
+                              className="h-8 w-36 text-xs"
                               aria-label={`Test method ${i + 1}.${j + 1}`}
                               maxLength={150}
-                              placeholder="Test method no. / supplier certificate"
+                              placeholder="Test method no."
                               value={t.method}
                               onChange={(e) => setTest(i, j, { method: e.target.value })}
                             />
                             <SelectBox
                               aria-label={`Test source ${i + 1}.${j + 1}`}
-                              className="h-8 text-xs"
+                              className="h-8 w-44 text-xs"
                               value={t.source}
                               onChange={(e) => setTest(i, j, { source: e.target.value })}
                             >

@@ -7,6 +7,7 @@ import {
   QC_RESULTS,
   QC_TEST_SOURCES,
   acceptedValue,
+  blankTest,
   defaultTests,
   qcIrNo,
   qcRejected,
@@ -92,6 +93,19 @@ export async function getQcSheet(actor: ActorContext, grnPublicId: string): Prom
     decimalsOf(branch.code),
   ]);
   const saved = new Map((qc?.lines ?? []).map((l) => [l.poLine, l]));
+  // Only the characteristics mapped to each item are offered as tests for that item.
+  const mappings = await (await db())
+    .master("item-characteristics")
+    .find({ branch: branch.code, item: { $in: grn.lines.map((l) => l.item) }, isDeleted: { $ne: true } })
+    .toArray();
+  const specsOf = new Map(
+    mappings.map((m) => [
+      String(m.item),
+      ((m.specifications ?? []) as { characteristicId: string; characteristic: string; standard: string }[]).map(
+        (r) => ({ characteristicId: r.characteristicId, characteristic: r.characteristic, standard: r.standard }),
+      ),
+    ]),
+  );
   return {
     publicId: grn.publicId,
     no: grn.no,
@@ -117,10 +131,15 @@ export async function getQcSheet(actor: ActorContext, grnPublicId: string): Prom
         mfg: l.mfg,
         expiry: l.expiry,
         decimals: decimals(l.uom),
+        specs: specsOf.get(l.item) ?? [],
         irNo: done?.irNo ?? qcIrNo(grn.no, i),
         testingDate: done?.testingDate ?? "",
         samplesChecked: done?.samplesChecked ?? "",
-        tests: done ? done.tests.map((t) => ({ ...t })) : defaultTests(),
+        tests: done
+          ? done.tests.map((t) => ({ ...t }))
+          : specsOf.get(l.item)?.length
+            ? [blankTest()]
+            : defaultTests(),
         remarks: done?.remarks ?? "",
         testedBy: done?.testedBy ?? "",
         approvedBy: done?.approvedBy ?? "",
