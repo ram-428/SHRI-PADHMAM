@@ -672,16 +672,11 @@ export function GoodsReceiptForm({
             })
           )}
         </MiniTable>
-        {saved ? (
-          <p className="text-muted-foreground text-xs">
-            The items and delivery dates of a saved receipt are fixed. Quantities, batch details and charges can be corrected.
-          </p>
-        ) : null}
       </Card>
 
       <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
         <h2 className="text-sm font-semibold">Freight &amp; Delivery Details</h2>
-        <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-x-4 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-4 [&>div]:grid-cols-[6.5rem_minmax(0,1fr)]">
           <Field inline label="Transporter">
             <Input
               list="grn-transporters"
@@ -741,20 +736,15 @@ export function GoodsReceiptForm({
           <Field inline label="LR Date">
             <DateInput value={lrDate} aria-label="LR date" onChange={(iso) => change(setLrDate, iso)} />
           </Field>
-          <Field inline label="LR Details" className="sm:col-span-2 lg:col-span-3">
+          <Field inline label="LR Details">
             <Textarea
-              className="min-h-14"
+              className="h-8 min-h-8 resize-none px-3 py-1.5 text-xs"
+              rows={1}
               value={lrDetails}
               maxLength={400}
               onChange={(e) => change(setLrDetails, e.target.value)}
             />
           </Field>
-        </div>
-      </Card>
-
-      <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
-        <h2 className="text-sm font-semibold">Material Landed Cost Breakdown (INR)</h2>
-        <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-3">
           <Field inline label="Purchase Type" required>
             <SelectBox aria-label="Purchase Type" value={purchaseType} onChange={(e) => change(setPurchaseType, e.target.value)}>
               <option value="">Select</option>
@@ -764,6 +754,10 @@ export function GoodsReceiptForm({
             </SelectBox>
           </Field>
         </div>
+      </Card>
+
+      <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
+        <h2 className="text-sm font-semibold">Material Landed Cost Breakdown (INR)</h2>
         <MiniTable
           head={[
             { label: "Item / Schedule" },

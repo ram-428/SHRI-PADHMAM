@@ -200,6 +200,13 @@ export const NAVIGATION: readonly NavItem[] = [
         icon: "permissions",
         permission: PERMISSIONS.ROLE_PERMISSIONS.VIEW,
       },
+      {
+        kind: "link",
+        label: "Audit Trail",
+        href: ROUTES.AUDIT_TRAIL,
+        icon: "audit-logs",
+        permission: PERMISSIONS.AUDIT_LOGS.VIEW,
+      },
     ],
   },
   {

@@ -19,7 +19,7 @@ import { ViewFields } from "@/components/forms/view-fields";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ROUTES } from "@/constants/routes";
-import { poDate, poDateTime } from "@/features/purchase-orders/definitions";
+import { poDate } from "@/features/purchase-orders/definitions";
 
 import {
   freightNote,
@@ -228,23 +228,6 @@ export function GoodsReceiptView({
             </tr>
           ))}
         </MiniTable>
-      </Card>
-
-      <Card className="space-y-2 p-4 sm:p-5">
-        <h2 className="text-sm font-semibold">History</h2>
-        <ul className="text-sm">
-          {grn.history
-            .slice()
-            .reverse()
-            .map((h) => (
-              <li key={h.at} className="flex flex-wrap gap-x-3">
-                <b className="font-semibold">{h.action}</b>
-                <span className="text-muted-foreground">
-                  {h.by} · {poDateTime(h.at)}
-                </span>
-              </li>
-            ))}
-        </ul>
       </Card>
     </div>
   );
