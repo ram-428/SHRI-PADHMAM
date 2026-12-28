@@ -176,6 +176,7 @@ describe("goods receipt form flow", () => {
 describe("editing a saved goods receipt", () => {
   const detail: GrnDetail = {
     publicId: "grn_1",
+    qcStatus: "Pending",
     company: "Shri Padhmam",
     unit: "Head Office",
     no: "HO-GRN-26-00001",

@@ -85,6 +85,8 @@ export interface GrnListItem {
   supplierName: string;
   items: number;
   total: number;
+  /** "Pending" until inspected, then the QC decision. An inspected receipt can no longer be changed. */
+  qcStatus: string;
 }
 
 /** The header fields of a receipt that are typed in (shared by the form, the server and the print). */
@@ -124,6 +126,8 @@ export interface GrnDetail extends GrnHeaderFields {
   poDate: string;
   lines: GrnLine[];
   totals: GrnTotals;
+  /** "Pending" until inspected, then the QC decision. */
+  qcStatus: string;
   history: { action: string; by: string; at: string }[];
   /** Changes on every save; a save based on an older version is refused. */
   version: string;

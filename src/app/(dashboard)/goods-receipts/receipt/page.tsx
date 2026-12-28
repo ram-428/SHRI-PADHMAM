@@ -7,6 +7,7 @@ import { ROUTES } from "@/constants/routes";
 import { GoodsReceiptForm } from "@/features/goods-receipts/components/goods-receipt-form";
 import { GoodsReceiptPrint } from "@/features/goods-receipts/components/goods-receipt-print";
 import { GoodsReceiptView } from "@/features/goods-receipts/components/goods-receipt-view";
+import { hasPermission } from "@/lib/authorization";
 import { NotFoundError } from "@/lib/errors";
 import { getSelectedBranch } from "@/server/branch-context";
 import { db } from "@/server/db";
@@ -46,10 +47,15 @@ export default async function GoodsReceiptPage({ searchParams }: { searchParams:
       </PageContainer>
     );
   }
-  if (detail && !(mode === "edit" && rights.edit)) {
+  if (detail && !(mode === "edit" && rights.edit && detail.qcStatus === "Pending")) {
     return (
       <PageContainer>
-        <GoodsReceiptView grn={detail} rights={rights} />
+        <GoodsReceiptView
+          grn={detail}
+          rights={rights}
+          qcView={hasPermission(actor, PERMISSIONS.GRN_QC.VIEW)}
+          qcEnter={hasPermission(actor, PERMISSIONS.GRN_QC.CREATE)}
+        />
       </PageContainer>
     );
   }

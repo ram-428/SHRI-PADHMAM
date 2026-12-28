@@ -22,6 +22,8 @@ import { ROUTES } from "@/constants/routes";
 import { poDate } from "@/features/purchase-orders/definitions";
 import { toCsv } from "@/utils/csv";
 
+import { QcStatusBadge } from "@/features/grn-qc/components/qc-status-badge";
+
 import { grnMoney, type GrnListItem, type GrnRights } from "../definitions";
 
 const receiptHref = (id: string, mode?: "edit" | "print") =>
@@ -62,6 +64,7 @@ export function ManageGoodsReceipts({ receipts, branchName, rights }: ManageGood
     { key: "po", header: "PO No.", sort: (r) => r.poNo, render: (r) => <span className="tabular-nums">{r.poNo}</span> },
     { key: "supplier", header: "Vendor", sort: (r) => r.supplierName, render: (r) => r.supplierName },
     { key: "items", header: "Items", align: "right", sort: (r) => r.items, render: (r) => r.items },
+    { key: "qc", header: "QC", sort: (r) => r.qcStatus, render: (r) => <QcStatusBadge status={r.qcStatus} /> },
     {
       key: "total",
       header: "Total Cost (INR)",
@@ -77,7 +80,7 @@ export function ManageGoodsReceipts({ receipts, branchName, rights }: ManageGood
           className="justify-start"
           label={`Goods receipt ${r.no}`}
           onView={() => router.push(receiptHref(r.publicId))}
-          onEdit={rights.edit ? () => router.push(receiptHref(r.publicId, "edit")) : undefined}
+          onEdit={rights.edit && r.qcStatus === "Pending" ? () => router.push(receiptHref(r.publicId, "edit")) : undefined}
           onPrint={() => router.push(receiptHref(r.publicId, "print"))}
         />
       ),

@@ -270,6 +270,7 @@ export function GoodsReceiptForm({
   const typed: GrnDetail | null = order
     ? {
         publicId: detail?.publicId ?? "",
+        qcStatus: "Pending",
         company,
         unit,
         no: detail?.no ?? "Generated on save",

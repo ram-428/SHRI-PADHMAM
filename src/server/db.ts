@@ -11,6 +11,8 @@ import type {
   OrganizationDoc,
   PasswordResetDoc,
   GoodsReceiptDoc,
+  GrnQcDoc,
+  StockIssueDoc,
   PurchaseOrderDoc,
   RoleDoc,
   SessionDoc,
@@ -78,6 +80,8 @@ export interface Collections {
   customerIndents: Collection<CustomerIndentDoc>;
   purchaseOrders: Collection<PurchaseOrderDoc>;
   goodsReceipts: Collection<GoodsReceiptDoc>;
+  grnQc: Collection<GrnQcDoc>;
+  stockIssues: Collection<StockIssueDoc>;
   /** Generic master collection, e.g. master("items") → "master_items". */
   master: (slug: string) => Collection<MasterDoc>;
 }
@@ -98,6 +102,8 @@ function collections(db: Db): Collections {
     customerIndents: c<CustomerIndentDoc>("customer_indents"),
     purchaseOrders: c<PurchaseOrderDoc>("purchase_orders"),
     goodsReceipts: c<GoodsReceiptDoc>("goods_receipts"),
+    grnQc: c<GrnQcDoc>("grn_qc"),
+    stockIssues: c<StockIssueDoc>("stock_issues"),
     master: (slug) => c<MasterDoc>(`master_${slug.replace(/-/g, "_")}`),
   };
 }
@@ -164,6 +170,12 @@ async function ensureIndexes(col: Collections): Promise<void> {
     col.goodsReceipts.createIndex({ branchCode: 1, year: 1, seq: 1 }, { unique: true }),
     col.goodsReceipts.createIndex({ branchCode: 1, createdAt: -1 }),
     col.goodsReceipts.createIndex({ poPublicId: 1 }),
+    col.grnQc.createIndex({ publicId: 1 }, { unique: true }),
+    col.grnQc.createIndex({ grnPublicId: 1 }, { unique: true }),
+    col.grnQc.createIndex({ branchCode: 1, completedOn: -1 }),
+    col.stockIssues.createIndex({ publicId: 1 }, { unique: true }),
+    col.stockIssues.createIndex({ branchCode: 1, year: 1, seq: 1 }, { unique: true }),
+    col.stockIssues.createIndex({ branchCode: 1, grnPublicId: 1, poLine: 1 }),
   ]);
 }
 
@@ -171,7 +183,7 @@ async function ensureIndexes(col: Collections): Promise<void> {
  * Bump this whenever an index, seed or migration below changes. A database that already ran this
  * version skips them all (one query instead of dozens) — which matters with a remote database.
  */
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 /** Typed collections. Indexes and the first-run seed are applied once per database version. */
 export async function db(): Promise<Collections> {

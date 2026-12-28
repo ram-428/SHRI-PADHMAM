@@ -2,6 +2,7 @@ import type { PasswordPolicyId } from "@/constants/password-policy";
 import type { AuditAction, BranchType, RecordStatus } from "@/constants/status";
 import type { NotificationType } from "@/constants/notifications";
 import type { GrnLine, GrnTotals } from "@/features/goods-receipts/definitions";
+import type { QcAction, QcDecision, QcLine } from "@/features/grn-qc/definitions";
 import type {
   PoLine,
   PoContact,
@@ -277,6 +278,57 @@ export interface GoodsReceiptDoc {
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/**
+ * The incoming inspection of a goods receipt: one document per receipt, written when the QC
+ * executive approves or rejects it. A receipt without one is still waiting for inspection.
+ */
+export interface GrnQcDoc {
+  publicId: string;
+  branchCode: string;
+  /** Public id of the receipt that was inspected (unique: a receipt is inspected once). */
+  grnPublicId: string;
+  grnNo: string;
+  grnDate: string;
+  poNo: string;
+  supplierName: string;
+  action: QcAction;
+  decision: QcDecision;
+  lines: QcLine[];
+  /** Date the inspection was completed (the stock-in date). */
+  completedOn: string;
+  completedBy: string;
+  history: { action: string; by: string; at: Date }[];
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Material issued out of stock, taken from one accepted lot. */
+export interface StockIssueDoc {
+  publicId: string;
+  /** Document number, e.g. HO-ISS-26-00001. */
+  no: string;
+  branchCode: string;
+  year: string;
+  seq: number;
+  /** The accepted lot: receipt public id and the line on the order. */
+  grnPublicId: string;
+  grnNo: string;
+  poLine: number;
+  item: string;
+  name: string;
+  uom: string;
+  batch: string;
+  date: string;
+  qty: number;
+  value: number;
+  /** Production order or other issue reference. */
+  ref: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: Date;
 }
 
 /** A record in one of the generic master collections (`master_<slug>`). `id` is the master code. */

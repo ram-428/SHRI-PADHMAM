@@ -13,6 +13,7 @@ afterEach(cleanup);
 
 const grn: GrnDetail = {
   publicId: "grn_1",
+  qcStatus: "Pending",
   company: "Shri Padhmam Industries",
   unit: "Head Office",
   no: "HO-GRN-26-00007",

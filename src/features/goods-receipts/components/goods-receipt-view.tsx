@@ -4,6 +4,7 @@ import {
   BoxesIcon,
   BuildingIcon,
   CalendarIcon,
+  ClipboardCheckIcon,
   FileTextIcon,
   HashIcon,
   PencilIcon,
@@ -34,7 +35,20 @@ const receiptHref = (id: string, mode?: "edit" | "print") =>
   `${ROUTES.GOODS_RECEIPT}?id=${id}${mode ? `&mode=${mode}` : ""}`;
 
 /** A saved goods receipt, read-only. */
-export function GoodsReceiptView({ grn, rights }: { grn: GrnDetail; rights: GrnRights }) {
+export function GoodsReceiptView({
+  grn,
+  rights,
+  qcView = false,
+  qcEnter = false,
+}: {
+  grn: GrnDetail;
+  rights: GrnRights;
+  /** The user may open the incoming inspection of this receipt. */
+  qcView?: boolean;
+  /** The user may enter the inspection results. */
+  qcEnter?: boolean;
+}) {
+  const inspected = grn.qcStatus !== "Pending";
   return (
     <div className="space-y-5">
       <PageTitle
@@ -49,7 +63,15 @@ export function GoodsReceiptView({ grn, rights }: { grn: GrnDetail; rights: GrnR
                 Print / PDF
               </Link>
             </Button>
-            {rights.edit ? (
+            {qcView ? (
+              <Button variant="outline" asChild>
+                <Link href={`${ROUTES.GRN_QC_INSPECTION}?id=${grn.publicId}`}>
+                  <ClipboardCheckIcon className="size-4" aria-hidden="true" />
+                  {inspected ? "View GRN QC" : qcEnter ? "Enter GRN QC" : "GRN QC"}
+                </Link>
+              </Button>
+            ) : null}
+            {rights.edit && !inspected ? (
               <Button asChild>
                 <Link href={receiptHref(grn.publicId, "edit")}>
                   <PencilIcon className="size-4" aria-hidden="true" />
@@ -71,6 +93,7 @@ export function GoodsReceiptView({ grn, rights }: { grn: GrnDetail; rights: GrnR
             { label: "PO Date", value: poDate(grn.poDate), icon: CalendarIcon },
             { label: "GRN No.", value: grn.no, icon: HashIcon },
             { label: "GRN Date", value: poDate(grn.date), icon: CalendarIcon },
+            { label: "QC Status", value: grn.qcStatus === "Pending" ? "Inspection pending" : grn.qcStatus, icon: ClipboardCheckIcon },
             { label: "No. of Boxes", value: grn.boxCount, icon: BoxesIcon },
             { label: "DC / Invoice No.", value: grn.documentNo, icon: FileTextIcon },
             { label: "DC / Invoice Date", value: poDate(grn.documentDate), icon: CalendarIcon },

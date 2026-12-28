@@ -69,7 +69,7 @@ async function receivedByLine(
   return received;
 }
 
-async function decimalsOf(branchCode: string) {
+export async function decimalsOf(branchCode: string) {
   const uoms = await listMaster("uoms", branchCode);
   const list = uoms.map((u) => ({ symbol: text(u.symbol), decimals: Number(u.decimals ?? 3) }));
   return (uom: string) => (WHOLE_UOMS.has(uom.toUpperCase()) ? 0 : uomDecimals(list, uom));
@@ -138,11 +138,17 @@ export async function getGrnContext(actor: ActorContext, editing?: string): Prom
 export async function listGoodsReceipts(actor: ActorContext): Promise<GrnListItem[]> {
   assertPermission(actor, PERMISSIONS.GOODS_RECEIPT.VIEW);
   const branch = await getSelectedBranch(actor);
-  const docs = await (await db()).goodsReceipts
-    .find({ branchCode: branch.code })
-    .sort({ createdAt: -1, seq: -1 })
-    .toArray();
+  const col = await db();
+  const [docs, qc] = await Promise.all([
+    col.goodsReceipts.find({ branchCode: branch.code }).sort({ createdAt: -1, seq: -1 }).toArray(),
+    col.grnQc
+      .find({ branchCode: branch.code })
+      .project<{ grnPublicId: string; decision: string }>({ grnPublicId: 1, decision: 1 })
+      .toArray(),
+  ]);
+  const decided = new Map(qc.map((q) => [q.grnPublicId, q.decision]));
   return docs.map((d) => ({
+    qcStatus: decided.get(d.publicId) ?? "Pending",
     publicId: d.publicId,
     no: d.no,
     date: d.date,
@@ -163,11 +169,13 @@ async function findReceipt(actor: ActorContext, publicId: string): Promise<Goods
 export async function getGoodsReceipt(actor: ActorContext, publicId: string): Promise<GrnDetail> {
   assertPermission(actor, PERMISSIONS.GOODS_RECEIPT.VIEW);
   const d = await findReceipt(actor, publicId);
-  const [organization, branch] = await Promise.all([
+  const [organization, branch, qc] = await Promise.all([
     (await db()).organization.findOne({}),
     getSelectedBranch(actor),
+    (await db()).grnQc.findOne({ grnPublicId: d.publicId }),
   ]);
   return {
+    qcStatus: qc?.decision ?? "Pending",
     publicId: d.publicId,
     company: organization?.name ?? "",
     unit: branch.name,
@@ -420,6 +428,8 @@ export async function saveGoodsReceipt(
   const col = await db();
   const existing = input.publicId ? await findReceipt(actor, input.publicId) : null;
   if (existing && existing.updatedAt.toISOString() !== input.version) fail(STALE);
+  if (existing && (await col.grnQc.countDocuments({ grnPublicId: existing.publicId })))
+    fail("This receipt has been inspected (GRN QC) and can no longer be changed.");
 
   const { fields } = await build(actor, input, existing);
   const now = new Date();
