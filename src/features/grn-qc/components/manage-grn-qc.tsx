@@ -28,7 +28,6 @@ type Filter = "Pending" | "Completed" | "All" | (typeof QC_STATUSES)[number];
 /** Every goods receipt of the branch with its incoming-inspection status. */
 export function ManageGrnQc({
   receipts,
-  branchName,
   rights,
 }: {
   receipts: QcListItem[];
@@ -89,7 +88,6 @@ export function ManageGrnQc({
     <div className="space-y-5">
       <PageTitle
         title="GRN QC"
-        description={`Incoming inspection of material received at ${branchName}. Approved material goes to the Stock Register.`}
       />
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="All GRNs" value={receipts.length} />

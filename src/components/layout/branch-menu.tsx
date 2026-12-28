@@ -92,9 +92,6 @@ export function BranchMenu({ branches, currentPublicId }: BranchMenuProps) {
             className="branch-chip group focus-visible:ring-ring/40 flex cursor-pointer items-center gap-2.5 py-1.5 pl-3 pr-3 transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-wait"
           >
             <span className="hidden min-w-0 text-left leading-tight sm:block">
-              <span className="block text-[0.5625rem] font-semibold tracking-wider uppercase opacity-60">
-                Branch
-              </span>
               <span className="block max-w-52 truncate text-xs font-semibold text-[color:var(--hdr-active-fg)]">
                 {selected?.name ?? "Select branch"}
               </span>

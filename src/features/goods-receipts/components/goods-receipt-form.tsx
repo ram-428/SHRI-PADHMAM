@@ -415,10 +415,9 @@ export function GoodsReceiptForm({
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageTitle
         title={saved ? "Edit Goods Receipt Note" : "Create Goods Receipt Note"}
-        description={`Material received against an approved purchase order · ${unit}`}
         back={{ href: ROUTES.GOODS_RECEIPTS, label: "Goods Receipt Notes" }}
         actions={
           <span className="text-sm font-semibold tabular-nums">
@@ -433,10 +432,10 @@ export function GoodsReceiptForm({
         </Notice>
       ) : null}
 
-      <Card className="space-y-4 p-4 sm:p-5">
+      <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
         <h2 className="text-sm font-semibold">Goods Receipt &amp; Purchase Order Details</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Vendor" required>
+        <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <Field inline label="Vendor" required>
             {saved ? (
               <Input value={detail.supplierName} readOnly disabled />
             ) : (
@@ -449,17 +448,17 @@ export function GoodsReceiptForm({
               />
             )}
           </Field>
-          <Field label="PO No." required>
+          <Field inline label="PO No." required>
             <Input value={detail?.poNo ?? order?.no ?? ""} placeholder="Filled from the vendor" readOnly disabled />
           </Field>
-          <ReadValue label="PO Date" value={order ? poDate(order.date) : "—"} />
-          <Field label="GRN No.">
+          <ReadValue inline label="PO Date" value={order ? poDate(order.date) : "—"} />
+          <Field inline label="GRN No.">
             <Input value={detail?.no ?? "Generated on save"} readOnly disabled />
           </Field>
-          <Field label="GRN Date" required>
+          <Field inline label="GRN Date" required>
             <DateInput value={date} aria-label="GRN date" onChange={(iso) => change(setDate, iso)} />
           </Field>
-          <Field label="No. of Boxes (if applicable)">
+          <Field inline label="No. of Boxes (if applicable)">
             <Input
               inputMode="numeric"
               maxLength={9}
@@ -467,23 +466,22 @@ export function GoodsReceiptForm({
               onChange={(e) => change(setBoxCount, cleanNumber(e.target.value, 0))}
             />
           </Field>
-          <Field label="DC / Invoice No.">
+          <Field inline label="DC / Invoice No.">
             <Input value={documentNo} maxLength={150} onChange={(e) => change(setDocumentNo, e.target.value)} />
           </Field>
-          <Field label="DC / Invoice Date">
+          <Field inline label="DC / Invoice Date">
             <DateInput value={documentDate} aria-label="DC / Invoice date" onChange={(iso) => change(setDocumentDate, iso)} />
           </Field>
-          <span className="hidden lg:block" />
-          <Field label="Gate Entry No.">
+          <Field inline label="Gate Entry No.">
             <Input value={gateNo} maxLength={80} onChange={(e) => change(setGateNo, e.target.value)} />
           </Field>
-          <Field label="Gate Entry Date">
+          <Field inline label="Gate Entry Date">
             <DateInput value={gateDate} aria-label="Gate entry date" onChange={(iso) => change(setGateDate, iso)} />
           </Field>
         </div>
       </Card>
 
-      <Card className="space-y-3 p-4 sm:p-5">
+      <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Item Details</h2>
           {!saved ? (
@@ -652,17 +650,17 @@ export function GoodsReceiptForm({
             })
           )}
         </MiniTable>
-        <p className="text-muted-foreground text-xs">
-          {saved
-            ? "The items and delivery dates of a saved receipt are fixed. Quantities, batch details and charges can be corrected."
-            : "Choose the item and its delivery date, then enter the quantity actually received. Each delivery date can be received on a receipt once."}
-        </p>
+        {saved ? (
+          <p className="text-muted-foreground text-xs">
+            The items and delivery dates of a saved receipt are fixed. Quantities, batch details and charges can be corrected.
+          </p>
+        ) : null}
       </Card>
 
-      <Card className="space-y-4 p-4 sm:p-5">
+      <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
         <h2 className="text-sm font-semibold">COI / COA Certificate</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="COA / COI Enclosed">
+        <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <Field inline label="COA / COI Enclosed">
             <SelectBox aria-label="COA / COI Enclosed" value={coaEnclosed} onChange={(e) => change(setCoaEnclosed, e.target.value)}>
               <option value="">Select</option>
               {COA_OPTIONS.map((o) => (
@@ -670,7 +668,7 @@ export function GoodsReceiptForm({
               ))}
             </SelectBox>
           </Field>
-          <Field label="Test Certificate">
+          <Field inline label="Test Certificate">
             <SelectBox aria-label="Test Certificate" value={certificate} onChange={(e) => change(setCertificate, e.target.value)}>
               <option value="">Select</option>
               {CERTIFICATE_OPTIONS.map((o) => (
@@ -681,10 +679,10 @@ export function GoodsReceiptForm({
         </div>
       </Card>
 
-      <Card className="space-y-4 p-4 sm:p-5">
+      <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
         <h2 className="text-sm font-semibold">Freight &amp; Delivery Details</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Transporter">
+        <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <Field inline label="Transporter">
             <Input
               list="grn-transporters"
               value={transporter}
@@ -697,7 +695,7 @@ export function GoodsReceiptForm({
               ))}
             </datalist>
           </Field>
-          <Field label="Freight">
+          <Field inline label="Freight">
             <SelectBox aria-label="Freight" value={freight} onChange={(e) => changeFreight(e.target.value)}>
               <option value="">Select</option>
               {FREIGHT_OPTIONS.map((o) => (
@@ -707,7 +705,7 @@ export function GoodsReceiptForm({
               ))}
             </SelectBox>
           </Field>
-          <Field label="Paid Freight Treatment">
+          <Field inline label="Paid Freight Treatment">
             <SelectBox
               aria-label="Paid Freight Treatment"
               value={freightBilled}
@@ -720,10 +718,10 @@ export function GoodsReceiptForm({
               ))}
             </SelectBox>
           </Field>
-          <Field label="Freight Amount (INR)">
+          <Field inline label="Freight Amount (INR)">
             {amountInput(freightAmount, setFreightAmount, "Freight amount", !freight || absorbed)}
           </Field>
-          <Field label="Delivery Type">
+          <Field inline label="Delivery Type">
             <SelectBox aria-label="Delivery Type" value={delivery} onChange={(e) => changeDelivery(e.target.value)}>
               <option value="">Select</option>
               {DELIVERY_OPTIONS.map((o) => (
@@ -731,19 +729,19 @@ export function GoodsReceiptForm({
               ))}
             </SelectBox>
           </Field>
-          <Field label="Collection Charge (INR)">
+          <Field inline label="Collection Charge (INR)">
             {amountInput(collection, setCollection, "Collection charge", delivery !== "Godown")}
           </Field>
-          <Field label="Handling Charge (INR)">
+          <Field inline label="Handling Charge (INR)">
             {amountInput(handling, setHandling, "Handling charge")}
           </Field>
-          <Field label="LR No.">
+          <Field inline label="LR No.">
             <Input value={lrNo} maxLength={80} onChange={(e) => change(setLrNo, e.target.value)} />
           </Field>
-          <Field label="LR Date">
+          <Field inline label="LR Date">
             <DateInput value={lrDate} aria-label="LR date" onChange={(iso) => change(setLrDate, iso)} />
           </Field>
-          <Field label="LR Details" className="sm:col-span-2 lg:col-span-3">
+          <Field inline label="LR Details" className="sm:col-span-2 lg:col-span-3">
             <Textarea
               className="min-h-14"
               value={lrDetails}
@@ -752,20 +750,12 @@ export function GoodsReceiptForm({
             />
           </Field>
         </div>
-        <p className="text-muted-foreground text-xs">
-          {freight === "Paid"
-            ? "Supplier-paid freight is added to the landed cost only if the supplier's invoice charges it to you."
-            : freight === "To pay"
-              ? "Buyer-paid freight is added to the landed cost."
-              : "Select the freight payment type, if there is freight."}{" "}
-          Collection applies to Godown pickup; handling applies at the receiving location.
-        </p>
       </Card>
 
-      <Card className="space-y-3 p-4 sm:p-5">
+      <Card className="space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs">
         <h2 className="text-sm font-semibold">Material Landed Cost Breakdown (INR)</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Purchase Type" required>
+        <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-3">
+          <Field inline label="Purchase Type" required>
             <SelectBox aria-label="Purchase Type" value={purchaseType} onChange={(e) => change(setPurchaseType, e.target.value)}>
               <option value="">Select</option>
               {PURCHASE_TYPES.map((o) => (
@@ -774,14 +764,6 @@ export function GoodsReceiptForm({
             </SelectBox>
           </Field>
         </div>
-        <p className="text-muted-foreground text-xs">
-          {imported
-            ? "Duty and Cess are mandatory for imported material; enter 0 if not applicable."
-            : purchaseType === "Domestic"
-              ? "Duty and Cess are optional for domestic material."
-              : "Select the purchase type to know whether Duty and Cess are mandatory."}{" "}
-          GST is recorded separately and is not part of the landed cost.
-        </p>
         <MiniTable
           head={[
             { label: "Item / Schedule" },
@@ -854,9 +836,6 @@ export function GoodsReceiptForm({
           />
           <ReadValue label="Total GRN landed cost (excl. GST)" value={grnMoney(cost.totals.total)} strong />
         </div>
-        <p className="text-muted-foreground text-xs">
-          Freight, collection and handling are shared over the received items by their base value.
-        </p>
       </Card>
 
       <div className="flex flex-wrap justify-end gap-2">

@@ -36,7 +36,7 @@ interface ManageGoodsReceiptsProps {
 }
 
 /** Every goods receipt of the selected branch, newest first. */
-export function ManageGoodsReceipts({ receipts, branchName, rights }: ManageGoodsReceiptsProps) {
+export function ManageGoodsReceipts({ receipts, rights }: ManageGoodsReceiptsProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [supplier, setSupplier] = useState("");
@@ -104,7 +104,6 @@ export function ManageGoodsReceipts({ receipts, branchName, rights }: ManageGood
     <div className="space-y-5">
       <PageTitle
         title="Goods Receipt Notes"
-        description={`Material received at ${branchName} against issued purchase orders.`}
         actions={
           <>
             {rights.export ? (

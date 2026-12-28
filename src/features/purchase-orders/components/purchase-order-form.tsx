@@ -288,7 +288,6 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
     <div className="space-y-5">
       <PageTitle
         title={detail ? "Edit Purchase Order" : "Create Purchase Order"}
-        description="Products and prices come from the supplier's Supplier–Item Mapping."
         back={{ href: ROUTES.PURCHASE_ORDERS, label: "Purchase Orders" }}
         actions={
           <span className="flex items-center gap-2">
@@ -519,10 +518,6 @@ export function PurchaseOrderForm({ context, detail, today }: PurchaseOrderFormP
             ))
           )}
         </MiniTable>
-        <p className="text-muted-foreground text-xs">
-          Each product can be added once. Quantity, price and delivery date must be valid before the
-          order can be saved or submitted.
-        </p>
       </Card>
 
       <Card className="space-y-3 p-4 sm:p-5">

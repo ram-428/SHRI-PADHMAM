@@ -40,7 +40,6 @@ interface ManageIndentsProps {
 /** Manage Indents: every indent of the selected branch, newest first. */
 export function ManageIndents({
   indents,
-  branchName,
   canCreate,
   canEdit,
   canDelete,
@@ -142,7 +141,6 @@ export function ManageIndents({
     <div className="space-y-5">
       <PageTitle
         title="Manage Indents"
-        description={`Customer indents of ${branchName}, newest first. Open Edit in the action column to change a draft or a submitted indent.`}
         actions={
           canCreate ? (
             <Button

@@ -206,7 +206,6 @@ export function IndentEntry({
     <div className="space-y-5">
       <PageTitle
         title="Indent Entry"
-        description="Rolling monthly demand and the firm month's weekly supply schedule."
         back={{ href: ROUTES.CUSTOMER_INDENT, label: "Manage Indents" }}
         actions={
           <span className="flex items-center gap-2">
@@ -278,10 +277,6 @@ export function IndentEntry({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold">A. Monthly customer requirements</h2>
-            <p className="text-muted-foreground text-xs">
-              Add each finished-goods SKU, then enter the previous, firm and forecast quantities.
-              Nothing is copied from an earlier indent.
-            </p>
           </div>
           {readOnly ? null : (
             <div className="ml-auto flex max-w-full items-center gap-2">
@@ -372,10 +367,6 @@ export function IndentEntry({
       <Card className="space-y-3 p-4 sm:p-5">
         <div>
           <h2 className="text-sm font-semibold">B. Firm month · weekly supply schedule</h2>
-          <p className="text-muted-foreground text-xs">
-            {monthOk ? monthLabel(month) : "Firm month"} · the four weekly quantities must add up to
-            the firm quantity.
-          </p>
         </div>
         <MiniTable
           head={[

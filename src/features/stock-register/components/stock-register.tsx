@@ -59,7 +59,7 @@ interface StockRegisterProps {
 }
 
 /** QC-accepted stock on hand, the stock-in / stock-out ledger, and material issues. */
-export function StockRegister({ data, rights, branchName, today }: StockRegisterProps) {
+export function StockRegister({ data, rights, today }: StockRegisterProps) {
   const [tab, setTab] = useState<Tab>("Stock Statement");
   const [issuing, setIssuing] = useState(false);
 
@@ -188,7 +188,6 @@ export function StockRegister({ data, rights, branchName, today }: StockRegister
     <div className="space-y-5">
       <PageTitle
         title="Stock Register"
-        description={`Material accepted by GRN QC at ${branchName}, less what has been issued.`}
         actions={
           <>
             {rights.export ? (
@@ -242,16 +241,11 @@ export function StockRegister({ data, rights, branchName, today }: StockRegister
             resetKey={`${grn}|${search}`}
             empty="No available QC-accepted stock matches the filters."
           />
-          <p className="text-muted-foreground text-xs">
-            Quantity and value include QC-accepted material, less stock issued. Value is the landed cost
-            excluding GST.
-            {statement.length ? (
-              <>
-                {" "}
-                Total value shown: <b className="tabular-nums">{grnMoney(totalValue)}</b>
-              </>
-            ) : null}
-          </p>
+          {statement.length ? (
+            <p className="text-muted-foreground text-xs">
+              Total value shown: <b className="tabular-nums">{grnMoney(totalValue)}</b>
+            </p>
+          ) : null}
         </div>
       ) : (
         <div className="space-y-4">
@@ -295,10 +289,6 @@ export function StockRegister({ data, rights, branchName, today }: StockRegister
             resetKey={`${type}|${material}|${from}|${to}`}
             empty="No stock transactions match the selected filters."
           />
-          <p className="text-muted-foreground text-xs">
-            GRN QC posts the accepted quantity to Stock In. A Material Issue posts the issued quantity to
-            Stock Out.
-          </p>
         </div>
       )}
 
