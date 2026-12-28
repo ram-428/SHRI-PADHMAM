@@ -133,6 +133,7 @@ export function StockRegister({ data, rights, today }: StockRegisterProps) {
         <Badge variant={r.type === "GRN QC" ? "success" : "warning"}>{r.type}</Badge>
       ),
     },
+    { key: "ref", header: "Reference", render: (r) => <span className="tabular-nums">{r.ref}</span> },
     {
       key: "material",
       header: "Material",
@@ -144,9 +145,8 @@ export function StockRegister({ data, rights, today }: StockRegisterProps) {
         </>
       ),
     },
+    { key: "batch", header: "Batch No.", render: (r) => r.batch || "—" },
     { key: "uom", header: "UOM", render: (r) => r.uom },
-    { key: "batch", header: "Batch", render: (r) => r.batch || "—" },
-    { key: "ref", header: "Reference", render: (r) => <span className="tabular-nums">{r.ref}</span> },
     {
       key: "in",
       header: "Stock In",
@@ -176,8 +176,8 @@ export function StockRegister({ data, rights, today }: StockRegisterProps) {
       download(
         "stock-transactions.csv",
         toCsv(
-          ["Date", "Type", "Material", "Item Code", "UOM", "Batch", "Reference", "Stock In", "Stock Out", "Value (INR)"],
-          transactions.map((t) => [poDate(t.date), t.type, t.name, t.item, t.uom, t.batch, t.ref, t.qtyIn, t.qtyOut, t.value]),
+          ["Date", "Type", "Reference", "Material", "Item Code", "Batch No.", "UOM", "Stock In", "Stock Out", "Value (INR)"],
+          transactions.map((t) => [poDate(t.date), t.type, t.ref, t.name, t.item, t.batch, t.uom, t.qtyIn, t.qtyOut, t.value]),
         ),
       );
   }

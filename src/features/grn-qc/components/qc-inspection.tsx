@@ -213,12 +213,7 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
         back={{ href: ROUTES.GRN_QC, label: "GRN QC" }}
       />
       {error ? <Notice tone="destructive">{error}</Notice> : null}
-      {editable ? (
-        <Notice tone="info">
-          Receipt details are filled in from the GRN. Enter the tests, remarks, tester and approver of each
-          item, then how much is accepted.
-        </Notice>
-      ) : decided ? (
+      {editable ? null : decided ? (
         <Notice tone="info">
           Inspection {sheet.status.toLowerCase()} on {poDate(sheet.completedOn)} by {sheet.completedBy}. The
           saved results cannot be changed.
@@ -660,11 +655,6 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
         </MiniTable>
       </Card>
 
-      {editable ? (
-        <p className="text-muted-foreground text-xs">
-          Rejected Qty is Received Qty − Accepted Qty. Failed material cannot be released to stock.
-        </p>
-      ) : null}
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="outline" onClick={leave} disabled={pending}>
           {editable ? "Cancel" : "Back to GRN QC"}
