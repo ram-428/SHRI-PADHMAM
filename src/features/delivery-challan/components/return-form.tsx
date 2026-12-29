@@ -181,7 +181,7 @@ export function ReturnForm({ context, initial, today }: { context: ReturnContext
         right={<AddButton label="Add Item" disabled={!unused.length} onClick={() => lines.add({ poLine: unused[0]!.poLine, qty: "0" })} />}
       >
         <LineTable
-          headers={["Item", "UOM", "QC rejected", "Returnable", "Return Qty *"]}
+          headers={["Item", "UOM", "QC rejected", "Return Qty *"]}
           empty="Select the supplier and GRN to load the items."
           onRemove={lines.remove}
           rows={lines.rows.map((r) => {
@@ -200,7 +200,6 @@ export function ReturnForm({ context, initial, today }: { context: ReturnContext
                 </SelectBox>,
                 source?.uom ?? "—",
                 source?.rejected ?? 0,
-                source?.returnable ?? 0,
                 <NumberBox key="q" label="Return quantity" className="w-28" value={r.qty} onChange={(qty) => lines.change(r.key, { qty })} />,
               ],
             };

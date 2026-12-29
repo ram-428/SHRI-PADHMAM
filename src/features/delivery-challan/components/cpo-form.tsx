@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Field, Notice } from "@/components/mfg/kit";
+import { Field } from "@/components/mfg/kit";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -112,11 +112,6 @@ export function CpoForm({ context, initial, today }: { context: CpoContext; init
             <Textarea value={address} onChange={(e) => setAddress(e.target.value)} />
           </Field>
         </FieldGrid>
-        <Notice>
-          Rates apply from the Effective From date until a newer one is saved for the same customer and product,
-          and show on that customer&apos;s Sales DCs, including those already made. Saving adds a new record; earlier
-          ones are kept.
-        </Notice>
       </FormCard>
       <FormCard title="Product rates" right={<AddButton label="Add Product" disabled={Boolean(rowProblem)} onClick={() => lines.add(blank)} />}>
         <LineHint rows={lines.rows.length} problem={rowProblem} />

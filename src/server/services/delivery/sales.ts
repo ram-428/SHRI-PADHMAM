@@ -21,6 +21,7 @@ import {
 import { hasPermission } from "@/lib/authorization";
 import { NotFoundError } from "@/lib/errors";
 import type { ActorContext } from "@/types/session";
+import { MOBILE10_PATTERN } from "@/features/masters/definitions";
 import { formatDate } from "@/utils/format";
 
 import { audit } from "../../audit";
@@ -40,6 +41,7 @@ import {
   submittedIndents,
   text,
   todayIso,
+  transportOptions,
   validDate,
 } from "./shared";
 
@@ -76,22 +78,14 @@ function pricedLines(dc: SalesDcDoc, revisions: readonly RateRevision[]) {
 
 export async function getPackingContext(actor: ActorContext): Promise<PackingContext> {
   const branch = await scope(actor, PL.VIEW);
-  const [customers, products, indents, lists] = await Promise.all([
+  const [customers, products, indents, transporters] = await Promise.all([
     customerOptions(branch.code),
     finishedProducts(branch.code),
     submittedIndents(branch.code),
-    (await db()).packingLists.find({ branchCode: branch.code }).sort({ createdAt: -1 }).toArray(),
+    transportOptions(branch.code),
   ]);
-  const transports = new Map(
-    lists.map((l) => [
-      l.transporter,
-      { transporter: l.transporter, truck: l.truck, driver: l.driver, mobile: l.mobile },
-    ]),
-  );
-  // The newest list of each transporter wins: walk from oldest to newest.
-  for (const l of [...lists].reverse())
-    transports.set(l.transporter, { transporter: l.transporter, truck: l.truck, driver: l.driver, mobile: l.mobile });
-  return { customers, products, indents, transports: [...transports.values()] };
+  // The Transporter Master is the one source of transporters, trucks and drivers.
+  return { customers, products, indents, transports: transporters };
 }
 
 export async function findPackingList(actor: ActorContext, publicId: string) {
@@ -223,13 +217,29 @@ export async function savePackingList(actor: ActorContext, input: PackingInput) 
   if (!destination) return fail("Select the customer warehouse.");
   if (input.indentNo && !context.indents.some((i) => i.no === input.indentNo && i.customerId === customer.id))
     fail("The indent does not belong to this customer.");
-  for (const [value, label] of [
-    [input.transporter, "transporter name"],
-    [input.truck, "truck number"],
-    [input.driver, "driver name"],
-  ] as const)
-    if (!text(value)) fail(`Enter the ${label}.`);
-  if (!/^\+?[0-9 -]{10,15}$/.test(text(input.mobile))) fail("Enter a valid driver mobile number.");
+  // The transporter is chosen from the Transporter Master; its name cannot be changed here.
+  const transporter = context.transports.find((t) => t.id === text(input.transporterId));
+  if (!transporter) return fail("Select the transporter from the Transporter Master.");
+  if (!transporter.active && existing?.transporterId !== transporter.id)
+    fail("This transporter is inactive. Select another transporter.");
+  const truck = text(input.truck);
+  const driver = text(input.driver);
+  const mobile = text(input.mobile);
+  if (!truck) fail("Enter the truck number.");
+  if (!driver) fail("Enter the driver name.");
+  if (!MOBILE10_PATTERN.test(mobile)) fail("Driver Mobile No. must be exactly 10 digits.");
+  const transportChanged =
+    truck !== transporter.truck || driver !== transporter.driver || mobile !== transporter.mobile;
+  if (
+    truck.toLowerCase() !== transporter.truck.toLowerCase() &&
+    context.transports.some(
+      (t) =>
+        t.id !== transporter.id &&
+        t.transporter.toLowerCase() === transporter.transporter.toLowerCase() &&
+        t.truck.toLowerCase() === truck.toLowerCase(),
+    )
+  )
+    fail("This Transporter and Truck No. already exist in the Transporter Master.");
   if (!input.rows.length) fail("Add at least one product.");
   const rows = input.rows.map((r, i) => {
     const product = context.products.find((p) => p.id === r.item);
@@ -260,12 +270,30 @@ export async function savePackingList(actor: ActorContext, input: PackingInput) 
     indentNo: input.indentNo,
     invoiceNo: text(input.invoiceNo),
     invoiceDate: input.invoiceDate,
-    transporter: text(input.transporter),
-    truck: text(input.truck),
-    driver: text(input.driver),
-    mobile: text(input.mobile),
+    transporterId: transporter.id,
+    transporter: transporter.transporter,
+    truck,
+    driver,
+    mobile,
     rows,
     updatedAt: now,
+  };
+  /** Changes made to the transport details here are kept in the Transporter Master too. */
+  const updateMaster = async () => {
+    if (!transportChanged) return;
+    await col
+      .master("transporters")
+      .updateOne(
+        { id: transporter.id, branch: branch.code, isDeleted: { $ne: true } },
+        { $set: { truckNo: truck, driverName: driver, driverMobile: mobile, updatedAt: now } },
+      );
+    await audit(
+      actor,
+      "UPDATE",
+      "Transporter Master",
+      transporter.id,
+      `Updated Transporter Master ${transporter.id} · ${transporter.transporter} from a Packing List`,
+    );
   };
   if (existing) {
     const result = await col.packingLists.updateOne(
@@ -273,6 +301,7 @@ export async function savePackingList(actor: ActorContext, input: PackingInput) 
       { $set: fields },
     );
     if (!result.matchedCount) fail(STALE);
+    await updateMaster();
     await audit(actor, "UPDATE", "Packing List", existing.publicId, `Updated packing list ${existing.no}`);
     return { publicId: existing.publicId, no: existing.no };
   }
@@ -282,6 +311,7 @@ export async function savePackingList(actor: ActorContext, input: PackingInput) 
     createdAt: now,
     ...fields,
   });
+  await updateMaster();
   await audit(actor, "CREATE", "Packing List", publicId, `Created packing list ${no} (${branch.code})`);
   return { publicId, no };
 }

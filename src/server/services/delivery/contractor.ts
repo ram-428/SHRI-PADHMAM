@@ -17,6 +17,7 @@ import {
   type InwardDc,
   type InwardInput,
   type ListModel,
+  type RawMaterialOption,
   type Recon,
 } from "@/features/delivery-challan/definitions";
 import { roundQty } from "@/features/goods-receipts/definitions";
@@ -43,6 +44,7 @@ import {
   submittedIndents,
   text,
   todayIso,
+  transportOptions,
   validDate,
 } from "./shared";
 
@@ -106,13 +108,64 @@ async function inwardsOf(dcPublicId: string) {
 
 // ---------------------------------------------------------------- returnable DC
 
+/**
+ * The raw materials of the BOM behind each submitted Customer Indent: every product on the indent
+ * brings its BOM, a semi-finished component brings its own BOM in turn, and the Raw Material items
+ * found at the bottom are listed once each, with their stock over all accepted batches.
+ */
+async function indentMaterials(
+  branchCode: string,
+  indentNos: string[],
+  lots: Awaited<ReturnType<typeof loadLots>>["lots"],
+): Promise<Record<string, RawMaterialOption[]>> {
+  if (!indentNos.length) return {};
+  const [items, boms, indents] = await Promise.all([
+    listMaster("items", branchCode),
+    listMaster("boms", branchCode),
+    (await db()).customerIndents.find({ branchCode, no: { $in: indentNos } }).toArray(),
+  ]);
+  const itemOf = new Map(items.map((i) => [i.id, i]));
+  const bomOf = new Map(
+    boms.filter((b) => b.active !== false).map((b) => [String(b.parent), (b.lines ?? []) as { item: string }[]]),
+  );
+  const stock = new Map<string, number>();
+  for (const l of lots) stock.set(l.item, roundQty((stock.get(l.item) ?? 0) + Math.max(0, l.available)));
+  const decimals = new Map(lots.map((l) => [l.item, l.decimals]));
+
+  const rawMaterialsOf = (parent: string, seen: Set<string>, found: Map<string, RawMaterialOption>) => {
+    if (seen.has(parent)) return;
+    seen.add(parent);
+    for (const { item } of bomOf.get(parent) ?? []) {
+      if (bomOf.has(item)) rawMaterialsOf(item, seen, found);
+      else if (itemOf.get(item)?.type === "Raw Material" && !found.has(item)) {
+        const rec = itemOf.get(item)!;
+        found.set(item, {
+          item,
+          name: text(rec.name),
+          uom: text(rec.uom),
+          available: stock.get(item) ?? 0,
+          decimals: decimals.get(item) ?? 3,
+        });
+      }
+    }
+  };
+  return Object.fromEntries(
+    indents.map((indent) => {
+      const found = new Map<string, RawMaterialOption>();
+      for (const row of indent.rows) rawMaterialsOf(row.sku, new Set(), found);
+      return [indent.no, [...found.values()]];
+    }),
+  );
+}
+
 export async function getContractorContext(actor: ActorContext): Promise<ContractorContext> {
   const branch = await scope(actor, DC.VIEW);
-  const [suppliers, { lots }, outputs, indents] = await Promise.all([
+  const [suppliers, { lots }, outputs, indents, transports] = await Promise.all([
     listMaster("suppliers", branch.code),
     loadLots(branch.code),
     semiFinishedProducts(branch.code),
     submittedIndents(branch.code),
+    transportOptions(branch.code),
   ]);
   return {
     contractors: suppliers
@@ -129,16 +182,10 @@ export async function getContractorContext(actor: ActorContext): Promise<Contrac
           pincode: s.factoryPincode,
         }),
       })),
-    lots: lots
-      .filter((l) => l.available > 0)
-      .map((l) => ({
-        id: l.id,
-        label: `${l.name} · ${l.grnNo}${l.batch ? ` · B.No ${l.batch}` : ""}`,
-        uom: l.uom,
-        available: l.available,
-      })),
+    indentMaterials: await indentMaterials(branch.code, indents.map((i) => i.no), lots),
     outputs,
     indents: indents.map((i) => i.no),
+    transports,
   };
 }
 
@@ -277,23 +324,50 @@ export async function saveContractorDc(actor: ActorContext, input: ContractorInp
   const context = await getContractorContext(actor);
   const contractor = context.contractors.find((c) => c.id === input.contractorId);
   if (!contractor) return fail("Select an active contractor.");
-  if (input.indentNo && !context.indents.includes(input.indentNo)) fail("Select a submitted indent.");
+  if (!input.indentNo) fail("Select the Customer Indent to load the raw materials of its BOM.");
+  if (!context.indents.includes(input.indentNo)) fail("Select a submitted indent.");
+  const materials = context.indentMaterials[input.indentNo] ?? [];
+  if (!materials.length) fail("The BOM of this Customer Indent has no raw materials.");
   if (!text(input.purpose)) fail("Enter the purpose.");
+  // The transporter is optional; when chosen, its name and truck come from the Transporter Master.
+  let transport = { id: "", transporter: "", truck: "" };
+  if (text(input.transporterId)) {
+    const t = context.transports.find((x) => x.id === text(input.transporterId));
+    if (!t) return fail("Select the transporter from the Transporter Master.");
+    if (!t.active && existing?.transporterId !== t.id) fail("This transporter is inactive. Select another transporter.");
+    transport = { id: t.id, transporter: t.transporter, truck: t.truck };
+  } else if (existing && text(input.transporter) === existing.transporter && text(input.truck) === existing.truck) {
+    // A draft made before the master was linked keeps the transporter it was saved with.
+    transport = { id: "", transporter: existing.transporter, truck: existing.truck };
+  }
   if (!OPERATIONS.includes(input.operation)) fail("Select the job work process.");
   if (!(input.wastage >= 0 && input.wastage <= 100)) fail("Enter an allowable wastage from 0 to 100%.");
   const output = context.outputs.find((o) => o.id === input.outputItem);
   if (!output) return fail("Select the expected semi-finished product.");
   if (!(input.expected > 0)) fail("Enter the expected output quantity.");
-  if (!input.lines.length) fail("Add at least one raw material.");
-  if (new Set(input.lines.map((l) => l.lotId)).size !== input.lines.length)
-    fail("Each stock batch can appear only once.");
+  // Only the raw materials of the indent's BOM can be issued; a blank quantity means "not issued".
+  const issued = input.lines.filter((l) => l.qty !== 0);
+  if (!issued.length) fail("Enter the issue quantity of at least one raw material.");
+  if (new Set(issued.map((l) => l.item)).size !== issued.length) fail("Each raw material can appear only once.");
   const { lots } = await loadLots((await scope(actor, DC.VIEW)).code);
-  const lines = input.lines.map((l, i) => {
-    const lot = lots.find((x) => x.id === l.lotId);
-    if (!lot) return fail(`Line ${i + 1}: select a raw material in stock.`);
-    if (!(l.qty > 0)) return fail(`${lot.name}: enter a quantity above zero.`);
-    if (l.qty > lot.available) return fail(`${lot.name}: only ${lot.available} ${lot.uom} is in stock.`);
-    return { lotId: lot.id, grnNo: lot.grnNo, item: lot.item, name: lot.name, uom: lot.uom, qty: l.qty };
+  const lines = issued.flatMap((l) => {
+    const material = materials.find((m) => m.item === l.item);
+    if (!material) return fail("Only raw materials of the Customer Indent's BOM can be issued.");
+    if (!(l.qty > 0)) return fail(`${material.name}: enter a quantity above zero.`);
+    if (l.qty > material.available)
+      return fail(`${material.name}: only ${material.available} ${material.uom} is in stock.`);
+    // The oldest stock batches go first.
+    const out: { lotId: string; grnNo: string; item: string; name: string; uom: string; qty: number }[] = [];
+    let left = roundQty(l.qty);
+    for (const lot of lots
+      .filter((x) => x.item === l.item && x.available > 0)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))) {
+      if (left <= 0) break;
+      const take = roundQty(Math.min(left, lot.available));
+      out.push({ lotId: lot.id, grnNo: lot.grnNo, item: lot.item, name: lot.name, uom: lot.uom, qty: take });
+      left = roundQty(left - take);
+    }
+    return out;
   });
 
   const now = new Date();
@@ -308,8 +382,9 @@ export async function saveContractorDc(actor: ActorContext, input: ContractorInp
     purpose: text(input.purpose),
     operation: input.operation,
     wastage: input.wastage,
-    transporter: text(input.transporter),
-    truck: text(input.truck),
+    transporterId: transport.id,
+    transporter: transport.transporter,
+    truck: transport.truck,
     remarks: text(input.remarks),
     instructions: text(input.instructions),
     lines,

@@ -1,8 +1,10 @@
 "use client";
 
+import { PencilIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Field, SelectBox } from "@/components/mfg/kit";
+import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { SearchSelect } from "@/features/masters/components/search-select";
@@ -22,6 +24,7 @@ export interface PackingInitial {
   gst: string;
   invoiceNo: string;
   invoiceDate: string;
+  transporterId: string;
   transporter: string;
   truck: string;
   driver: string;
@@ -39,6 +42,11 @@ export function PackingForm({ context, initial, today }: { context: PackingConte
     gst: initial?.gst ?? "",
     invoiceNo: initial?.invoiceNo ?? "",
     invoiceDate: initial?.invoiceDate ?? "",
+    // Lists saved before the master was linked are matched to it by transporter name and truck.
+    transporterId:
+      initial?.transporterId ||
+      context.transports.find((t) => t.transporter === initial?.transporter && t.truck === initial?.truck)?.id ||
+      "",
     transporter: initial?.transporter ?? "",
     truck: initial?.truck ?? "",
     driver: initial?.driver ?? "",
@@ -55,11 +63,25 @@ export function PackingForm({ context, initial, today }: { context: PackingConte
   const sum = (pick: (r: (typeof lines.rows)[number]) => number) =>
     lines.rows.reduce((total, r) => total + (Number.isFinite(pick(r)) ? pick(r) : 0), 0);
 
-  /** A transporter used before brings its truck and driver with it. */
-  function pickTransporter(name: string) {
-    const known = context.transports.find((t) => t.transporter === name);
-    set(known ?? { transporter: name });
+  /** The truck, driver and mobile number stay as in the Transporter Master until Edit is pressed. */
+  const [editingTransport, setEditingTransport] = useState(false);
+  const chosen = context.transports.find((t) => t.id === head.transporterId);
+  const transportChanged =
+    Boolean(chosen) && (head.truck !== chosen!.truck || head.driver !== chosen!.driver || head.mobile !== chosen!.mobile);
+  /** A transporter of the master brings its truck and driver details with it. */
+  function pickTransporter(id: string) {
+    const t = context.transports.find((x) => x.id === id);
+    setEditingTransport(false);
+    set(
+      t
+        ? { transporterId: t.id, transporter: t.transporter, truck: t.truck, driver: t.driver, mobile: t.mobile }
+        : { transporterId: "", transporter: "", truck: "", driver: "", mobile: "" },
+    );
   }
+  const transportLabel = (t: (typeof context.transports)[number]) =>
+    context.transports.filter((o) => o.transporter === t.transporter).length > 1
+      ? `${t.transporter} — ${t.truck}`
+      : t.transporter;
 
   const rowProblem = firstProblem(lines.rows, (r) =>
     !r.item
@@ -78,14 +100,14 @@ export function PackingForm({ context, initial, today }: { context: PackingConte
       ? "Choose the customer."
       : customer.warehouses.length && !warehouse
         ? "Choose the customer warehouse."
-        : !head.transporter.trim()
-          ? "Enter the transporter name."
+        : !chosen
+          ? "Select the transporter."
           : !head.truck.trim()
             ? "Enter the truck number."
             : !head.driver.trim()
               ? "Enter the driver's name."
-              : !/^\+?[0-9 -]{10,15}$/.test(head.mobile.trim())
-                ? "Enter a valid driver mobile number."
+              : !/^\d{10}$/.test(head.mobile.trim())
+                ? "Driver's Mobile No. must be exactly 10 digits."
                 : !lines.rows.length
                   ? "Add at least one product."
                   : rowProblem;
@@ -104,6 +126,21 @@ export function PackingForm({ context, initial, today }: { context: PackingConte
   const text = (key: keyof typeof head, label: string, required = false) => (
     <Field inline label={label} required={required}>
       <Input value={head[key]} onChange={(e) => set({ [key]: e.target.value })} />
+    </Field>
+  );
+
+  /** Truck, driver and mobile: read-only copies of the master until Edit is pressed. */
+  const transportField = (key: "truck" | "driver" | "mobile", label: string, maxLength: number) => (
+    <Field inline label={label} required>
+      <Input
+        aria-label={label}
+        value={head[key]}
+        maxLength={maxLength}
+        readOnly={!editingTransport}
+        disabled={!editingTransport}
+        inputMode={key === "mobile" ? "numeric" : undefined}
+        onChange={(e) => set({ [key]: key === "mobile" ? e.target.value.replace(/\D/g, "") : e.target.value })}
+      />
     </Field>
   );
 
@@ -167,20 +204,45 @@ export function PackingForm({ context, initial, today }: { context: PackingConte
           </Field>
         </FieldGrid>
       </FormCard>
-      <FormCard title="Transportation information">
+      <FormCard
+        title="Transportation information"
+        right={
+          <Button
+            variant={editingTransport ? "secondary" : "ghost"}
+            size="icon"
+            className="size-8"
+            disabled={!chosen}
+            aria-label="Edit transportation details"
+            aria-pressed={editingTransport}
+            title={editingTransport ? "Stop editing" : "Edit transportation details"}
+            onClick={() => setEditingTransport((v) => !v)}
+          >
+            <PencilIcon className="size-4" aria-hidden="true" />
+          </Button>
+        }
+      >
         <FieldGrid>
           <Field inline label="Transporter Name" required>
-            <Input list="dc-transporters" value={head.transporter} onChange={(e) => pickTransporter(e.target.value)} />
+            <SelectBox aria-label="Transporter Name" value={head.transporterId} onChange={(e) => pickTransporter(e.target.value)}>
+              <option value="">Select transporter</option>
+              {context.transports
+                .filter((t) => t.active || t.id === head.transporterId)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {transportLabel(t)}
+                  </option>
+                ))}
+            </SelectBox>
           </Field>
-          {text("truck", "Truck No.", true)}
-          {text("driver", "Driver's Name", true)}
-          {text("mobile", "Driver's Mobile No.", true)}
+          {transportField("truck", "Truck No.", 80)}
+          {transportField("driver", "Driver's Name", 120)}
+          {transportField("mobile", "Driver's Mobile No.", 10)}
         </FieldGrid>
-        <datalist id="dc-transporters">
-          {context.transports.map((t) => (
-            <option key={t.transporter} value={t.transporter} />
-          ))}
-        </datalist>
+        {transportChanged ? (
+          <p className="text-muted-foreground text-xs">
+            The changed details are saved to the Transporter Master when this Packing List is saved.
+          </p>
+        ) : null}
       </FormCard>
       <FormCard title="Product packing details" right={<AddButton label="Add Row" disabled={Boolean(rowProblem)} onClick={() => lines.add(blank)} />}>
         <LineHint rows={lines.rows.length} problem={rowProblem} />

@@ -378,6 +378,8 @@ export interface PackingListDoc extends Omit<ChallanBase, "createdByName"> {
   indentNo: string;
   invoiceNo: string;
   invoiceDate: string;
+  /** Transporter Master code; absent on lists made before the master was linked. */
+  transporterId?: string;
   transporter: string;
   truck: string;
   driver: string;
@@ -447,6 +449,8 @@ export interface ContractorDcDoc extends ChallanBase {
   purpose: string;
   operation: string;
   wastage: number;
+  /** Transporter Master code; absent when none was chosen or on older challans. */
+  transporterId?: string;
   transporter: string;
   truck: string;
   remarks: string;

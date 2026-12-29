@@ -210,6 +210,19 @@ describe("delivery challan flow", () => {
     customerId = customer.id;
     product = context.products[0]!.id;
 
+    const { saveMasterAction } = await import("@/features/masters/actions");
+    expect(
+      errorOf(
+        await saveMasterAction({
+          slug: "transporters",
+          id: null,
+          active: true,
+          values: { name: "Sri Balaji Transport", truckNo: "TN 31 AB 2045", driverName: "Driver", driverMobile: "9000000001" },
+        }),
+      ),
+    ).toBeNull();
+    const transporterId = (await sales.getPackingContext(actor)).transports.find((t) => t.transporter === "Sri Balaji Transport")!.id;
+
     const saved = await actions.savePackingListAction({
       publicId: null,
       version: null,
@@ -220,7 +233,8 @@ describe("delivery challan flow", () => {
       gst: "",
       invoiceNo: "INV-9",
       invoiceDate: today,
-      transporter: "Sri Balaji Transport",
+      transporterId,
+      transporter: "",
       truck: "TN 31 AB 2045",
       driver: "Driver",
       mobile: "9000000001",
@@ -297,30 +311,77 @@ describe("delivery challan flow", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+    // A submitted indent for the semi-finished product, whose BOM has the received material as a raw material.
+    const lot = (await loadLots(branch.code)).lots[0]!;
+    const database = await db();
+    await database.master("items").updateOne({ id: lot.item, branch: branch.code }, { $set: { type: "Raw Material" } });
+    await database.master("boms").insertOne({
+      id: "BOM9999",
+      type: "Semi-Finished Goods",
+      parent: "ITM9999",
+      qty: "1",
+      lines: [{ item: lot.item, qty: "1" }],
+      branch: branch.code,
+      active: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as never);
+    await database.customerIndents.insertOne({
+      publicId: "ci_rdc_test",
+      no: "HO-CI-26-99999",
+      branchCode: branch.code,
+      year: "26",
+      seq: 99999,
+      date: today,
+      customer: "",
+      month: today.slice(0, 7),
+      status: "Submitted",
+      remarks: "",
+      rows: [{ sku: "ITM9999", past: 0, firm: 0, f1: 0, f2: 0, w: [] }],
+      createdBy: "",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      submittedAt: new Date(),
+    } as never);
     const context = await contractor.getContractorContext(actor);
-    const lot = context.lots[0]!;
-    const rdc = await actions.saveContractorDcAction({
+    const master = context.transports[0]!;
+    // Choosing the indent brings the raw materials of its BOM, with their stock.
+    expect(context.indentMaterials["HO-CI-26-99999"]).toEqual([
+      { item: lot.item, name: lot.name, uom: lot.uom, available: lot.available, decimals: lot.decimals },
+    ]);
+    const rdcInput = {
       publicId: null,
       version: null,
       date: today,
       dueDate: today,
       contractorId: context.contractors[0]!.id,
-      indentNo: "",
+      indentNo: "HO-CI-26-99999",
       workOrder: "",
       purpose: "Job work",
       operation: "Moulding",
       wastage: 0,
-      transporter: "",
-      truck: "",
+      transporterId: master.id,
+      transporter: "Typed By Hand",
+      truck: "Typed Truck",
       remarks: "",
       instructions: "",
-      lines: [{ lotId: lot.id, qty: 2 }],
+      lines: [{ item: lot.item, qty: 2 }],
       outputItem: "ITM9999",
       expected: 10,
       dispatch: true,
-    });
+    };
+    // The transporter is optional but must come from the Transporter Master.
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, transporterId: "TRN9999" }))).toMatch(/Transporter Master/);
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, indentNo: "" }))).toMatch(/Customer Indent/);
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, lines: [{ item: "ITM0001", qty: 1 }] }))).toMatch(/BOM/);
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, lines: [{ item: lot.item, qty: 0 }] }))).toMatch(/at least one raw material/);
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, lines: [{ item: lot.item, qty: lot.available + 1 }] }))).toMatch(/in stock/);
+    const rdc = await actions.saveContractorDcAction(rdcInput);
     expect(errorOf(rdc)).toBeNull();
     if (!rdc.success) return;
+    // Name and truck come from the master, not from what was typed.
+    const saved = await contractor.findContractorDc(actor, rdc.data.publicId);
+    expect(saved).toMatchObject({ transporterId: master.id, transporter: master.transporter, truck: master.truck });
     expect((await loadLots(branch.code)).lots[0]!.available).toBe(0);
 
     const inward = {
@@ -352,5 +413,48 @@ describe("delivery challan flow", () => {
     expect(register.transactions.map((t) => t.type)).toEqual(
       expect.arrayContaining(["Purchase Return", "Contractor Issue", "Contractor Return"]),
     );
+  });
+  it("takes the transporter from the Transporter Master and writes changed transport details back to it", async () => {
+    const actor = await actorNow();
+    const actions = await import("@/features/delivery-challan/actions");
+    const sales = await import("@/server/services/delivery/sales");
+    const { listMaster } = await import("@/server/services/masters");
+    const customer = (await sales.getPackingContext(actor)).customers[0]!;
+    const master = (await sales.getPackingContext(actor)).transports.find((t) => t.transporter === "Sri Balaji Transport")!;
+    const base = {
+      publicId: null,
+      version: null,
+      date: today,
+      customerId: customer.id,
+      warehouse: customer.warehouses[0]?.name ?? "",
+      indentNo: "",
+      gst: "",
+      invoiceNo: "",
+      invoiceDate: "",
+      transporterId: master.id,
+      transporter: "Typed By Hand",
+      truck: master.truck,
+      driver: master.driver,
+      mobile: master.mobile,
+      rows: [{ item: product, batch: "B9", boxes: 1, unitsPerBox: 10 }],
+    };
+    expect(errorOf(await actions.savePackingListAction({ ...base, transporterId: "" }))).toMatch(/Transporter Master/);
+    expect(errorOf(await actions.savePackingListAction({ ...base, transporterId: "TRN9999" }))).toMatch(/Transporter Master/);
+    expect(errorOf(await actions.savePackingListAction({ ...base, mobile: "12345" }))).toMatch(/exactly 10 digits/);
+
+    // Unchanged details leave the master alone, and the name always comes from the master.
+    const first = await actions.savePackingListAction(base);
+    expect(errorOf(first)).toBeNull();
+    const row = async () => (await listMaster("transporters", "HO")).find((t) => t.id === master.id)!;
+    expect(await row()).toMatchObject({ name: "Sri Balaji Transport", truckNo: master.truck, driverName: master.driver });
+    if (!first.success) return;
+    expect((await sales.findPackingList(actor, first.data.publicId)).transporter).toBe("Sri Balaji Transport");
+
+    // Changed details are saved to the master and offered the next time the transporter is chosen.
+    const second = await actions.savePackingListAction({ ...base, truck: "TN 99 ZZ 0001", driver: "New Driver", mobile: "9111111111" });
+    expect(errorOf(second)).toBeNull();
+    expect(await row()).toMatchObject({ truckNo: "TN 99 ZZ 0001", driverName: "New Driver", driverMobile: "9111111111" });
+    const again = (await sales.getPackingContext(actor)).transports.find((t) => t.id === master.id)!;
+    expect(again).toMatchObject({ truck: "TN 99 ZZ 0001", driver: "New Driver", mobile: "9111111111" });
   });
 });
