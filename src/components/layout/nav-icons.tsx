@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRightIcon,
   ActivityIcon,
   AlertTriangleIcon,
   ArrowRightLeftIcon,
@@ -78,6 +79,11 @@ export const NAV_ICONS: Readonly<Record<NavIconName, LucideIcon>> = {
   reengineering: FlaskConicalIcon,
   purchase: ShoppingCartIcon,
   stock: WarehouseIcon,
+  delivery: TruckIcon,
+  "purchase-return": Undo2Icon,
+  returnable: ArrowLeftRightIcon,
+  inward: PackageCheckIcon,
+  packing: PackageIcon,
   masters: DatabaseIcon,
   customers: ContactRoundIcon,
   products: PackageIcon,

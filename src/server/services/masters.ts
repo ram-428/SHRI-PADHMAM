@@ -553,7 +553,8 @@ async function validateItem(id: string, vals: Record<string, unknown>, branch: s
       );
   }
   // MRP applies to finished goods only. SAP FER Code is kept for every category.
-  if (!isFinishedGoods(vals.type)) vals.mrp = "";
+  if (!isFinishedGoods(vals.type)) vals.mrp = vals.unitsPerCase = "";
+  if (vals.unitsPerCase && !(Number(vals.unitsPerCase) > 0)) fail("Units per Box must be above zero.");
   if (vals.fer && items.some((x) => x.id !== id && x.fer === vals.fer))
     fail("SAP FER Code already exists.");
   // An item with characteristics must stay in a category that carries specifications.

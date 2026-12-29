@@ -40,7 +40,7 @@ export function stockRights(actor: ActorContext): StockRights {
 }
 
 /** Accepted lots of the branch with what has been issued out of each. */
-async function loadLots(branchCode: string) {
+export async function loadLots(branchCode: string) {
   const col = await db();
   const [inspections, issues, decimals] = await Promise.all([
     col.grnQc.find({ branchCode, "lines.accepted": { $gt: 0 } }).toArray(),
@@ -115,18 +115,19 @@ export async function getStockRegister(actor: ActorContext): Promise<StockRegist
     transactions.push({
       id: `out:${i.publicId}`,
       date: i.date,
-      type: "Material Issue",
+      type: i.source ?? "Material Issue",
       item: i.item,
       name: i.name,
       uom: i.uom,
       batch: i.batch,
       grnNo: i.grnNo,
       ref: i.ref,
-      qtyIn: 0,
-      qtyOut: i.qty,
-      value: i.value,
+      // Material coming back from a contractor is held as a negative issue of the same lot.
+      qtyIn: Math.max(0, -i.qty),
+      qtyOut: Math.max(0, i.qty),
+      value: Math.abs(i.value),
     });
-  transactions.sort((a, b) => b.date.localeCompare(a.date) || (a.type === b.type ? b.id.localeCompare(a.id) : a.type === "Material Issue" ? -1 : 1));
+  transactions.sort((a, b) => b.date.localeCompare(a.date) || (a.type === b.type ? b.id.localeCompare(a.id) : a.type === "GRN QC" ? 1 : -1));
 
   return {
     statement: [...byItem.values()].sort((a, b) => a.name.localeCompare(b.name)),
@@ -221,4 +222,78 @@ export async function recordMaterialIssue(
   await audit(actor, "CREATE", "Stock Issue", publicId, `Issued ${input.qty} ${lot.uom} of ${lot.name} (${lot.grnNo})`);
   const saved = await col.stockIssues.findOne({ publicId });
   return { no: saved?.no ?? "" };
+}
+
+/**
+ * Stock movements made by the delivery challans, lot by lot: a positive quantity goes out of the
+ * lot, a negative one comes back into it. All are checked first; none is kept if a lot runs short.
+ */
+export async function postStockMoves(
+  actor: ActorContext,
+  source: StockTransaction["type"],
+  ref: string,
+  date: string,
+  moves: readonly { lotId: string; qty: number }[],
+): Promise<void> {
+  if (!moves.length) return;
+  const branch = await getSelectedBranch(actor);
+  const col = await db();
+  const { lots } = await loadLots(branch.code);
+  const { numberingYear: year } = await getMasterContext(actor);
+  const made: string[] = [];
+  try {
+    for (const move of moves) {
+      const lot = lots.find((l) => l.id === move.lotId);
+      if (!lot) return fail("A stock batch of this challan no longer exists.");
+      if (move.qty > 0 && date < lot.date)
+        fail(`${lot.name} was released to stock after the challan date.`);
+      if (move.qty > lot.available) fail(`Only ${lot.available} ${lot.uom} of ${lot.name} is in stock.`);
+      const [grnPublicId, poLine] = [lot.id.split(":")[0]!, Number(lot.id.split(":")[1])];
+      const value =
+        move.qty > 0
+          ? issueValue(lot, lot.available, lot.availableValue, move.qty)
+          : -round2((lot.value * -move.qty) / lot.accepted);
+      const publicId = newPublicId("iss");
+      for (let attempt = 0; ; attempt += 1) {
+        const [last] = await col.stockIssues.find({ branchCode: branch.code, year }).sort({ seq: -1 }).limit(1).toArray();
+        const seq = (last?.seq ?? 0) + 1;
+        try {
+          await col.stockIssues.insertOne({
+            publicId,
+            no: `${branch.code}-ISS-${year}-${String(seq).padStart(5, "0")}`,
+            branchCode: branch.code,
+            year,
+            seq,
+            source,
+            grnPublicId,
+            grnNo: lot.grnNo,
+            poLine,
+            item: lot.item,
+            name: lot.name,
+            uom: lot.uom,
+            batch: lot.batch,
+            date,
+            qty: move.qty,
+            value,
+            ref,
+            createdBy: actor.user.publicId,
+            createdByName: `${actor.user.firstName} ${actor.user.lastName}`.trim(),
+            createdAt: new Date(),
+          });
+          break;
+        } catch (error) {
+          if ((error as { code?: number }).code === 11000 && attempt < 4) continue;
+          throw error;
+        }
+      }
+      made.push(publicId);
+    }
+    // Someone else may have taken from the same lot meanwhile.
+    const after = (await loadLots(branch.code)).lots;
+    if (moves.some((m) => (after.find((l) => l.id === m.lotId)?.available ?? -1) < 0))
+      fail("The stock changed while you were saving. Check the available quantity and try again.");
+  } catch (error) {
+    await col.stockIssues.deleteMany({ publicId: { $in: made } });
+    throw error;
+  }
 }

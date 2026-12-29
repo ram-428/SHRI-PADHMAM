@@ -1,5 +1,6 @@
 import { PERMISSIONS, masterPermission, type PermissionKey } from "@/constants/permissions";
 import { ROUTES } from "@/constants/routes";
+import { SECTION_TITLES, sectionHref } from "@/features/delivery-challan/definitions";
 import { MENUS, erpHref, screensFor } from "@/features/erp";
 import { MASTER_DEFS, MASTER_GROUPS, masterHref } from "@/features/masters/definitions";
 
@@ -22,6 +23,11 @@ export type NavIconName =
   | "reengineering"
   | "purchase"
   | "stock"
+  | "delivery"
+  | "purchase-return"
+  | "returnable"
+  | "inward"
+  | "packing"
   | "masters"
   | "customers"
   | "products"
@@ -158,7 +164,30 @@ const PURCHASE_GROUP: NavGroup = {
   ],
 };
 
-// Masters first, then Customer Indent and Purchase, then the remaining ERP menus.
+const DELIVERY_CHALLAN_GROUP: NavGroup = {
+  kind: "group",
+  id: "delivery-challan",
+  label: "Delivery Challan",
+  icon: "delivery",
+  children: (
+    [
+      ["sales", "delivery", PERMISSIONS.SALES_DC.VIEW],
+      ["purchase-returns", "purchase-return", PERMISSIONS.PURCHASE_RETURN.VIEW],
+      ["returnable", "returnable", PERMISSIONS.CONTRACTOR_DC.VIEW],
+      ["inward", "inward", PERMISSIONS.CONTRACTOR_INWARD.VIEW],
+      ["packing-lists", "packing", PERMISSIONS.PACKING_LIST.VIEW],
+      ["customer-po", "audit-logs", PERMISSIONS.CUSTOMER_PO.VIEW],
+    ] as const
+  ).map(([section, icon, permission]) => ({
+    kind: "link",
+    label: SECTION_TITLES[section],
+    href: sectionHref(section),
+    icon,
+    permission,
+  })),
+};
+
+// Masters first, then Customer Indent, Purchase and Delivery Challan, then the remaining ERP menus.
 const [MASTERS_GROUP, ...OTHER_ERP_GROUPS] = ERP_GROUPS;
 
 export const NAVIGATION: readonly NavItem[] = [
@@ -172,6 +201,7 @@ export const NAVIGATION: readonly NavItem[] = [
   ...(MASTERS_GROUP ? [MASTERS_GROUP] : []),
   CUSTOMER_INDENT_GROUP,
   PURCHASE_GROUP,
+  DELIVERY_CHALLAN_GROUP,
   ...OTHER_ERP_GROUPS,
   {
     kind: "group",

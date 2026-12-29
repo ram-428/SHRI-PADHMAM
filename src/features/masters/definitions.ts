@@ -263,6 +263,7 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
       f("uom", "UOM", "symbols", true),
       f("fer", "SAP FER Code"),
       f("mrp", "MRP", "number"),
+      f("unitsPerCase", "Units per Box", "number"),
     ],
     cols: ["id", "name", "type", "family", "uom", "fer"],
     note: "One master maintains all materials, semi-finished goods and finished products. SAP FER Code is entered on every item. MRP applies to finished goods only. No conversion-factor fields. Characteristics and their Standards are maintained in Item Characteristics Mapping.",
