@@ -118,7 +118,7 @@ export async function customerPoView(actor: ActorContext, publicId: string): Pro
         rows: d.items.map((i) => [i.name, i.uom, money(i.rate)]),
       },
     ],
-    notes: ["These rates apply until a newer effective date is saved for the same customer and product."],
+    notes: [],
     actions: hasPermission(actor, P.CREATE) ? ["revise"] : [],
   };
 }
