@@ -170,16 +170,14 @@ export function GoodsReceiptView({
             { label: "Handling Charge (INR)", value: grn.handling ? grnAmount(grn.handling) : "", icon: WalletIcon },
             { label: "LR No.", value: grn.lrNo, icon: HashIcon },
             { label: "LR Date", value: poDate(grn.lrDate), icon: CalendarIcon },
-            { label: "LR Details", value: grn.lrDetails, icon: FileTextIcon, fullWidth: true },
+            { label: "LR Details", value: grn.lrDetails, icon: FileTextIcon },
+            { label: "Purchase Type", value: grn.purchaseType, icon: FileTextIcon },
           ]}
         />
       </Card>
 
       <Card className="space-y-3 p-4 sm:p-5">
         <h2 className="text-sm font-semibold">Material Landed Cost Breakdown (INR)</h2>
-        <p className="text-muted-foreground text-xs">
-          Purchase type: <b>{grn.purchaseType}</b>. GST is recorded separately and is not part of the landed cost.
-        </p>
         <MiniTable
           head={[
             { label: "Item / Schedule" },
