@@ -449,6 +449,8 @@ export interface ContractorDcDoc extends ChallanBase {
   purpose: string;
   operation: string;
   wastage: number;
+  /** Transporter Master code; absent when none was chosen or on older challans. */
+  transporterId?: string;
   transporter: string;
   truck: string;
   remarks: string;

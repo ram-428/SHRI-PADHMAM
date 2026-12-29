@@ -318,6 +318,7 @@ export interface ContractorContext {
   lots: LotOption[];
   outputs: ProductOption[];
   indents: string[];
+  transports: TransportOption[];
 }
 
 export interface ContractorInput {
@@ -331,6 +332,8 @@ export interface ContractorInput {
   purpose: string;
   operation: string;
   wastage: number;
+  /** Transporter Master code; blank for no transporter. */
+  transporterId: string;
   transporter: string;
   truck: string;
   remarks: string;

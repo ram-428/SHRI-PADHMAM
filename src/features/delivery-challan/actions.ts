@@ -96,6 +96,7 @@ const contractorSchema = z.object({
   purpose: short,
   operation: short,
   wastage: num,
+  transporterId: id,
   transporter: short,
   truck: short,
   remarks: long,

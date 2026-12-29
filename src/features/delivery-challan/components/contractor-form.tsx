@@ -25,6 +25,11 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
     purpose: initial?.purpose ?? "External job work",
     operation: initial?.operation ?? "",
     wastage: initial ? String(initial.wastage) : "",
+    // Challans saved before the master was linked are matched to it by transporter name and truck.
+    transporterId:
+      initial?.transporterId ||
+      context.transports.find((t) => t.transporter === initial?.transporter && t.truck === initial?.truck)?.id ||
+      "",
     transporter: initial?.transporter ?? "",
     truck: initial?.truck ?? "",
     remarks: initial?.remarks ?? "",
@@ -37,6 +42,22 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
   const lines = useRows(initial?.lines.map((l) => ({ lotId: l.lotId, qty: String(l.qty) })) ?? [blank]);
   const contractor = context.contractors.find((c) => c.id === head.contractorId);
   const output = context.outputs.find((o) => o.id === head.outputItem);
+
+  /** Choosing a transporter brings its truck number; changing it changes the truck. */
+  function pickTransporter(id: string) {
+    const t = context.transports.find((x) => x.id === id);
+    set(
+      t
+        ? { transporterId: t.id, transporter: t.transporter, truck: t.truck }
+        : { transporterId: "", transporter: "", truck: "" },
+    );
+  }
+  const transportLabel = (t: (typeof context.transports)[number]) =>
+    context.transports.filter((o) => o.transporter === t.transporter).length > 1
+      ? `${t.transporter} — ${t.truck}`
+      : t.transporter;
+  // A saved challan whose transporter is not in the master still shows what it was saved with.
+  const legacyTransport = !head.transporterId && head.transporter.trim();
 
   const rowProblem = firstProblem(lines.rows, (r) => {
     const lot = context.lots.find((l) => l.id === r.lotId);
@@ -138,8 +159,26 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
           </Field>
           {text("workOrder", "Work Order")}
           {text("purpose", "Purpose", true)}
-          {text("transporter", "Transporter Name")}
-          {text("truck", "Truck No.")}
+          <Field inline label="Transporter Name">
+            <SelectBox
+              aria-label="Transporter Name"
+              value={head.transporterId || (legacyTransport ? "__saved" : "")}
+              onChange={(e) => e.target.value !== "__saved" && pickTransporter(e.target.value)}
+            >
+              <option value="">Select transporter</option>
+              {legacyTransport ? <option value="__saved">{head.transporter}</option> : null}
+              {context.transports
+                .filter((t) => t.active || t.id === head.transporterId)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {transportLabel(t)}
+                  </option>
+                ))}
+            </SelectBox>
+          </Field>
+          <Field inline label="Truck No.">
+            <Input aria-label="Truck No." value={head.truck} readOnly disabled />
+          </Field>
         </FieldGrid>
       </FormCard>
       <FormCard title="Raw material dispatch" right={<AddButton label="Add Raw Material" disabled={Boolean(rowProblem)} onClick={() => lines.add(blank)} />}>

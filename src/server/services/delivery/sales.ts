@@ -28,7 +28,6 @@ import { audit } from "../../audit";
 import { newPublicId } from "../../crypto";
 import { db } from "../../db";
 import type { PackingListDoc, SalesDcDoc } from "../../models";
-import { listMaster } from "../masters";
 import { rateRevisions } from "./customer-po";
 import {
   STALE,
@@ -42,6 +41,7 @@ import {
   submittedIndents,
   text,
   todayIso,
+  transportOptions,
   validDate,
 } from "./shared";
 
@@ -82,20 +82,10 @@ export async function getPackingContext(actor: ActorContext): Promise<PackingCon
     customerOptions(branch.code),
     finishedProducts(branch.code),
     submittedIndents(branch.code),
-    listMaster("transporters", branch.code),
+    transportOptions(branch.code),
   ]);
   // The Transporter Master is the one source of transporters, trucks and drivers.
-  const transports = transporters
-    .map((t) => ({
-      id: t.id,
-      active: t.active !== false,
-      transporter: text(t.name),
-      truck: text(t.truckNo),
-      driver: text(t.driverName),
-      mobile: text(t.driverMobile),
-    }))
-    .sort((a, b) => a.transporter.localeCompare(b.transporter) || a.truck.localeCompare(b.truck));
-  return { customers, products, indents, transports };
+  return { customers, products, indents, transports: transporters };
 }
 
 export async function findPackingList(actor: ActorContext, publicId: string) {

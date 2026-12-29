@@ -43,6 +43,7 @@ import {
   submittedIndents,
   text,
   todayIso,
+  transportOptions,
   validDate,
 } from "./shared";
 
@@ -108,11 +109,12 @@ async function inwardsOf(dcPublicId: string) {
 
 export async function getContractorContext(actor: ActorContext): Promise<ContractorContext> {
   const branch = await scope(actor, DC.VIEW);
-  const [suppliers, { lots }, outputs, indents] = await Promise.all([
+  const [suppliers, { lots }, outputs, indents, transports] = await Promise.all([
     listMaster("suppliers", branch.code),
     loadLots(branch.code),
     semiFinishedProducts(branch.code),
     submittedIndents(branch.code),
+    transportOptions(branch.code),
   ]);
   return {
     contractors: suppliers
@@ -139,6 +141,7 @@ export async function getContractorContext(actor: ActorContext): Promise<Contrac
       })),
     outputs,
     indents: indents.map((i) => i.no),
+    transports,
   };
 }
 
@@ -279,6 +282,17 @@ export async function saveContractorDc(actor: ActorContext, input: ContractorInp
   if (!contractor) return fail("Select an active contractor.");
   if (input.indentNo && !context.indents.includes(input.indentNo)) fail("Select a submitted indent.");
   if (!text(input.purpose)) fail("Enter the purpose.");
+  // The transporter is optional; when chosen, its name and truck come from the Transporter Master.
+  let transport = { id: "", transporter: "", truck: "" };
+  if (text(input.transporterId)) {
+    const t = context.transports.find((x) => x.id === text(input.transporterId));
+    if (!t) return fail("Select the transporter from the Transporter Master.");
+    if (!t.active && existing?.transporterId !== t.id) fail("This transporter is inactive. Select another transporter.");
+    transport = { id: t.id, transporter: t.transporter, truck: t.truck };
+  } else if (existing && text(input.transporter) === existing.transporter && text(input.truck) === existing.truck) {
+    // A draft made before the master was linked keeps the transporter it was saved with.
+    transport = { id: "", transporter: existing.transporter, truck: existing.truck };
+  }
   if (!OPERATIONS.includes(input.operation)) fail("Select the job work process.");
   if (!(input.wastage >= 0 && input.wastage <= 100)) fail("Enter an allowable wastage from 0 to 100%.");
   const output = context.outputs.find((o) => o.id === input.outputItem);
@@ -308,8 +322,9 @@ export async function saveContractorDc(actor: ActorContext, input: ContractorInp
     purpose: text(input.purpose),
     operation: input.operation,
     wastage: input.wastage,
-    transporter: text(input.transporter),
-    truck: text(input.truck),
+    transporterId: transport.id,
+    transporter: transport.transporter,
+    truck: transport.truck,
     remarks: text(input.remarks),
     instructions: text(input.instructions),
     lines,

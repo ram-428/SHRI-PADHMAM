@@ -313,7 +313,8 @@ describe("delivery challan flow", () => {
     });
     const context = await contractor.getContractorContext(actor);
     const lot = context.lots[0]!;
-    const rdc = await actions.saveContractorDcAction({
+    const master = context.transports[0]!;
+    const rdcInput = {
       publicId: null,
       version: null,
       date: today,
@@ -324,17 +325,24 @@ describe("delivery challan flow", () => {
       purpose: "Job work",
       operation: "Moulding",
       wastage: 0,
-      transporter: "",
-      truck: "",
+      transporterId: master.id,
+      transporter: "Typed By Hand",
+      truck: "Typed Truck",
       remarks: "",
       instructions: "",
       lines: [{ lotId: lot.id, qty: 2 }],
       outputItem: "ITM9999",
       expected: 10,
       dispatch: true,
-    });
+    };
+    // The transporter is optional but must come from the Transporter Master.
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, transporterId: "TRN9999" }))).toMatch(/Transporter Master/);
+    const rdc = await actions.saveContractorDcAction(rdcInput);
     expect(errorOf(rdc)).toBeNull();
     if (!rdc.success) return;
+    // Name and truck come from the master, not from what was typed.
+    const saved = await contractor.findContractorDc(actor, rdc.data.publicId);
+    expect(saved).toMatchObject({ transporterId: master.id, transporter: master.transporter, truck: master.truck });
     expect((await loadLots(branch.code)).lots[0]!.available).toBe(0);
 
     const inward = {

@@ -166,6 +166,7 @@ async function form(section: Section, actor: ActorContext, id: string, dcId: str
               purpose: d.purpose,
               operation: d.operation,
               wastage: d.wastage,
+              transporterId: d.transporterId ?? "",
               transporter: d.transporter,
               truck: d.truck,
               remarks: d.remarks,

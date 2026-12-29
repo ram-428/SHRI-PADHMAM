@@ -2,7 +2,7 @@ import type { Collection, Filter } from "mongodb";
 
 import type { PermissionKey } from "@/constants/permissions";
 import { DATE_PATTERN } from "@/features/customer-indent/definitions";
-import type { CustomerOption, ProductOption } from "@/features/delivery-challan/definitions";
+import type { CustomerOption, ProductOption, TransportOption } from "@/features/delivery-challan/definitions";
 import { isFinishedGoods, type MasterRecord, type WarehouseRow } from "@/features/masters/definitions";
 import { assertPermission } from "@/lib/authorization";
 import { ValidationError } from "@/lib/errors";
@@ -32,6 +32,20 @@ export const validDate = (v: string) =>
 
 export const actorName = (actor: ActorContext) =>
   `${actor.user.firstName} ${actor.user.lastName}`.trim();
+
+/** The Transporter Master as the challan forms offer it: one entry per transporter and truck. */
+export async function transportOptions(branchCode: string): Promise<TransportOption[]> {
+  return (await listMaster("transporters", branchCode))
+    .map((t) => ({
+      id: t.id,
+      active: t.active !== false,
+      transporter: text(t.name),
+      truck: text(t.truckNo),
+      driver: text(t.driverName),
+      mobile: text(t.driverMobile),
+    }))
+    .sort((a, b) => a.transporter.localeCompare(b.transporter) || a.truck.localeCompare(b.truck));
+}
 
 /** Checks the permission and returns the branch every record belongs to. */
 export async function scope(actor: ActorContext, permission: PermissionKey) {
