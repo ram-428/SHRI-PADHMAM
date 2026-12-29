@@ -20,6 +20,7 @@ export const MASTER_SLUGS = [
   "boms",
   "equipment-categories",
   "machines",
+  "transporters",
 ] as const;
 
 export type MasterSlug = (typeof MASTER_SLUGS)[number];
@@ -233,6 +234,19 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     cols: ["id", "name", "primaryName", "paymentType"],
     note: "Supplier contact details and payment terms are maintained here. Corporate Address and Factory Address are recorded separately using the Indian address format. Terms and Conditions start with the standard wording and are printed on this supplier's purchase orders, with the payment line taken from Payment Terms.",
   },
+  transporters: {
+    slug: "transporters",
+    title: "Transporter Master",
+    prefix: "TRN",
+    fields: [
+      f("name", "Transporter Name", "text", true),
+      f("truckNo", "Truck No.", "text", true),
+      f("driverName", "Driver Name", "text", true),
+      f("driverMobile", "Driver Mobile No.", "mobile10", true),
+    ],
+    cols: ["id", "name", "truckNo", "driverName", "driverMobile"],
+    note: "Transporters with their truck and driver details. The driver mobile number must be 10 digits. New records are Active by default.",
+  },
   "item-categories": {
     slug: "item-categories",
     title: "Item Category Master",
@@ -362,7 +376,7 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
 /** Masters menu, grouped as in the prototype. */
 export const MASTER_GROUPS: readonly (readonly [string, readonly MasterSlug[]])[] = [
   ["Organization & General", ["branches", "number-settings", "uoms"]],
-  ["Business Partner", ["customers", "suppliers", "supplier-maps"]],
+  ["Business Partner", ["customers", "suppliers", "supplier-maps", "transporters"]],
   [
     "Item & Product",
     [

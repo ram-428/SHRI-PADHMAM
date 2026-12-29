@@ -186,6 +186,7 @@ const MASTER_ICONS: Readonly<Record<string, LucideIcon>> = {
   boms: LayersIcon,
   "equipment-categories": WrenchIcon,
   machines: CogIcon,
+  transporters: TruckIcon,
 };
 
 const SECTION_ICONS: Readonly<Record<string, LucideIcon>> = {

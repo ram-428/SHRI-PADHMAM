@@ -497,6 +497,14 @@ async function validateBySlug(
         fail("A warehouse name can be used only once per customer.");
       return { warehouses };
     }
+    case "transporters": {
+      checkFields(slug, vals);
+      const same = (await all(slug, branch)).some(
+        (r) => r.id !== id && lower(r.name) === lower(vals.name) && lower(r.truckNo) === lower(vals.truckNo),
+      );
+      if (same) fail("This Transporter and Truck No. already exist.");
+      return {};
+    }
     case "supplier-maps":
       return validateSupplierMap(actor, branch, id, vals, input, existing);
     case "boms":
