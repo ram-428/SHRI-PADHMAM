@@ -21,6 +21,7 @@ import { FormSection } from "@/components/forms/form-section";
 import { ViewFields } from "@/components/forms/view-fields";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import {
@@ -52,6 +53,7 @@ const EMPTY_VALUES: CreateUserInput = {
   phone: "",
   joinDate: "",
   branchPublicId: "",
+  extraBranchPublicIds: [],
   rolePublicId: "",
 };
 
@@ -67,6 +69,7 @@ function valuesFromDetail(detail: UserDetail): CreateUserInput {
     phone: detail.phone ?? "",
     joinDate: detail.joinDate ? detail.joinDate.slice(0, 10) : "",
     branchPublicId: detail.branch.publicId.trim(),
+    extraBranchPublicIds: detail.branches.map((b) => b.publicId).filter((id) => id !== detail.branch.publicId),
     rolePublicId: detail.role.publicId.trim(),
   };
 }
@@ -82,6 +85,8 @@ interface UserFormDialogProps {
   roles: readonly UserRoleOption[];
   /** Prefills Branch on Add user from the current workspace. */
   defaultBranchPublicId?: string;
+  /** Only the offered branches can be ticked or unticked; the user's other branches stay as they are. */
+  lockOtherBranches?: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: (message: string, credentials?: CreatedUserCredentials) => void;
 }
@@ -100,6 +105,7 @@ export function UserFormDialog({
   branches,
   roles,
   defaultBranchPublicId = "",
+  lockOtherBranches = false,
   onOpenChange,
   onSuccess,
 }: UserFormDialogProps) {
@@ -117,16 +123,19 @@ export function UserFormDialog({
   }, [mode, detail, defaultBranchPublicId]);
 
   const branchOptions = useMemo(() => {
-    const options = [...branches];
-    if (detail && !options.some((branch) => branch.publicId === detail.branch.publicId)) {
+    const options = branches.map((b) => ({ ...b, locked: false }));
+    // Branches the user already has that are not on offer (inactive, or not the header branch).
+    for (const b of detail?.branches ?? []) {
+      if (options.some((o) => o.publicId === b.publicId)) continue;
       options.push({
-        publicId: detail.branch.publicId,
-        code: detail.branch.code,
-        name: `${detail.branch.name} (inactive)`,
+        publicId: b.publicId,
+        code: b.code,
+        name: b.status === "ACTIVE" ? b.name : `${b.name} (inactive)`,
+        locked: lockOtherBranches,
       });
     }
     return options;
-  }, [branches, detail]);
+  }, [branches, detail, lockOtherBranches]);
 
   const roleOptions = useMemo(() => {
     // Super Admin is seeded, not assigned from the user form.
@@ -148,6 +157,7 @@ export function UserFormDialog({
     handleSubmit,
     reset,
     setError,
+    setValue,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<CreateUserInput>({
     resolver: zodResolver(
@@ -179,6 +189,7 @@ export function UserFormDialog({
         phone: values.phone,
         joinDate: values.joinDate,
         branchPublicId: values.branchPublicId,
+        extraBranchPublicIds: values.extraBranchPublicIds,
         rolePublicId: values.rolePublicId,
       });
 
@@ -276,7 +287,11 @@ export function UserFormDialog({
                 value: detail.joinDate ? formatDate(detail.joinDate.slice(0, 10)) : "",
                 icon: CalendarIcon,
               },
-              { label: "Branch", value: detail.branch.name, icon: Building2Icon },
+              {
+                label: detail.branches.length > 1 ? "Branches" : "Branch",
+                value: detail.branches.map((b) => b.name).join(", "),
+                icon: Building2Icon,
+              },
               { label: "Role", value: detail.role.name, icon: ShieldCheckIcon },
               { label: "Status", value: RECORD_STATUS_LABELS[detail.status], icon: CircleCheckIcon },
             ]}
@@ -389,40 +404,48 @@ export function UserFormDialog({
           <FormSection title="Assignment">
             <FormField
               htmlFor="branchPublicId"
-              label="Branch"
+              label="Branches"
               required
               error={errors.branchPublicId?.message}
+              hint="Tick every branch this person works in. They switch between them in the header."
             >
               <Controller
                 name="branchPublicId"
                 control={control}
-                render={({ field }) => {
-                  const selected = branchOptions.find((branch) => branch.publicId === field.value);
-                  return (
-                    <Select
-                      key={field.value || "branch-empty"}
-                      value={field.value || undefined}
-                      onValueChange={field.onChange}
-                      disabled={readOnly || isSubmitting}
-                    >
-                      <SelectTrigger
-                        id="branchPublicId"
-                        aria-invalid={errors.branchPublicId ? true : undefined}
-                      >
-                        <SelectValue placeholder={selectPlaceholder("branch")}>
-                          {selected ? selected.name : null}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {branchOptions.map((branch) => (
-                          <SelectItem key={branch.publicId} value={branch.publicId}>
-                            {branch.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  );
-                }}
+                render={({ field }) => (
+                  <Controller
+                    name="extraBranchPublicIds"
+                    control={control}
+                    render={({ field: extra }) => {
+                      const chosen = [field.value, ...(extra.value ?? [])].filter(Boolean);
+                      /** The first branch stays the user's own; the rest are the additional ones. */
+                      const toggle = (id: string, on: boolean) => {
+                        const next = on ? [...chosen, id] : chosen.filter((x) => x !== id);
+                        setValue("branchPublicId", next[0] ?? "", { shouldDirty: true });
+                        setValue("extraBranchPublicIds", next.slice(1), { shouldDirty: true });
+                      };
+                      return (
+                        <div
+                          id="branchPublicId"
+                          role="group"
+                          aria-label="Branches"
+                          className="border-input max-h-40 space-y-1 overflow-y-auto rounded-sm border p-2"
+                        >
+                          {branchOptions.map((branch) => (
+                            <label key={branch.publicId} className="flex cursor-pointer items-center gap-2 text-sm">
+                              <Checkbox
+                                checked={chosen.includes(branch.publicId)}
+                                disabled={readOnly || isSubmitting || branch.locked}
+                                onCheckedChange={(on) => toggle(branch.publicId, on === true)}
+                              />
+                              {branch.name}
+                            </label>
+                          ))}
+                        </div>
+                      );
+                    }}
+                  />
+                )}
               />
             </FormField>
             <FormField

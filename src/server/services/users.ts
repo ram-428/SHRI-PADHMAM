@@ -33,8 +33,20 @@ async function lookups() {
   return { roles: new Map(roles.map((r) => [r.publicId, r])), branches: new Map(branches.map((b) => [b.publicId, b])) };
 }
 
-function toDetail(u: UserDoc, role: RoleDoc | undefined, branch: BranchDoc | undefined): UserDetail {
+function toDetail(
+  u: UserDoc,
+  role: RoleDoc | undefined,
+  branch: BranchDoc | undefined,
+  allBranches?: ReadonlyMap<string, BranchDoc>,
+): UserDetail {
+  const others = (u.extraBranchPublicIds ?? []).flatMap((id) => allBranches?.get(id) ?? []);
   return {
+    branches: (branch ? [branch, ...others] : others).map(({ publicId, code, name, status }) => ({
+      publicId,
+      code,
+      name,
+      status,
+    })),
     publicId: u.publicId,
     employeeCode: u.employeeCode,
     firstName: u.firstName,
@@ -58,6 +70,17 @@ async function superAdminRoleIds(): Promise<string[]> {
   return (await (await db()).roles.find({ isSuperAdmin: true }, { projection: { publicId: 1 } }).toArray()).map((r) => r.publicId);
 }
 
+/** A user belongs to their own branch and to every other branch assigned to them. */
+const inBranch = (publicId: string): Filter<UserDoc> => ({
+  $or: [{ branchPublicId: publicId }, { extraBranchPublicIds: publicId }],
+});
+
+/** Every branch of a user, their own first. */
+const branchIdsOf = (u: Pick<UserDoc, "branchPublicId" | "extraBranchPublicIds">) => [
+  u.branchPublicId,
+  ...(u.extraBranchPublicIds ?? []),
+];
+
 /** Users-screen filter. The Super Admin is never listed or exported. */
 async function userFilter(search: string | undefined, status: string | undefined, rolePublicId: string | undefined, branchPublicId?: string): Promise<Filter<UserDoc>> {
   const filter: Filter<UserDoc> = {};
@@ -68,7 +91,7 @@ async function userFilter(search: string | undefined, status: string | undefined
   }
   if (status) filter.status = status as UserDoc["status"];
   filter.rolePublicId = rolePublicId ? (hidden.includes(rolePublicId) ? { $in: [] } : rolePublicId) : { $nin: hidden };
-  if (branchPublicId) filter.branchPublicId = branchPublicId;
+  if (branchPublicId) filter.$and = [inBranch(branchPublicId)];
   return filter;
 }
 
@@ -85,16 +108,16 @@ export async function listUsers(params: RawSearchParams, branchPublicId?: string
     col.users.countDocuments(filter),
     lookups(),
   ]);
-  return buildPaginatedResult(docs.map((u) => toDetail(u, maps.roles.get(u.rolePublicId), maps.branches.get(u.branchPublicId))), total, pagination);
+  return buildPaginatedResult(docs.map((u) => toDetail(u, maps.roles.get(u.rolePublicId), maps.branches.get(u.branchPublicId), maps.branches)), total, pagination);
 }
 
 export async function getUser(actor: ActorContext, publicId: string): Promise<UserDetail> {
   const col = await db();
   const branch = await getSelectedBranch(actor);
-  const u = await col.users.findOne({ publicId, branchPublicId: branch.publicId });
+  const u = await col.users.findOne({ publicId, ...inBranch(branch.publicId) });
   if (!u) throw new NotFoundError();
   const maps = await lookups();
-  return toDetail(u, maps.roles.get(u.rolePublicId), maps.branches.get(u.branchPublicId));
+  return toDetail(u, maps.roles.get(u.rolePublicId), maps.branches.get(u.branchPublicId), maps.branches);
 }
 
 export async function getAssignmentOptions(actor: ActorContext): Promise<UserAssignmentOptions> {
@@ -117,12 +140,31 @@ export async function getAssignmentOptions(actor: ActorContext): Promise<UserAss
   };
 }
 
-/** A Super Admin may put a user in any active branch; everyone else only in the branch selected in the header. */
-function assertBranchChoice(actor: ActorContext, chosen: string, selected: string) {
-  if (actor.user.role.isSuperAdmin || chosen === selected) return;
+/**
+ * A Super Admin may give a user any active branches. Everyone else may only add or remove the
+ * branch selected in the header.
+ */
+function assertBranchChoice(actor: ActorContext, chosen: string[], before: string[], selected: string) {
+  if (actor.user.role.isSuperAdmin) return;
+  const changed = [...chosen.filter((id) => !before.includes(id)), ...before.filter((id) => !chosen.includes(id))];
+  if (changed.every((id) => id === selected)) return;
   throw new ValidationError("Choose the branch selected in the header.", {
     fieldErrors: [{ field: "branchPublicId", message: "Choose the branch selected in the header." }],
   });
+}
+
+/** The additional branches picked: without repeats or the main one, and newly added ones active. */
+async function extraBranches(input: { branchPublicId: string; extraBranchPublicIds?: string[] }, before: string[]) {
+  const ids = [...new Set(input.extraBranchPublicIds)].filter((id) => id !== input.branchPublicId);
+  const added = ids.filter((id) => !before.includes(id));
+  if (added.length) {
+    const active = await (await db()).branches.countDocuments({ publicId: { $in: added }, status: "ACTIVE" });
+    if (active !== added.length)
+      throw new ValidationError(ERROR_MESSAGES.VALIDATION, {
+        fieldErrors: [{ field: "branchPublicId", message: USER_MESSAGES.BRANCH_INACTIVE }],
+      });
+  }
+  return ids;
 }
 
 /** Checks the role and branch picked on the user form. */
@@ -153,7 +195,8 @@ export async function createUser(actor: ActorContext, input: CreateUserInput): P
   const employeeCode = normalizeCode(input.employeeCode);
   await assertUnique(email, employeeCode);
   const selected = await getSelectedBranch(actor);
-  assertBranchChoice(actor, input.branchPublicId, selected.publicId);
+  const extra = await extraBranches(input, []);
+  assertBranchChoice(actor, [input.branchPublicId, ...extra], [], selected.publicId);
   const { role, branch } = await assertAssignment(input);
   const password = temporaryPassword();
   const now = new Date();
@@ -172,6 +215,7 @@ export async function createUser(actor: ActorContext, input: CreateUserInput): P
     status: "ACTIVE",
     rolePublicId: role.publicId,
     branchPublicId: branch.publicId,
+    extraBranchPublicIds: extra,
     avatarFileId: null,
     lastLoginAt: null,
     failedLoginCount: 0,
@@ -222,7 +266,7 @@ This password expires in 1 day. You will be asked to choose your own password af
 async function loadForChange(actor: ActorContext, publicId: string): Promise<UserDoc> {
   const col = await db();
   const selected = await getSelectedBranch(actor);
-  const u = await col.users.findOne({ publicId, branchPublicId: selected.publicId });
+  const u = await col.users.findOne({ publicId, ...inBranch(selected.publicId) });
   if (!u) throw new NotFoundError();
   const role = await col.roles.findOne({ publicId: u.rolePublicId });
   if (role?.isSuperAdmin && !actor.user.role.isSuperAdmin) throw new ForbiddenError(USER_MESSAGES.SUPER_ADMIN_EDIT);
@@ -244,12 +288,18 @@ export async function updateUser(actor: ActorContext, input: UpdateUserInput): P
   const employeeCode = normalizeCode(input.employeeCode);
   await assertUnique(email, employeeCode, existing.publicId);
   const selected = await getSelectedBranch(actor);
-  assertBranchChoice(actor, input.branchPublicId, selected.publicId);
+  const before = branchIdsOf(existing);
+  // Not sent means "leave the other branches as they are".
+  const extra = await extraBranches(
+    { ...input, extraBranchPublicIds: input.extraBranchPublicIds ?? existing.extraBranchPublicIds },
+    before,
+  );
+  assertBranchChoice(actor, [input.branchPublicId, ...extra], before, selected.publicId);
   const { role, branch } = await assertAssignment(input, existing);
   if (existing.rolePublicId !== role.publicId) await assertNotLastSuperAdmin(existing);
   await (await db()).users.updateOne(
     { publicId: existing.publicId },
-    { $set: { employeeCode, firstName: input.firstName, lastName: input.lastName, email, phone: input.phone || null, joinDate: input.joinDate || null, rolePublicId: role.publicId, branchPublicId: branch.publicId, updatedAt: new Date() } },
+    { $set: { employeeCode, firstName: input.firstName, lastName: input.lastName, email, phone: input.phone || null, joinDate: input.joinDate || null, rolePublicId: role.publicId, branchPublicId: branch.publicId, extraBranchPublicIds: extra, updatedAt: new Date() } },
   );
   await audit(actor, "UPDATE", "User", existing.publicId, `Updated user ${input.firstName} ${input.lastName}`);
   return { publicId: existing.publicId };
@@ -296,7 +346,7 @@ export async function exportUsers(actor: ActorContext, input: ExportUsersInput):
   const [docs, total, maps] = await Promise.all([col.users.find(filter).sort({ updatedAt: -1, createdAt: -1 }).limit(EXPORT_MAX_ROWS).toArray(), col.users.countDocuments(filter), lookups()]);
   const rows = docs
     .filter((u) => !(input.excludeSuperAdmin && maps.roles.get(u.rolePublicId)?.isSuperAdmin))
-    .map((u) => [u.employeeCode, u.firstName, u.lastName, u.email, maps.roles.get(u.rolePublicId)?.name ?? "", maps.branches.get(u.branchPublicId)?.name ?? "", u.status]);
+    .map((u) => [u.employeeCode, u.firstName, u.lastName, u.email, maps.roles.get(u.rolePublicId)?.name ?? "", branchIdsOf(u).map((id) => maps.branches.get(id)?.name).filter(Boolean).join("; "), u.status]);
   return {
     csv: toCsv(["Employee code", "First name", "Last name", "Email", "Role", "Branch", "Status"], rows),
     filename: `users-${new Date().toISOString().slice(0, 10)}.csv`,

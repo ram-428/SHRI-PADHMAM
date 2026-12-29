@@ -38,7 +38,7 @@ export async function getAdminSummary(branch?: {
   };
   const branchScope = branchPublicId ? { publicId: branchPublicId } : {};
   const [users, roles, branches, byBranch, branchDocs, logs] = await Promise.all([
-    count(col.users, branchPublicId ? { branchPublicId } : {}),
+    count(col.users, branchPublicId ? { $or: [{ branchPublicId }, { extraBranchPublicIds: branchPublicId }] } : {}),
     count(col.roles),
     count(col.branches, branchScope),
     col.users

@@ -26,6 +26,7 @@ const userFieldsSchema = z.object({
   phone: optionalPhoneField,
   joinDate: z.string().trim().max(10),
   branchPublicId: publicIdSchema,
+  extraBranchPublicIds: z.array(publicIdSchema).max(100).optional(),
   rolePublicId: publicIdSchema,
 });
 

@@ -108,6 +108,8 @@ export interface UserDoc {
   status: RecordStatus;
   rolePublicId: string;
   branchPublicId: string;
+  /** Other branches the user may switch to in the header. Absent on older accounts. */
+  extraBranchPublicIds?: string[];
   avatarFileId: string | null;
   lastLoginAt: Date | null;
   failedLoginCount: number;

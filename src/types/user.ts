@@ -27,6 +27,13 @@ export interface UserListItem {
     readonly code: string;
     readonly name: string;
   };
+  /** Every branch of the user, their own (`branch`) first. */
+  readonly branches: readonly {
+    readonly publicId: string;
+    readonly code: string;
+    readonly name: string;
+    readonly status: RecordStatus;
+  }[];
 }
 
 export interface UserDetail extends UserListItem {
