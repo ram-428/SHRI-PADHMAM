@@ -854,7 +854,7 @@ async function saveBranch(actor: ActorContext, input: SaveMasterInput): Promise<
     if ((await col.branches.countDocuments({ status: "ACTIVE" })) <= 1)
       fail(BRANCH_MESSAGES.LAST_BRANCH);
     if (
-      (await col.users.countDocuments({ branchPublicId: existing.publicId, status: "ACTIVE" })) > 0
+      (await col.users.countDocuments({ $or: [{ branchPublicId: existing.publicId }, { extraBranchPublicIds: existing.publicId }], status: "ACTIVE" })) > 0
     )
       fail(BRANCH_MESSAGES.USERS_ASSIGNED_DEACTIVATE);
   }
@@ -1075,7 +1075,7 @@ export async function deleteMaster(
     if (branch.isHeadOffice) fail(BRANCH_MESSAGES.HEAD_OFFICE_DELETE);
     if (branch.publicId === actor.user.branch.publicId) fail(BRANCH_MESSAGES.OWN_BRANCH_DELETE);
     if ((await col.branches.countDocuments()) <= 1) fail(BRANCH_MESSAGES.LAST_BRANCH);
-    if ((await col.users.countDocuments({ branchPublicId: branch.publicId })) > 0)
+    if ((await col.users.countDocuments({ $or: [{ branchPublicId: branch.publicId }, { extraBranchPublicIds: branch.publicId }] })) > 0)
       fail(BRANCH_MESSAGES.USERS_ASSIGNED_DELETE);
     if ((await col.master("machines").countDocuments({ branch: branch.code, isDeleted: { $ne: true } })) > 0)
       fail("Equipment belongs to this branch. Move or delete it first.");

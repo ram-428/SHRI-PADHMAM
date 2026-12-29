@@ -145,7 +145,6 @@ export function StockRegister({ data, rights, today }: StockRegisterProps) {
       ),
     },
     { key: "batch", header: "Batch No.", render: (r) => r.batch || "—" },
-    { key: "uom", header: "UOM", render: (r) => r.uom },
     {
       key: "in",
       header: "Stock In",
@@ -160,6 +159,7 @@ export function StockRegister({ data, rights, today }: StockRegisterProps) {
       sort: (r) => r.qtyOut,
       render: (r) => <span className="tabular-nums">{r.qtyOut ? grnQty(r.qtyOut) : "-"}</span>,
     },
+    { key: "uom", header: "UOM", render: (r) => r.uom },
   ];
 
   function exportCsv() {
@@ -175,8 +175,8 @@ export function StockRegister({ data, rights, today }: StockRegisterProps) {
       download(
         "stock-transactions.csv",
         toCsv(
-          ["Date", "Type", "Reference", "Material", "Item Code", "Batch No.", "UOM", "Stock In", "Stock Out", "Value (INR)"],
-          transactions.map((t) => [poDate(t.date), t.type, t.ref, t.name, t.item, t.batch, t.uom, t.qtyIn, t.qtyOut, t.value]),
+          ["Date", "Type", "Reference", "Material", "Item Code", "Batch No.", "Stock In", "Stock Out", "UOM", "Value (INR)"],
+          transactions.map((t) => [poDate(t.date), t.type, t.ref, t.name, t.item, t.batch, t.qtyIn, t.qtyOut, t.uom, t.value]),
         ),
       );
   }

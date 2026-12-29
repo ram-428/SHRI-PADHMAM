@@ -13,8 +13,6 @@ const testSchema = z.object({
   specification: short(300),
   method: short(150),
   observation: short(500),
-  source: z.string().max(40),
-  result: z.enum(["", "Pass", "Fail"]),
 });
 
 const lineSchema = z.object({
@@ -27,6 +25,8 @@ const lineSchema = z.object({
   approvedBy: short(120),
   accepted: z.number().finite().min(0).max(1e9),
   reason: z.string().max(40),
+  coaEnclosed: short(40),
+  certificate: short(60),
   certificateId: short(40),
   certificateName: short(200),
 });

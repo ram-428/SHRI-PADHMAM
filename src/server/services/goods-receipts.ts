@@ -1,8 +1,6 @@
 import { PERMISSIONS } from "@/constants/permissions";
 import { DATE_PATTERN } from "@/features/customer-indent/definitions";
 import {
-  CERTIFICATE_OPTIONS,
-  COA_OPTIONS,
   DELIVERY_OPTIONS,
   FREIGHT_BILLING_OPTIONS,
   FREIGHT_OPTIONS,
@@ -191,8 +189,6 @@ export async function getGoodsReceipt(actor: ActorContext, publicId: string): Pr
     gateNo: d.gateNo,
     gateDate: d.gateDate,
     boxCount: d.boxCount,
-    coaEnclosed: d.coaEnclosed,
-    certificate: d.certificate,
     transporter: d.transporter,
     freight: d.freight,
     freightBilled: d.freightBilled,
@@ -237,8 +233,6 @@ export interface SaveGrnInput {
   gateNo: string;
   gateDate: string;
   boxCount: string;
-  coaEnclosed: string;
-  certificate: string;
   transporter: string;
   freight: string;
   freightBilled: string;
@@ -285,8 +279,6 @@ async function build(
 
   const boxCount = text(input.boxCount);
   if (boxCount && !/^\d{1,9}$/.test(boxCount)) fail("No. of boxes must be a whole number.");
-  if (!oneOf(input.coaEnclosed, COA_OPTIONS)) fail("Choose a valid COA / COI option.");
-  if (!oneOf(input.certificate, CERTIFICATE_OPTIONS)) fail("Choose a valid test certificate option.");
   if (!oneOf(input.freight, FREIGHT_OPTIONS)) fail("Choose Paid or To Pay for freight.");
   if (!oneOf(input.freightBilled, FREIGHT_BILLING_OPTIONS)) fail("Choose a valid freight treatment.");
   if (!oneOf(input.delivery, DELIVERY_OPTIONS)) fail("Choose Door or Godown delivery.");
@@ -386,8 +378,6 @@ async function build(
       gateNo: text(input.gateNo).slice(0, 80),
       gateDate: input.gateDate,
       boxCount,
-      coaEnclosed: input.coaEnclosed,
-      certificate: input.certificate,
       transporter: text(input.transporter).slice(0, 120),
       freight,
       freightBilled,

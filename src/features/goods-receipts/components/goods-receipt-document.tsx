@@ -6,7 +6,6 @@ import { poDate } from "@/features/purchase-orders/definitions";
 import { cn } from "@/lib/utils";
 
 import {
-  CERTIFICATE_OPTIONS,
   DELIVERY_OPTIONS,
   FREIGHT_OPTIONS,
   freightNote,
@@ -182,16 +181,6 @@ export function GoodsReceiptDocument({ grn }: { grn: GrnDetail }) {
 
       <table className="w-full table-fixed border-collapse">
         <tbody>
-          <tr>
-            <td className={cell}>
-              Test Certificate: <Choice options={CERTIFICATE_OPTIONS} chosen={grn.certificate} />
-              {grn.coaEnclosed ? (
-                <span className="ml-4">
-                  COA / COI Enclosed: <Value>{grn.coaEnclosed}</Value>
-                </span>
-              ) : null}
-            </td>
-          </tr>
           <tr>
             <td className={cell}>
               Freight - <Choice options={FREIGHT_OPTIONS} chosen={grn.freight} /> - Amount in INR{" "}

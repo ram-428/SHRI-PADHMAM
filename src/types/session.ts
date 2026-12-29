@@ -34,6 +34,8 @@ export interface ActorContext {
   readonly userId: string;
   readonly roleId: string;
   readonly branchId: string;
+  /** Branches assigned to the user besides their own. */
+  readonly extraBranchIds?: readonly string[];
   readonly user: SessionUser;
   readonly permissions: ReadonlySet<PermissionKey>;
   readonly ipAddress: string | null;

@@ -16,16 +16,34 @@ export interface SelectedBranch {
   readonly name: string;
 }
 
-/** Super Admins and users allowed to view branches can switch; everyone else works in their own branch. */
+/** Super Admins and users allowed to view branches can open every branch. */
 export function canSwitchBranch(actor: ActorContext): boolean {
   return actor.user.role.isSuperAdmin || hasPermission(actor, PERMISSIONS.BRANCHES.VIEW);
 }
 
-/** Branches the actor may pick in the header: all active ones, or only their own. */
+/** Whether the actor may work in a branch: any of them, their own, or one assigned to them. */
+export function mayUseBranch(actor: ActorContext, publicId: string): boolean {
+  return (
+    publicId === actor.user.branch.publicId ||
+    canSwitchBranch(actor) ||
+    (actor.extraBranchIds ?? []).includes(publicId)
+  );
+}
+
+/** Branches the actor may pick in the header: all active ones, or only those assigned to them. */
 export const selectableBranches = cache(async (actor: ActorContext) => {
   const col = await db();
   const branches = await col.branches
-    .find(canSwitchBranch(actor) ? { status: "ACTIVE" } : { publicId: actor.user.branch.publicId })
+    .find(
+      canSwitchBranch(actor)
+        ? { status: "ACTIVE" }
+        : {
+            $or: [
+              { publicId: actor.user.branch.publicId },
+              { publicId: { $in: [...(actor.extraBranchIds ?? [])] }, status: "ACTIVE" },
+            ],
+          },
+    )
     .sort({ name: 1 })
     .toArray();
   return branches.map((b) => ({
@@ -47,9 +65,8 @@ export const getSelectedBranch = cache(async (actor: ActorContext): Promise<Sele
     code: actor.user.branch.code,
     name: actor.user.branch.name,
   };
-  if (!canSwitchBranch(actor)) return own;
   const chosen = (await cookies()).get(BRANCH_COOKIE)?.value;
-  if (!chosen || chosen === own.publicId) return own;
+  if (!chosen || chosen === own.publicId || !mayUseBranch(actor, chosen)) return own;
   const branch = await (await db()).branches.findOne({ publicId: chosen, status: "ACTIVE" });
   return branch ? { publicId: branch.publicId, code: branch.code, name: branch.name } : own;
 });

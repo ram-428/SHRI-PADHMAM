@@ -191,8 +191,6 @@ describe("editing a saved goods receipt", () => {
     gateNo: "",
     gateDate: "",
     boxCount: "",
-    coaEnclosed: "",
-    certificate: "",
     transporter: "",
     freight: "",
     freightBilled: "",

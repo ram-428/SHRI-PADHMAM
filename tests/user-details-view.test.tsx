@@ -20,6 +20,7 @@ const detail = {
   lastLoginAt: null,
   createdAt: "2026-04-05T00:00:00.000Z",
   branch: { publicId: "brn_1", code: "HO", name: "Head Office", status: "ACTIVE" },
+  branches: [{ publicId: "brn_1", code: "HO", name: "Head Office", status: "ACTIVE" }],
   role: { publicId: "rol_1", slug: "employee", name: "Employee", isSuperAdmin: false, status: "ACTIVE" },
 } as unknown as UserDetail;
 

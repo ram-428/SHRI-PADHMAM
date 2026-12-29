@@ -10,30 +10,26 @@ import {
   XIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ViewFields } from "@/components/forms/view-fields";
 import { Field, MiniTable, Notice, PageTitle, ReadValue, SelectBox } from "@/components/mfg/kit";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/constants/routes";
-import { grnQty } from "@/features/goods-receipts/definitions";
+import { CERTIFICATE_OPTIONS, COA_OPTIONS, grnQty } from "@/features/goods-receipts/definitions";
 import { cleanNumber, poDate } from "@/features/purchase-orders/definitions";
 
 import { saveGrnQcAction, uploadQcCertificateAction } from "../actions";
 import {
   QC_REJECT_REASONS,
-  QC_RESULTS,
-  QC_TEST_SOURCES,
   blankTest,
   lineDecision,
   qcRejected,
-  testsOutcome,
   type QcAction,
   type QcRights,
   type QcSheet,
@@ -51,6 +47,8 @@ interface LineState {
   approvedBy: string;
   accepted: string;
   reason: string;
+  coaEnclosed: string;
+  certificate: string;
   certificateId: string;
   certificateName: string;
 }
@@ -64,6 +62,8 @@ const fromSheet = (l: QcSheetLine, today: string): LineState => ({
   approvedBy: l.approvedBy,
   accepted: l.accepted === null ? "" : String(l.accepted),
   reason: l.reason,
+  coaEnclosed: l.coaEnclosed,
+  certificate: l.certificate,
   certificateId: l.certificateId,
   certificateName: l.certificateName,
 });
@@ -84,18 +84,15 @@ function lineProblem(l: QcSheetLine, s: LineState, action: QcAction, grnDate: st
   if (!s.tests.length) return `${who}: add at least one test.`;
   for (const t of s.tests) {
     if (!t.name.trim()) return `${who}: every test needs a name.`;
-    if (!t.method.trim() || !t.observation.trim() || !t.result)
-      return `${who}: complete the method, observation and result of "${t.name}".`;
+    if (!t.method.trim() || !t.observation.trim())
+      return `${who}: complete the test method and observation of "${t.name}".`;
   }
-  if (l.coaRequired && !s.certificateId) return `${who}: attach the COI/COA report.`;
   if (!s.remarks.trim()) return `${who}: enter the inspection remarks.`;
   if (!s.testedBy.trim() || !s.approvedBy.trim()) return `${who}: enter the QC tester and the QA approver.`;
   const accepted = acceptedOf(l, s);
   if (accepted === null) return `${who}: the accepted quantity must be between 0 and ${grnQty(l.received)} ${l.uom}.`;
   const rejected = qcRejected(l.received, accepted);
   if (rejected > 0 && !s.reason) return `${who}: select the reason for the rejected quantity.`;
-  if (accepted > 0 && testsOutcome(s.tests) !== "Pass")
-    return `${who}: every test must pass for material that is accepted. Accept 0 and reject the full quantity for a failed material.`;
   if (action === "Reject" && accepted !== 0)
     return `${who}: Reject needs accepted quantity 0 and the full quantity rejected.`;
   return "";
@@ -179,6 +176,8 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
             approvedBy: s.approvedBy,
             accepted: Number(s.accepted) || 0,
             reason: Number(s.accepted) >= l.received ? "" : s.reason,
+            coaEnclosed: s.coaEnclosed,
+            certificate: s.certificate,
             certificateId: s.certificateId,
             certificateName: s.certificateName,
           };
@@ -242,7 +241,6 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
       {sheet.lines.map((l, i) => {
         const s = lines[i]!;
         const accepted = acceptedOf(l, s);
-        const outcome = testsOutcome(s.tests);
         return (
           <Card key={l.poLine} className="space-y-4 p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -297,7 +295,7 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">Tests</h3>
-                {editable ? (
+                {editable && !l.specs.length ? (
                   <Button
                     variant="outline"
                     size="sm"
@@ -311,11 +309,10 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
               <MiniTable
                 head={[
                   { label: "S.No." },
-                  { label: "Name of Test *" },
+                  { label: l.specs.length ? "Name of Test" : "Name of Test *" },
                   { label: "Specification" },
                   { label: "Test Method No. *" },
                   { label: "Observation *" },
-                  { label: "Result *" },
                 ]}
               >
                 {s.tests.map((t, j) => (
@@ -325,33 +322,7 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                       <>
                         <td className="min-w-44">
                           {l.specs.length ? (
-                            <SelectBox
-                              aria-label={`Test name ${i + 1}.${j + 1}`}
-                              className="h-8 text-xs"
-                              value={t.name}
-                              onChange={(e) =>
-                                setTest(i, j, {
-                                  name: e.target.value,
-                                  specification: l.specs.find((x) => x.characteristic === e.target.value)?.standard ?? "",
-                                })
-                              }
-                            >
-                              <option value="">Select characteristic</option>
-                              {t.name && !l.specs.some((x) => x.characteristic === t.name) ? (
-                                <option value={t.name}>{t.name}</option>
-                              ) : null}
-                              {l.specs
-                                .filter(
-                                  (x) =>
-                                    x.characteristic === t.name ||
-                                    !s.tests.some((o, n) => n !== j && o.name === x.characteristic),
-                                )
-                                .map((x) => (
-                                  <option key={x.characteristicId} value={x.characteristic}>
-                                    {x.characteristic}
-                                  </option>
-                                ))}
-                            </SelectBox>
+                            <span className="font-medium">{t.name}</span>
                           ) : (
                             <Input
                               aria-label={`Test name ${i + 1}.${j + 1}`}
@@ -363,26 +334,7 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                         </td>
                         <td className="min-w-52">
                           {l.specs.length ? (
-                            <SelectBox
-                              aria-label={`Test specification ${i + 1}.${j + 1}`}
-                              className="h-8 text-xs"
-                              disabled={!t.name}
-                              value={t.specification}
-                              onChange={(e) => setTest(i, j, { specification: e.target.value })}
-                            >
-                              <option value="">Select specification</option>
-                              {t.specification &&
-                              l.specs.find((x) => x.characteristic === t.name)?.standard !== t.specification ? (
-                                <option value={t.specification}>{t.specification}</option>
-                              ) : null}
-                              {l.specs
-                                .filter((x) => x.characteristic === t.name)
-                                .map((x) => (
-                                  <option key={x.characteristicId} value={x.standard}>
-                                    {x.standard}
-                                  </option>
-                                ))}
-                            </SelectBox>
+                            <span>{t.specification || "—"}</span>
                           ) : (
                             <Input
                               aria-label={`Test specification ${i + 1}.${j + 1}`}
@@ -393,26 +345,14 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                           )}
                         </td>
                         <td>
-                          <div className="flex items-start gap-1.5">
-                            <Input
-                              className="h-8 w-36 text-xs"
-                              aria-label={`Test method ${i + 1}.${j + 1}`}
-                              maxLength={150}
-                              placeholder="Test method no."
-                              value={t.method}
-                              onChange={(e) => setTest(i, j, { method: e.target.value })}
-                            />
-                            <SelectBox
-                              aria-label={`Test source ${i + 1}.${j + 1}`}
-                              className="h-8 w-44 text-xs"
-                              value={t.source}
-                              onChange={(e) => setTest(i, j, { source: e.target.value })}
-                            >
-                              {QC_TEST_SOURCES.map((o) => (
-                                <option key={o}>{o}</option>
-                              ))}
-                            </SelectBox>
-                          </div>
+                          <Input
+                            className="h-8 w-40 text-xs"
+                            aria-label={`Test method ${i + 1}.${j + 1}`}
+                            maxLength={150}
+                            placeholder="Test method no."
+                            value={t.method}
+                            onChange={(e) => setTest(i, j, { method: e.target.value })}
+                          />
                         </td>
                         <td className="min-w-52">
                           <Textarea
@@ -424,35 +364,13 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                             onChange={(e) => setTest(i, j, { observation: e.target.value })}
                           />
                         </td>
-                        <td className="min-w-32">
-                          <SelectBox
-                            aria-label={`Test result ${i + 1}.${j + 1}`}
-                            value={t.result}
-                            onChange={(e) => setTest(i, j, { result: e.target.value as QcTest["result"] })}
-                          >
-                            <option value="">Select</option>
-                            {QC_RESULTS.map((o) => (
-                              <option key={o}>{o}</option>
-                            ))}
-                          </SelectBox>
-                        </td>
                       </>
                     ) : (
                       <>
                         <td className="font-medium">{t.name}</td>
                         <td>{t.specification || "—"}</td>
-                        <td>
-                          {t.method || "Not recorded"}
-                          <span className="text-muted-foreground block text-xs">{t.source}</span>
-                        </td>
+                        <td>{t.method || "Not recorded"}</td>
                         <td>{t.observation || "Not recorded"}</td>
-                        <td>
-                          {t.result ? (
-                            <QcResultBadge result={t.result} />
-                          ) : (
-                            <span className="text-muted-foreground">Pending</span>
-                          )}
-                        </td>
                       </>
                     )}
                   </tr>
@@ -460,10 +378,34 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
               </MiniTable>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {editable ? (
                 <>
-                  <Field label="COI/COA Report" required={l.coaRequired}>
+                  <Field label="COI/COA Enclosed">
+                    <SelectBox
+                      aria-label={`COI/COA enclosed ${i + 1}`}
+                      value={s.coaEnclosed}
+                      onChange={(e) => setLine(i, { coaEnclosed: e.target.value })}
+                    >
+                      <option value="">Select</option>
+                      {COA_OPTIONS.map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </SelectBox>
+                  </Field>
+                  <Field label="Test Certificate">
+                    <SelectBox
+                      aria-label={`Test certificate ${i + 1}`}
+                      value={s.certificate}
+                      onChange={(e) => setLine(i, { certificate: e.target.value })}
+                    >
+                      <option value="">Select</option>
+                      {CERTIFICATE_OPTIONS.map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </SelectBox>
+                  </Field>
+                  <Field label="COI/COA Report">
                     <input
                       ref={(el) => {
                         fileInputs.current[i] = el;
@@ -541,6 +483,8 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                 </>
               ) : (
                 <>
+                  <ReadValue label="COI/COA Enclosed" value={s.coaEnclosed || "Not recorded"} />
+                  <ReadValue label="Test Certificate" value={s.certificate || "Not recorded"} />
                   <ReadValue
                     label="COI/COA Report"
                     value={
@@ -565,16 +509,12 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
               )}
             </div>
 
-            <div className="border-border flex flex-wrap items-center gap-3 border-t pt-3">
-              <span className="text-muted-foreground text-xs">Tests:</span>
-              <TestsBadge outcome={outcome} />
-              {accepted !== null ? (
-                <>
-                  <span className="text-muted-foreground text-xs">Result:</span>
-                  <QcStatusBadge status={lineDecision(l.received, accepted)} />
-                </>
-              ) : null}
-            </div>
+            {accepted !== null ? (
+              <div className="border-border flex flex-wrap items-center gap-3 border-t pt-3">
+                <span className="text-muted-foreground text-xs">Result:</span>
+                <QcStatusBadge status={lineDecision(l.received, accepted)} />
+              </div>
+            ) : null}
           </Card>
         );
       })}
@@ -676,32 +616,5 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
         ) : null}
       </div>
     </div>
-  );
-}
-
-function QcResultBadge({ result }: { result: string }) {
-  return <ToneBadge tone={result === "Pass" ? "success" : "destructive"}>{result}</ToneBadge>;
-}
-
-function TestsBadge({ outcome }: { outcome: "Pending" | "Pass" | "Fail" }) {
-  return (
-    <ToneBadge tone={outcome === "Pass" ? "success" : outcome === "Fail" ? "destructive" : "warning"}>
-      {outcome}
-    </ToneBadge>
-  );
-}
-
-function ToneBadge({
-  tone,
-  children,
-}: {
-  tone: "success" | "destructive" | "warning";
-  children: ReactNode;
-}) {
-  return (
-    <Badge variant={tone}>
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-      {children}
-    </Badge>
   );
 }

@@ -103,8 +103,6 @@ describe("goods receipt workflow", () => {
     gateNo: "G-1",
     gateDate: today,
     boxCount: "3",
-    coaEnclosed: "Yes",
-    certificate: "Received along with the consignment",
     transporter: "United Staff Transport",
     freight: "To pay",
     freightBilled: "",

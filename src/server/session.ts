@@ -73,6 +73,7 @@ function buildActor(
     userId: user.publicId,
     roleId: role.publicId,
     branchId: branch.publicId,
+    extraBranchIds: user.extraBranchPublicIds ?? [],
     permissions,
     ipAddress,
     user: {

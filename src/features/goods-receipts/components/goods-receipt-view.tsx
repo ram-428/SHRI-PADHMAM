@@ -147,16 +147,6 @@ export function GoodsReceiptView({
       </Card>
 
       <Card className="space-y-4 p-4 sm:p-5">
-        <h2 className="text-sm font-semibold">COI / COA Certificate</h2>
-        <ViewFields
-          items={[
-            { label: "COA / COI Enclosed", value: grn.coaEnclosed, icon: FileTextIcon },
-            { label: "Test Certificate", value: grn.certificate, icon: FileTextIcon },
-          ]}
-        />
-      </Card>
-
-      <Card className="space-y-4 p-4 sm:p-5">
         <h2 className="text-sm font-semibold">Freight &amp; Delivery Details</h2>
         <ViewFields
           columns={3}

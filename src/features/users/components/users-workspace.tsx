@@ -218,7 +218,7 @@ export function UsersWorkspace({
       {
         id: "branch",
         header: "Branch",
-        cell: (row) => row.branch.name,
+        cell: (row) => row.branches.map((b) => b.name).join(", "),
         hideBelowMd: true,
       },
       {
@@ -386,6 +386,7 @@ export function UsersWorkspace({
         branches={options.branches}
         roles={options.roles}
         defaultBranchPublicId={workspaceBranchPublicId}
+        lockOtherBranches={!actorIsSuperAdmin}
         onOpenChange={setFormOpen}
         onSuccess={handleFormSuccess}
       />

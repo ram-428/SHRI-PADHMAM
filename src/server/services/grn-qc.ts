@@ -1,18 +1,15 @@
 import { PERMISSIONS } from "@/constants/permissions";
 import { DATE_PATTERN } from "@/features/customer-indent/definitions";
-import { roundQty } from "@/features/goods-receipts/definitions";
+import { CERTIFICATE_OPTIONS, COA_OPTIONS, roundQty } from "@/features/goods-receipts/definitions";
 import {
   QC_ACTIONS,
   QC_REJECT_REASONS,
-  QC_RESULTS,
-  QC_TEST_SOURCES,
   acceptedValue,
   blankTest,
   defaultTests,
   qcIrNo,
   qcRejected,
   receiptDecision,
-  testsOutcome,
   type QcAction,
   type QcLine,
   type QcListItem,
@@ -78,6 +75,22 @@ export async function listGrnQc(actor: ActorContext): Promise<QcListItem[]> {
   }));
 }
 
+/** The characteristics and standards mapped to each item (Item Characteristics Mapping). */
+async function mappedSpecs(branchCode: string, items: string[]) {
+  const mappings = await (await db())
+    .master("item-characteristics")
+    .find({ branch: branchCode, item: { $in: items }, isDeleted: { $ne: true } })
+    .toArray();
+  return new Map(
+    mappings.map((m) => [
+      String(m.item),
+      ((m.specifications ?? []) as { characteristicId: string; characteristic: string; standard: string }[]).map(
+        (r) => ({ characteristicId: r.characteristicId, characteristic: r.characteristic, standard: r.standard }),
+      ),
+    ]),
+  );
+}
+
 async function findReceipt(branchCode: string, publicId: string): Promise<GoodsReceiptDoc> {
   const doc = await (await db()).goodsReceipts.findOne({ publicId, branchCode });
   if (!doc) throw new NotFoundError();
@@ -94,18 +107,9 @@ export async function getQcSheet(actor: ActorContext, grnPublicId: string): Prom
     decimalsOf(branch.code),
   ]);
   const saved = new Map((qc?.lines ?? []).map((l) => [l.poLine, l]));
-  // Only the characteristics mapped to each item are offered as tests for that item.
-  const mappings = await (await db())
-    .master("item-characteristics")
-    .find({ branch: branch.code, item: { $in: grn.lines.map((l) => l.item) }, isDeleted: { $ne: true } })
-    .toArray();
-  const specsOf = new Map(
-    mappings.map((m) => [
-      String(m.item),
-      ((m.specifications ?? []) as { characteristicId: string; characteristic: string; standard: string }[]).map(
-        (r) => ({ characteristicId: r.characteristicId, characteristic: r.characteristic, standard: r.standard }),
-      ),
-    ]),
+  const specsOf = await mappedSpecs(
+    branch.code,
+    grn.lines.map((l) => l.item),
   );
   return {
     publicId: grn.publicId,
@@ -136,10 +140,11 @@ export async function getQcSheet(actor: ActorContext, grnPublicId: string): Prom
         irNo: done?.irNo ?? qcIrNo(grn.no, i),
         testingDate: done?.testingDate ?? "",
         samplesChecked: done?.samplesChecked ?? "",
+        // The tests of a mapped item are its mapped characteristics and standards, nothing else.
         tests: done
           ? done.tests.map((t) => ({ ...t }))
           : specsOf.get(l.item)?.length
-            ? [blankTest()]
+            ? specsOf.get(l.item)!.map((s) => blankTest(s.characteristic, s.standard))
             : defaultTests(),
         remarks: done?.remarks ?? "",
         testedBy: done?.testedBy ?? "",
@@ -149,7 +154,8 @@ export async function getQcSheet(actor: ActorContext, grnPublicId: string): Prom
         reason: done?.reason ?? "",
         certificateId: done?.certificateId ?? "",
         certificateName: done?.certificateName ?? "",
-        coaRequired: grn.coaEnclosed === "Yes",
+        coaEnclosed: done?.coaEnclosed ?? "",
+        certificate: done?.certificate ?? "",
         value: done?.value ?? 0,
       };
     }),
@@ -169,6 +175,8 @@ export interface QcLineInput {
   approvedBy: string;
   accepted: number;
   reason: string;
+  coaEnclosed: string;
+  certificate: string;
   certificateId: string;
   certificateName: string;
 }
@@ -204,6 +212,10 @@ export async function saveGrnQc(actor: ActorContext, input: SaveQcInput): Promis
   if (await col.grnQc.countDocuments({ grnPublicId: grn.publicId }))
     fail("This receipt has already been inspected.");
   const decimals = await decimalsOf(branch.code);
+  const specsOf = await mappedSpecs(
+    branch.code,
+    grn.lines.map((l) => l.item),
+  );
 
   if (input.lines.length !== grn.lines.length)
     fail("Enter the inspection of every item on the receipt.");
@@ -222,27 +234,37 @@ export async function saveGrnQc(actor: ActorContext, input: SaveQcInput): Promis
     if (samplesChecked.length > 80) fail(`${who}: the number of samples is too long.`);
 
     if (!l.tests.length) fail(`${who}: add at least one test.`);
+    // A mapped item is tested on exactly its mapped characteristics; name and standard come from
+    // the master, never from what was sent.
+    const mapped = specsOf.get(g.item) ?? [];
+    if (mapped.length && l.tests.length !== mapped.length)
+      fail(`${who}: enter the observation of every mapped characteristic.`);
     const tests: QcTest[] = l.tests.map((t, n) => {
+      const spec = mapped.length ? mapped.find((s) => s.characteristic === text(t.name)) : undefined;
+      if (mapped.length && !spec) return fail(`${who}: "${text(t.name)}" is not mapped to this item.`);
       const test = {
-        name: text(t.name),
-        specification: text(t.specification),
+        name: spec ? spec.characteristic : text(t.name),
+        specification: spec ? spec.standard : text(t.specification),
         method: text(t.method),
         observation: text(t.observation),
-        source: t.source,
-        result: t.result,
       };
       if (!test.name) fail(`${who}: test ${n + 1} needs a name.`);
-      if (!test.method || !test.observation || !QC_RESULTS.includes(test.result as "Pass"))
-        fail(`${who}: complete the method, observation and result of "${test.name}".`);
-      if (!(QC_TEST_SOURCES as readonly string[]).includes(test.source))
-        fail(`${who}: choose where the result of "${test.name}" comes from.`);
+      if (!test.method || !test.observation)
+        fail(`${who}: complete the test method and observation of "${test.name}".`);
       if (test.name.length > 120 || test.specification.length > 300 || test.method.length > 150 || test.observation.length > 500)
         fail(`${who}: a test entry is too long.`);
       return test;
     });
+    if (mapped.length && new Set(tests.map((t) => t.name)).size !== tests.length)
+      fail(`${who}: each mapped characteristic can be entered once.`);
 
     const certificateId = text(l.certificateId);
-    if (grn.coaEnclosed === "Yes" && !certificateId) fail(`${who}: attach the COI/COA report.`);
+    const coaEnclosed = text(l.coaEnclosed);
+    const certificate = text(l.certificate);
+    if (coaEnclosed && !(COA_OPTIONS as readonly string[]).includes(coaEnclosed))
+      fail(`${who}: choose a valid COI/COA Enclosed option.`);
+    if (certificate && !(CERTIFICATE_OPTIONS as readonly string[]).includes(certificate))
+      fail(`${who}: choose a valid Test Certificate option.`);
     const certificateName = certificateId ? text(l.certificateName) : "";
 
     const remarks = text(l.remarks);
@@ -262,8 +284,6 @@ export async function saveGrnQc(actor: ActorContext, input: SaveQcInput): Promis
     const rejected = qcRejected(g.received, accepted);
     if (rejected > 0 && !(QC_REJECT_REASONS as readonly string[]).includes(l.reason))
       fail(`${who}: select the reason for the rejected quantity.`);
-    if (accepted > 0 && testsOutcome(tests) !== "Pass")
-      fail(`${who}: every test must pass for material that is accepted. Accept 0 and reject the full quantity for a failed material.`);
     if (input.action === "Reject" && accepted !== 0)
       fail(`${who}: Reject needs accepted quantity 0 and the full quantity rejected.`);
 
@@ -288,6 +308,8 @@ export async function saveGrnQc(actor: ActorContext, input: SaveQcInput): Promis
       accepted: roundQty(accepted),
       rejected,
       reason: rejected > 0 ? l.reason : "",
+      coaEnclosed,
+      certificate,
       certificateId,
       certificateName,
       value: acceptedValue(g.landed.total, g.received, accepted),
