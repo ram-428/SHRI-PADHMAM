@@ -17,8 +17,6 @@ import { cleanNumber, poDate } from "@/features/purchase-orders/definitions";
 
 import { saveGoodsReceiptAction } from "../actions";
 import {
-  CERTIFICATE_OPTIONS,
-  COA_OPTIONS,
   DELIVERY_OPTIONS,
   FREIGHT_BILLING_OPTIONS,
   FREIGHT_OPTIONS,
@@ -86,8 +84,6 @@ export function GoodsReceiptForm({
   const [gateNo, setGateNo] = useState(detail?.gateNo ?? "");
   const [gateDate, setGateDate] = useState(detail?.gateDate ?? "");
   const [boxCount, setBoxCount] = useState(detail?.boxCount ?? "");
-  const [coaEnclosed, setCoaEnclosed] = useState(detail?.coaEnclosed ?? "");
-  const [certificate, setCertificate] = useState(detail?.certificate ?? "");
   const [transporter, setTransporter] = useState(detail?.transporter ?? "");
   const [freight, setFreight] = useState(detail?.freight ?? "");
   const [freightBilled, setFreightBilled] = useState(detail?.freightBilled ?? "");
@@ -285,8 +281,6 @@ export function GoodsReceiptForm({
         gateNo,
         gateDate,
         boxCount,
-        coaEnclosed,
-        certificate,
         transporter,
         freight,
         freightBilled: freight === "Paid" ? freightBilled : "",
@@ -347,8 +341,6 @@ export function GoodsReceiptForm({
         gateNo,
         gateDate,
         boxCount,
-        coaEnclosed,
-        certificate,
         transporter,
         freight,
         freightBilled: freight === "Paid" ? freightBilled : "",
@@ -477,22 +469,6 @@ export function GoodsReceiptForm({
           </Field>
           <Field inline label="Gate Entry Date">
             <DateInput value={gateDate} aria-label="Gate entry date" onChange={(iso) => change(setGateDate, iso)} />
-          </Field>
-          <Field inline label="COA / COI Enclosed">
-            <SelectBox aria-label="COA / COI Enclosed" value={coaEnclosed} onChange={(e) => change(setCoaEnclosed, e.target.value)}>
-              <option value="">Select</option>
-              {COA_OPTIONS.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </SelectBox>
-          </Field>
-          <Field inline label="Test Certificate">
-            <SelectBox aria-label="Test Certificate" value={certificate} onChange={(e) => change(setCertificate, e.target.value)}>
-              <option value="">Select</option>
-              {CERTIFICATE_OPTIONS.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </SelectBox>
           </Field>
         </div>
       </Card>

@@ -1,6 +1,6 @@
 import { PERMISSIONS } from "@/constants/permissions";
 import { DATE_PATTERN } from "@/features/customer-indent/definitions";
-import { roundQty } from "@/features/goods-receipts/definitions";
+import { CERTIFICATE_OPTIONS, COA_OPTIONS, roundQty } from "@/features/goods-receipts/definitions";
 import {
   QC_ACTIONS,
   QC_REJECT_REASONS,
@@ -154,7 +154,8 @@ export async function getQcSheet(actor: ActorContext, grnPublicId: string): Prom
         reason: done?.reason ?? "",
         certificateId: done?.certificateId ?? "",
         certificateName: done?.certificateName ?? "",
-        coaRequired: grn.coaEnclosed === "Yes",
+        coaEnclosed: done?.coaEnclosed ?? "",
+        certificate: done?.certificate ?? "",
         value: done?.value ?? 0,
       };
     }),
@@ -174,6 +175,8 @@ export interface QcLineInput {
   approvedBy: string;
   accepted: number;
   reason: string;
+  coaEnclosed: string;
+  certificate: string;
   certificateId: string;
   certificateName: string;
 }
@@ -256,7 +259,12 @@ export async function saveGrnQc(actor: ActorContext, input: SaveQcInput): Promis
       fail(`${who}: each mapped characteristic can be entered once.`);
 
     const certificateId = text(l.certificateId);
-    if (grn.coaEnclosed === "Yes" && !certificateId) fail(`${who}: attach the COI/COA report.`);
+    const coaEnclosed = text(l.coaEnclosed);
+    const certificate = text(l.certificate);
+    if (coaEnclosed && !(COA_OPTIONS as readonly string[]).includes(coaEnclosed))
+      fail(`${who}: choose a valid COI/COA Enclosed option.`);
+    if (certificate && !(CERTIFICATE_OPTIONS as readonly string[]).includes(certificate))
+      fail(`${who}: choose a valid Test Certificate option.`);
     const certificateName = certificateId ? text(l.certificateName) : "";
 
     const remarks = text(l.remarks);
@@ -300,6 +308,8 @@ export async function saveGrnQc(actor: ActorContext, input: SaveQcInput): Promis
       accepted: roundQty(accepted),
       rejected,
       reason: rejected > 0 ? l.reason : "",
+      coaEnclosed,
+      certificate,
       certificateId,
       certificateName,
       value: acceptedValue(g.landed.total, g.received, accepted),

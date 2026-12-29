@@ -21,7 +21,7 @@ import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/constants/routes";
-import { grnQty } from "@/features/goods-receipts/definitions";
+import { CERTIFICATE_OPTIONS, COA_OPTIONS, grnQty } from "@/features/goods-receipts/definitions";
 import { cleanNumber, poDate } from "@/features/purchase-orders/definitions";
 
 import { saveGrnQcAction, uploadQcCertificateAction } from "../actions";
@@ -47,6 +47,8 @@ interface LineState {
   approvedBy: string;
   accepted: string;
   reason: string;
+  coaEnclosed: string;
+  certificate: string;
   certificateId: string;
   certificateName: string;
 }
@@ -60,6 +62,8 @@ const fromSheet = (l: QcSheetLine, today: string): LineState => ({
   approvedBy: l.approvedBy,
   accepted: l.accepted === null ? "" : String(l.accepted),
   reason: l.reason,
+  coaEnclosed: l.coaEnclosed,
+  certificate: l.certificate,
   certificateId: l.certificateId,
   certificateName: l.certificateName,
 });
@@ -83,7 +87,6 @@ function lineProblem(l: QcSheetLine, s: LineState, action: QcAction, grnDate: st
     if (!t.method.trim() || !t.observation.trim())
       return `${who}: complete the test method and observation of "${t.name}".`;
   }
-  if (l.coaRequired && !s.certificateId) return `${who}: attach the COI/COA report.`;
   if (!s.remarks.trim()) return `${who}: enter the inspection remarks.`;
   if (!s.testedBy.trim() || !s.approvedBy.trim()) return `${who}: enter the QC tester and the QA approver.`;
   const accepted = acceptedOf(l, s);
@@ -173,6 +176,8 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
             approvedBy: s.approvedBy,
             accepted: Number(s.accepted) || 0,
             reason: Number(s.accepted) >= l.received ? "" : s.reason,
+            coaEnclosed: s.coaEnclosed,
+            certificate: s.certificate,
             certificateId: s.certificateId,
             certificateName: s.certificateName,
           };
@@ -373,10 +378,34 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
               </MiniTable>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {editable ? (
                 <>
-                  <Field label="COI/COA Report" required={l.coaRequired}>
+                  <Field label="COI/COA Enclosed">
+                    <SelectBox
+                      aria-label={`COI/COA enclosed ${i + 1}`}
+                      value={s.coaEnclosed}
+                      onChange={(e) => setLine(i, { coaEnclosed: e.target.value })}
+                    >
+                      <option value="">Select</option>
+                      {COA_OPTIONS.map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </SelectBox>
+                  </Field>
+                  <Field label="Test Certificate">
+                    <SelectBox
+                      aria-label={`Test certificate ${i + 1}`}
+                      value={s.certificate}
+                      onChange={(e) => setLine(i, { certificate: e.target.value })}
+                    >
+                      <option value="">Select</option>
+                      {CERTIFICATE_OPTIONS.map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </SelectBox>
+                  </Field>
+                  <Field label="COI/COA Report">
                     <input
                       ref={(el) => {
                         fileInputs.current[i] = el;
@@ -454,6 +483,8 @@ export function QcInspection({ sheet, rights, today }: QcInspectionProps) {
                 </>
               ) : (
                 <>
+                  <ReadValue label="COI/COA Enclosed" value={s.coaEnclosed || "Not recorded"} />
+                  <ReadValue label="Test Certificate" value={s.certificate || "Not recorded"} />
                   <ReadValue
                     label="COI/COA Report"
                     value={

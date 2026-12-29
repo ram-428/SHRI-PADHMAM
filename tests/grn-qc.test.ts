@@ -81,8 +81,6 @@ describe("goods receipt inspection and stock", () => {
     gateNo: "",
     gateDate: "",
     boxCount: "",
-    coaEnclosed: "",
-    certificate: "",
     transporter: "",
     freight: "To pay",
     freightBilled: "",
@@ -107,6 +105,8 @@ describe("goods receipt inspection and stock", () => {
     testingDate: today,
     samplesChecked: "5",
     tests: [test()],
+    coaEnclosed: "",
+    certificate: "",
     certificateId: "",
     certificateName: "",
     remarks: "Meets specification",
@@ -200,6 +200,8 @@ describe("goods receipt inspection and stock", () => {
     expect(errorOf(await saveGrnQcAction(qc([inspection({ testingDate: addDays(today, 1) })])))).toMatch(/testing date/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ samplesChecked: "" })])))).toMatch(/samples checked/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ tests: [test("")] })])))).toMatch(/complete the test method and observation/);
+    expect(errorOf(await saveGrnQcAction(qc([inspection({ coaEnclosed: "Maybe" })])))).toMatch(/COI\/COA Enclosed/);
+    expect(errorOf(await saveGrnQcAction(qc([inspection({ certificate: "Whatever" })])))).toMatch(/Test Certificate/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ remarks: "" })])))).toMatch(/remarks/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ testedBy: "" })])))).toMatch(/QC tester/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ accepted: 5 })])))).toMatch(/between 0 and 4/);

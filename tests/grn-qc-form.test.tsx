@@ -44,7 +44,8 @@ const sheet = (over: Partial<QcSheet> = {}): QcSheet => ({
       mfg: "2026-11-01",
       expiry: "2027-11-01",
       specs: [],
-      coaRequired: false,
+      coaEnclosed: "",
+      certificate: "",
       certificateId: "",
       certificateName: "",
       decimals: 3,
@@ -123,6 +124,22 @@ describe("incoming inspection entry", () => {
     expect(screen.queryByRole("button", { name: /Add Test/ })).toBeNull();
     expect(screen.queryByText("Result *")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Test method 1.2" })).toBeTruthy();
+  });
+
+  it("groups the certificate fields under the tests, in order, and does not require the report", () => {
+    render_();
+    const labels = ["COI/COA Enclosed", "Test Certificate", "COI/COA Report", "Tested By: QC", "Approved By: QA", "Inspection Remarks"];
+    const positions = labels.map((l) => screen.getByText(l, { selector: "label, label *, span, div" }));
+    positions.slice(1).forEach((el, n) =>
+      expect(positions[n]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(),
+    );
+    expect(screen.getByRole("combobox", { name: "COI/COA enclosed 1" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Test certificate 1" })).toBeTruthy();
+    // Nothing about the report is asked for before anything is sent.
+    fillEverything();
+    type("Accepted quantity 1", "4");
+    fireEvent.click(button("Approve"));
+    expect(screen.queryByText(/attach the COI\/COA report/)).toBeNull();
   });
 
   it("sends the inspection to the server and goes back to the list", async () => {

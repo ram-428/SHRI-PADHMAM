@@ -28,8 +28,6 @@ const grn: GrnDetail = {
   gateNo: "G-9",
   gateDate: "2026-12-15",
   boxCount: "3",
-  coaEnclosed: "Yes",
-  certificate: "Received through mail",
   transporter: "United Staff Transport",
   freight: "To pay",
   freightBilled: "",

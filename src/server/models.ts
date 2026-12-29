@@ -263,8 +263,6 @@ export interface GoodsReceiptDoc {
   gateNo: string;
   gateDate: string;
   boxCount: string;
-  coaEnclosed: string;
-  certificate: string;
   transporter: string;
   freight: string;
   freightBilled: string;

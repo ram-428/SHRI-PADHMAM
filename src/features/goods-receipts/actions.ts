@@ -31,8 +31,6 @@ const saveSchema = z.object({
   gateNo: short,
   gateDate: date,
   boxCount: z.string().trim().max(9),
-  coaEnclosed: z.string().max(40),
-  certificate: z.string().max(60),
   transporter: z.string().trim().max(120),
   freight: z.string().max(10),
   freightBilled: z.string().max(60),

@@ -67,6 +67,9 @@ export interface QcLine {
   /** Tested by (QC) and approved by (QA). */
   testedBy: string;
   approvedBy: string;
+  /** COI/COA Enclosed and Test Certificate (options as on the receipt); both optional. */
+  coaEnclosed: string;
+  certificate: string;
   accepted: number;
   rejected: number;
   reason: string;
@@ -96,8 +99,6 @@ export interface QcRights {
 
 /** An inspection line as the screen needs it: the receipt line plus what was entered. */
 export interface QcSheetLine extends Omit<QcLine, "accepted" | "rejected" | "value"> {
-  /** The receipt says a COI/COA is enclosed, so the report must be attached. */
-  coaRequired: boolean;
   /** Characteristics and standards mapped to this item in Item Characteristics Mapping. */
   specs: { characteristicId: string; characteristic: string; standard: string }[];
   /** Decimal places the UOM allows. */
