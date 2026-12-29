@@ -17,30 +17,29 @@ export const QC_ACTIONS = ["Approve", "Reject"] as const;
 export type QcAction = (typeof QC_ACTIONS)[number];
 
 export const QC_REJECT_REASONS = ["Supplier Wastage", "Scrap Wastage", "Others"] as const;
-export const QC_TEST_SOURCES = ["Internal test", "Supplier COI / report"] as const;
-export const QC_RESULTS = ["Pass", "Fail"] as const;
-export type QcResult = (typeof QC_RESULTS)[number] | "";
-
+/**
+ * One characteristic checked on an item. For an item with Item Characteristics Mapping the name
+ * and the specification come from that master and cannot be changed; only the test method and the
+ * observation are entered.
+ */
 export interface QcTest {
+  /** Characteristic (name of the test). */
   name: string;
+  /** The item-specific standard of the characteristic. */
   specification: string;
-  /** Test method number, or the supplier certificate the observation comes from. */
+  /** Test method number. */
   method: string;
   /** What was actually observed. */
   observation: string;
-  source: string;
-  result: QcResult;
 }
 
-/** The tests every line starts with; the inspector can change, add or remove them. */
 export const blankTest = (name = "", specification = ""): QcTest => ({
   name,
   specification,
   method: "",
   observation: "",
-  source: QC_TEST_SOURCES[0],
-  result: "",
 });
+/** The single test of an item that has no characteristics mapped yet. */
 export const defaultTests = (): QcTest[] => [
   blankTest("Visual appearance", "As per approved specification"),
 ];
@@ -128,12 +127,6 @@ export interface QcSheet {
 
 /** Rejected quantity is whatever was received and not accepted. */
 export const qcRejected = (received: number, accepted: number) => roundQty(received - accepted);
-
-/** Overall result of a line's tests: pending until every test has a result. */
-export function testsOutcome(tests: readonly Pick<QcTest, "result">[]): "Pending" | "Pass" | "Fail" {
-  if (!tests.length || tests.some((t) => t.result === "")) return "Pending";
-  return tests.some((t) => t.result === "Fail") ? "Fail" : "Pass";
-}
 
 /** What the accepted / rejected split of one line amounts to. */
 export function lineDecision(received: number, accepted: number): QcDecision {

@@ -13,8 +13,6 @@ const testSchema = z.object({
   specification: short(300),
   method: short(150),
   observation: short(500),
-  source: z.string().max(40),
-  result: z.enum(["", "Pass", "Fail"]),
 });
 
 const lineSchema = z.object({

@@ -2,7 +2,7 @@
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { acceptedValue, lineDecision, receiptDecision, testsOutcome } from "@/features/grn-qc/definitions";
+import { acceptedValue, lineDecision, receiptDecision } from "@/features/grn-qc/definitions";
 import { addDays } from "@/features/purchase-orders/definitions";
 import { issueValue } from "@/features/stock-register/definitions";
 
@@ -54,13 +54,6 @@ describe("inspection rules", () => {
     expect(receiptDecision([{ accepted: 0, rejected: 5 }])).toBe("Rejected");
   });
 
-  it("waits for every test result before passing", () => {
-    expect(testsOutcome([])).toBe("Pending");
-    expect(testsOutcome([{ result: "Pass" }, { result: "" }])).toBe("Pending");
-    expect(testsOutcome([{ result: "Pass" }, { result: "Fail" }])).toBe("Fail");
-    expect(testsOutcome([{ result: "Pass" }])).toBe("Pass");
-  });
-
   it("values the accepted quantity at its share of the line cost", () => {
     expect(acceptedValue(240, 4, 4)).toBe(240);
     expect(acceptedValue(240, 4, 1)).toBe(60);
@@ -103,19 +96,19 @@ describe("goods receipt inspection and stock", () => {
     purchaseType: "Domestic",
     lines: lines.map((l) => ({ ...l, batch: "B-1", mfg: "", expiry: "", duty: null, cess: null, gst: null })),
   });
-  const test = (result: "Pass" | "Fail" | "" = "Pass") => ({
+  const test = (method = "TM-01") => ({
     name: "Visual appearance",
     specification: "As per specification",
-    method: "TM-01",
+    method,
     observation: "Clear",
-    source: "Internal test",
-    result,
   });
   const inspection = (over: Record<string, unknown> = {}) => ({
     poLine: 0,
     testingDate: today,
     samplesChecked: "5",
     tests: [test()],
+    certificateId: "",
+    certificateName: "",
     remarks: "Meets specification",
     testedBy: "QC One",
     approvedBy: "QA One",
@@ -206,15 +199,57 @@ describe("goods receipt inspection and stock", () => {
     const { saveGrnQcAction } = await import("@/features/grn-qc/actions");
     expect(errorOf(await saveGrnQcAction(qc([inspection({ testingDate: addDays(today, 1) })])))).toMatch(/testing date/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ samplesChecked: "" })])))).toMatch(/samples checked/);
-    expect(errorOf(await saveGrnQcAction(qc([inspection({ tests: [test("")] })])))).toMatch(/complete the method, observation and result/);
+    expect(errorOf(await saveGrnQcAction(qc([inspection({ tests: [test("")] })])))).toMatch(/complete the test method and observation/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ remarks: "" })])))).toMatch(/remarks/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ testedBy: "" })])))).toMatch(/QC tester/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ accepted: 5 })])))).toMatch(/between 0 and 4/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ accepted: 1 })])))).toMatch(/reason for the rejected quantity/);
-    expect(errorOf(await saveGrnQcAction(qc([inspection({ accepted: 2, tests: [test("Fail")], reason: "Others" })])))).toMatch(/every test must pass/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ accepted: 0, reason: "Others" })])))).toMatch(/No material is accepted/);
     expect(errorOf(await saveGrnQcAction(qc([inspection({ accepted: 2, reason: "Others" })], "Reject")))).toMatch(/Reject needs accepted quantity 0/);
     expect(errorOf(await saveGrnQcAction(qc([])))).toBeTruthy();
+  });
+
+  it("tests a mapped item on its mapped characteristics and standards only", async () => {
+    const { saveGrnQcAction } = await import("@/features/grn-qc/actions");
+    const { getActor } = await import("@/server/session");
+    const actor = (await getActor())!;
+    const { getSelectedBranch } = await import("@/server/branch-context");
+    const branch = await getSelectedBranch(actor);
+    const { db } = await import("@/server/db");
+    const maps = (await db()).master("item-characteristics");
+    const mapping = {
+      branch: branch.code,
+      item,
+      isDeleted: false,
+      specifications: [
+        { characteristicId: "c1", characteristic: "Assay", standard: "98 - 100 %" },
+        { characteristicId: "c2", characteristic: "pH", standard: "6.5 - 7.5" },
+      ],
+    };
+    const { insertedId } = await maps.insertOne(mapping as never);
+    try {
+      const { getQcSheet } = await import("@/server/services/grn-qc");
+      const sheet = await getQcSheet(actor, grnId);
+      expect(sheet.lines[0]!.tests).toEqual([
+        { name: "Assay", specification: "98 - 100 %", method: "", observation: "" },
+        { name: "pH", specification: "6.5 - 7.5", method: "", observation: "" },
+      ]);
+      const mapped = (name: string, specification: string) => ({ ...test(), name, specification });
+      // One of the two mapped characteristics missing.
+      expect(errorOf(await saveGrnQcAction(qc([inspection({ tests: [mapped("Assay", "98 - 100 %")] })])))).toMatch(
+        /every mapped characteristic/,
+      );
+      // A characteristic that is not mapped to the item.
+      expect(
+        errorOf(await saveGrnQcAction(qc([inspection({ tests: [mapped("Assay", ""), mapped("Colour", "")] })]))),
+      ).toMatch(/not mapped to this item/);
+      // Repeating one characteristic does not satisfy the other.
+      expect(
+        errorOf(await saveGrnQcAction(qc([inspection({ tests: [mapped("Assay", ""), mapped("Assay", "")] })]))),
+      ).toMatch(/once/);
+    } finally {
+      await maps.deleteOne({ _id: insertedId } as never);
+    }
   });
 
   it("approves 3 of the 4 received and stocks the accepted quantity at landed cost", async () => {
@@ -294,7 +329,7 @@ describe("goods receipt inspection and stock", () => {
     grnId = made.data.publicId;
     const { saveGrnQcAction } = await import("@/features/grn-qc/actions");
     const saved = await saveGrnQcAction(
-      qc([inspection({ poLine: 1, accepted: 0, tests: [test("Fail")], reason: "Supplier Wastage" })], "Reject"),
+      qc([inspection({ poLine: 1, accepted: 0, reason: "Supplier Wastage" })], "Reject"),
     );
     expect(saved.success).toBe(true);
     const { getActor } = await import("@/server/session");
