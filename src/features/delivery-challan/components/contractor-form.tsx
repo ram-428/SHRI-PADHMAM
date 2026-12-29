@@ -10,7 +10,7 @@ import { SearchSelect } from "@/features/masters/components/search-select";
 
 import { saveContractorDcAction } from "../actions";
 import { OPERATIONS, type ContractorContext, type ContractorInput } from "../definitions";
-import { AddButton, FieldGrid, FormCard, FormShell, LineHint, LineTable, NumberBox, firstProblem, num, toNumber, useDirty, useRows, useSave } from "./shared";
+import { FieldGrid, FormCard, FormShell, LineTable, NumberBox, num, toNumber, useDirty, useSave } from "./shared";
 
 export type ContractorInitial = Omit<ContractorInput, "dispatch"> & { no: string };
 
@@ -38,8 +38,11 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
     expected: initial ? String(initial.expected) : "",
   });
   const set = (patch: Partial<typeof head>) => setHead((h) => ({ ...h, ...patch }));
-  const blank = { lotId: "", qty: "" };
-  const lines = useRows(initial?.lines.map((l) => ({ lotId: l.lotId, qty: String(l.qty) })) ?? [blank]);
+  // The raw materials are those of the BOM behind the chosen Customer Indent: one row each.
+  const [issue, setIssue] = useState<Record<string, string>>(
+    Object.fromEntries((initial?.lines ?? []).map((l) => [l.item, String(l.qty)])),
+  );
+  const materials = context.indentMaterials[head.indentNo] ?? [];
   const contractor = context.contractors.find((c) => c.id === head.contractorId);
   const output = context.outputs.find((o) => o.id === head.outputItem);
 
@@ -59,13 +62,18 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
   // A saved challan whose transporter is not in the master still shows what it was saved with.
   const legacyTransport = !head.transporterId && head.transporter.trim();
 
-  const rowProblem = firstProblem(lines.rows, (r) => {
-    const lot = context.lots.find((l) => l.id === r.lotId);
-    if (!lot) return "Choose the raw material.";
-    const qty = toNumber(r.qty);
-    if (!(qty > 0)) return "Enter the issue quantity.";
-    return qty > lot.available ? `Only ${lot.available} ${lot.uom} is in stock.` : null;
-  });
+  // Each row names its material, so the message needs no item number.
+  const rowProblem =
+    materials
+      .map((m) => {
+        const raw = issue[m.item] ?? "";
+        if (raw.trim() === "" || toNumber(raw) === 0) return null;
+        const qty = toNumber(raw);
+        if (!(qty > 0)) return `${m.name}: enter the issue quantity.`;
+        return qty > m.available ? `${m.name}: only ${m.available} ${m.uom} is in stock.` : null;
+      })
+      .find(Boolean) ?? null;
+  const issuing = materials.filter((m) => toNumber(issue[m.item] ?? "") > 0);
   const problem = !head.date
     ? "Enter the DC date."
     : !head.dueDate
@@ -74,11 +82,15 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
         ? "The expected return date cannot be before the DC date."
         : !contractor
           ? "Choose the contractor."
-          : !head.purpose.trim()
-            ? "Enter the purpose."
-            : !lines.rows.length
-              ? "Add at least one raw material."
-              : (rowProblem ??
+          : !head.indentNo
+            ? "Choose the Customer Indent to load its raw materials."
+            : !materials.length
+              ? "The BOM of this Customer Indent has no raw materials."
+              : !head.purpose.trim()
+                ? "Enter the purpose."
+                : !issuing.length && !rowProblem
+                  ? "Enter the issue quantity of at least one raw material."
+                  : (rowProblem ??
                 (!head.operation
                   ? "Choose the job work process."
                   : head.wastage === "" || Number(head.wastage) > 100
@@ -88,7 +100,7 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
                       : !(toNumber(head.expected) > 0)
                         ? "Enter the expected output quantity."
                         : null));
-  const dirty = useDirty([head, lines.rows]);
+  const dirty = useDirty([head, issue]);
 
   const save = (dispatch: boolean) => {
     if (dispatch && !window.confirm("Confirm and dispatch? The material leaves stock and the challan can no longer be changed.")) return;
@@ -99,7 +111,7 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
         version: initial?.version ?? null,
         wastage: num(head.wastage),
         expected: num(head.expected),
-        lines: lines.rows.map((r) => ({ lotId: r.lotId, qty: num(r.qty) })),
+        lines: issuing.map((m) => ({ item: m.item, qty: num(issue[m.item] ?? "") })),
         dispatch,
       }),
     );
@@ -149,8 +161,8 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
           <Field inline label="Contractor Address">
             <Input readOnly disabled value={contractor?.address ?? ""} />
           </Field>
-          <Field inline label="Customer Indent">
-            <SelectBox value={head.indentNo} onChange={(e) => set({ indentNo: e.target.value })}>
+          <Field inline label="Customer Indent" required>
+            <SelectBox aria-label="Customer Indent" value={head.indentNo} onChange={(e) => set({ indentNo: e.target.value })}>
               <option value="">Select indent</option>
               {context.indents.map((i) => (
                 <option key={i}>{i}</option>
@@ -181,33 +193,33 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
           </Field>
         </FieldGrid>
       </FormCard>
-      <FormCard title="Raw material dispatch" right={<AddButton label="Add Raw Material" disabled={Boolean(rowProblem)} onClick={() => lines.add(blank)} />}>
-        <LineHint rows={lines.rows.length} problem={rowProblem} />
+      <FormCard title="Raw material dispatch">
         <LineTable
-          headers={["Raw material / batch *", "Available stock", "Issue qty *"]}
-          empty="Add the raw material to be issued."
-          onRemove={lines.remove}
-          rows={lines.rows.map((r) => {
-            const lot = context.lots.find((l) => l.id === r.lotId);
-            return {
-              key: r.key,
-              cells: [
-                <div key="l" className="min-w-80">
-                  <SearchSelect
-                    value={r.lotId}
-                    ariaLabel="Raw material"
-                    onChange={(lotId) => lines.change(r.key, { lotId })}
-                    options={context.lots
-                      .filter((l) => l.id === r.lotId || !lines.rows.some((x) => x.lotId === l.id))
-                      .map((l) => ({ value: l.id, label: l.label }))}
-                  />
-                </div>,
-                lot ? `${lot.available} ${lot.uom}` : "—",
-                <NumberBox key="q" label="Issue quantity" className="w-28" value={r.qty} onChange={(qty) => lines.change(r.key, { qty })} />,
-              ],
-            };
-          })}
+          headers={["Raw material", "Available stock", "Issue qty *"]}
+          empty={
+            head.indentNo
+              ? "The BOM of this Customer Indent has no raw materials."
+              : "Select the Customer Indent to load the raw materials of its BOM."
+          }
+          rows={materials.map((m) => ({
+            key: m.item,
+            cells: [
+              <span key="n" className="font-medium">
+                {m.name}
+              </span>,
+              `${m.available} ${m.uom}`,
+              <NumberBox
+                key="q"
+                label={`Issue quantity ${m.name}`}
+                className="w-28"
+                decimals={m.decimals}
+                value={issue[m.item] ?? ""}
+                onChange={(qty) => setIssue((all) => ({ ...all, [m.item]: qty }))}
+              />,
+            ],
+          }))}
         />
+        {rowProblem ? <p className="text-destructive text-xs">{rowProblem}</p> : null}
       </FormCard>
       <FormCard title="Job work and expected semi-finished output">
         <FieldGrid>

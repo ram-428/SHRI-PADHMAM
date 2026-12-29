@@ -171,7 +171,10 @@ async function form(section: Section, actor: ActorContext, id: string, dcId: str
               truck: d.truck,
               remarks: d.remarks,
               instructions: d.instructions,
-              lines: d.lines.map(({ lotId, qty }) => ({ lotId, qty })),
+              // Stock batches of the same raw material are shown as one row.
+              lines: [...d.lines.reduce((m, l) => m.set(l.item, (m.get(l.item) ?? 0) + l.qty), new Map<string, number>())].map(
+                ([item, qty]) => ({ item, qty: Math.round(qty * 1000) / 1000 }),
+              ),
               outputItem: d.output.item,
               expected: d.output.expected,
             }

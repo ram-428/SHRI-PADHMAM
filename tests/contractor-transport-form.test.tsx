@@ -18,7 +18,7 @@ afterEach(() => {
 
 const context: ContractorContext = {
   contractors: [],
-  lots: [],
+  indentMaterials: {},
   outputs: [],
   indents: [],
   transports: [

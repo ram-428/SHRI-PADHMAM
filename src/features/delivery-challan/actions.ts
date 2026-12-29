@@ -101,7 +101,7 @@ const contractorSchema = z.object({
   truck: short,
   remarks: long,
   instructions: long,
-  lines: z.array(z.object({ lotId: short, qty: num })).max(100),
+  lines: z.array(z.object({ item: code, qty: num })).max(100),
   outputItem: code,
   expected: num,
   dispatch: z.boolean(),

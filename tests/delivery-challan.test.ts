@@ -311,16 +311,51 @@ describe("delivery challan flow", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+    // A submitted indent for the semi-finished product, whose BOM has the received material as a raw material.
+    const lot = (await loadLots(branch.code)).lots[0]!;
+    const database = await db();
+    await database.master("items").updateOne({ id: lot.item, branch: branch.code }, { $set: { type: "Raw Material" } });
+    await database.master("boms").insertOne({
+      id: "BOM9999",
+      type: "Semi-Finished Goods",
+      parent: "ITM9999",
+      qty: "1",
+      lines: [{ item: lot.item, qty: "1" }],
+      branch: branch.code,
+      active: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as never);
+    await database.customerIndents.insertOne({
+      publicId: "ci_rdc_test",
+      no: "HO-CI-26-99999",
+      branchCode: branch.code,
+      year: "26",
+      seq: 99999,
+      date: today,
+      customer: "",
+      month: today.slice(0, 7),
+      status: "Submitted",
+      remarks: "",
+      rows: [{ sku: "ITM9999", past: 0, firm: 0, f1: 0, f2: 0, w: [] }],
+      createdBy: "",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      submittedAt: new Date(),
+    } as never);
     const context = await contractor.getContractorContext(actor);
-    const lot = context.lots[0]!;
     const master = context.transports[0]!;
+    // Choosing the indent brings the raw materials of its BOM, with their stock.
+    expect(context.indentMaterials["HO-CI-26-99999"]).toEqual([
+      { item: lot.item, name: lot.name, uom: lot.uom, available: lot.available, decimals: lot.decimals },
+    ]);
     const rdcInput = {
       publicId: null,
       version: null,
       date: today,
       dueDate: today,
       contractorId: context.contractors[0]!.id,
-      indentNo: "",
+      indentNo: "HO-CI-26-99999",
       workOrder: "",
       purpose: "Job work",
       operation: "Moulding",
@@ -330,13 +365,17 @@ describe("delivery challan flow", () => {
       truck: "Typed Truck",
       remarks: "",
       instructions: "",
-      lines: [{ lotId: lot.id, qty: 2 }],
+      lines: [{ item: lot.item, qty: 2 }],
       outputItem: "ITM9999",
       expected: 10,
       dispatch: true,
     };
     // The transporter is optional but must come from the Transporter Master.
     expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, transporterId: "TRN9999" }))).toMatch(/Transporter Master/);
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, indentNo: "" }))).toMatch(/Customer Indent/);
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, lines: [{ item: "ITM0001", qty: 1 }] }))).toMatch(/BOM/);
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, lines: [{ item: lot.item, qty: 0 }] }))).toMatch(/at least one raw material/);
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, lines: [{ item: lot.item, qty: lot.available + 1 }] }))).toMatch(/in stock/);
     const rdc = await actions.saveContractorDcAction(rdcInput);
     expect(errorOf(rdc)).toBeNull();
     if (!rdc.success) return;
