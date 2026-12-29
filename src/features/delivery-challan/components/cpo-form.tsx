@@ -74,7 +74,7 @@ export function CpoForm({ context, initial, today }: { context: CpoContext; init
   return (
     <FormShell
       section="customer-po"
-      title={initial ? `Revise rates of ${initial.no}` : "New Customer Purchase Order"}
+      title={initial ? `Revise rates of ${initial.no}` : "Create Customer Purchase Order"}
       number={null}
       dirty={dirty}
       problem={problem}

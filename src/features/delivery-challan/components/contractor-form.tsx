@@ -93,7 +93,7 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
   return (
     <FormShell
       section="returnable"
-      title={initial ? `Edit ${initial.no}` : "New Contractor Returnable DC"}
+      title={initial ? `Edit ${initial.no}` : "Create Contractor Returnable DC"}
       number={initial?.no ?? null}
       status={initial ? "Draft" : undefined}
       publicId={initial?.publicId}
@@ -126,7 +126,7 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
             />
           </Field>
           <Field inline label="Contractor Address">
-            <Input readOnly value={contractor?.address ?? ""} />
+            <Input readOnly disabled value={contractor?.address ?? ""} />
           </Field>
           <Field inline label="Customer Indent">
             <SelectBox value={head.indentNo} onChange={(e) => set({ indentNo: e.target.value })}>

@@ -8,6 +8,7 @@ import { useState } from "react";
 import {
   DataGrid,
   FilterBar,
+  Field,
   FilterField,
   Modal,
   PageTitle,
@@ -19,11 +20,12 @@ import {
 import { ActionIcons } from "@/components/tables/action-icons";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
+import { SearchSelect } from "@/features/masters/components/search-select";
 import { toCsv } from "@/utils/csv";
 
 import { convertPackingListAction } from "../actions";
 import { SECTION_TITLES, recordHref, type ListModel, type ListRow, type Option, type Section } from "../definitions";
-import { useSave } from "./shared";
+import { COMPACT_CONTROLS, useSave } from "./shared";
 
 interface Props {
   section: Section;
@@ -209,14 +211,16 @@ export function ChallanList({ section, model, branchName, canCreate, canExport, 
         }
       >
         {convertible?.length ? (
-          <SelectBox aria-label="Packing List" value={packingId} onChange={(e) => setPackingId(e.target.value)}>
-            <option value="">Select Packing List</option>
-            {convertible.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </SelectBox>
+          <div className={COMPACT_CONTROLS}>
+            <Field inline label="Packing List" required>
+              <SearchSelect
+                value={packingId}
+                onChange={setPackingId}
+                ariaLabel="Packing List"
+                options={convertible.map((o) => ({ value: o.id, label: o.name }))}
+              />
+            </Field>
+          </div>
         ) : (
           <p className="text-muted-foreground text-sm">
             No Packing List is ready. Create one, and maintain a Customer PO rate for each of its products.

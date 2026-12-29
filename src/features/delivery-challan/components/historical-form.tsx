@@ -60,7 +60,7 @@ export function HistoricalForm({ context }: { context: HistoricalContext }) {
     );
 
   return (
-    <FormShell section="sales" title="Historical Despatch" number={null} dirty={dirty} problem={problem} error={error} pending={pending} actions={[{ label: "Save Historical DC", onClick: save, primary: true }]}>
+    <FormShell section="sales" title="Create Historical Despatch" number={null} dirty={dirty} problem={problem} error={error} pending={pending} actions={[{ label: "Save Historical DC", onClick: save, primary: true }]}>
       <Notice>Records an earlier dispatch for indent reconciliation. Nothing moves in stock.</Notice>
       <FormCard title="Challan information">
         <FieldGrid>

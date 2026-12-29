@@ -43,8 +43,9 @@ export function useSave(section: Section) {
 }
 
 /** The compact cards of the Goods Receipt form: small controls, tight rows. */
-const COMPACT =
-  "space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 [&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs";
+export const COMPACT_CONTROLS =
+  "[&_input]:h-8 [&_select]:h-8 [&_[role=combobox]]:h-8 [&_input]:text-xs [&_select]:text-xs [&_[role=combobox]]:text-xs [&_textarea]:h-8 [&_textarea]:min-h-8 [&_textarea]:resize-none [&_textarea]:py-1.5 [&_textarea]:text-xs";
+const COMPACT = `space-y-2.5 p-3 [&_tbody_td]:py-1 [&_th]:py-1.5 ${COMPACT_CONTROLS}`;
 
 /** True once anything on the form differs from what it opened with. */
 export function useDirty(values: unknown) {

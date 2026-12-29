@@ -29,7 +29,7 @@ import {
   type DocTable,
   type Section,
 } from "../definitions";
-import { num, useSave } from "./shared";
+import { COMPACT_CONTROLS, NumberBox, num, useSave } from "./shared";
 
 function Table({ table, sheet }: { table: DocTable; sheet?: boolean }) {
   const cell = cn("px-3 py-2", sheet ? "border border-neutral-500 px-2 py-1" : "border-border border-b");
@@ -300,41 +300,41 @@ export function ChallanView({ section, doc, print, today }: { section: Section; 
           </Button>
         }
       >
-        <div className="space-y-4">
+        <div className={cn("space-y-2.5", COMPACT_CONTROLS)}>
           {dialog === "invoice" ? (
             <>
-              <Field label="Invoice Number" required>
+              <Field inline label="Invoice Number" required>
                 <Input value={first} onChange={(e) => setFirst(e.target.value)} />
               </Field>
-              <Field label="Invoice Date">
-                <DateInput value={date} onChange={setDate} />
+              <Field inline label="Invoice Date">
+                <DateInput aria-label="Invoice date" value={date} onChange={setDate} />
               </Field>
             </>
           ) : null}
           {dialog === "deliver" ? (
             <>
-              <Field label="Delivery Date" required>
-                <DateInput value={date} onChange={setDate} />
+              <Field inline label="Delivery Date" required>
+                <DateInput aria-label="Delivery date" value={date} onChange={setDate} />
               </Field>
-              <Field label="Receiver Name" required>
+              <Field inline label="Receiver Name" required>
                 <Input value={first} onChange={(e) => setFirst(e.target.value)} />
               </Field>
             </>
           ) : null}
           {dialog === "close" ? (
-            <Field label="Closure Remarks" hint="Required when the accepted output is below the planned quantity.">
+            <Field inline label="Closure Remarks" hint="Required when the accepted output is below the planned quantity.">
               <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
           ) : null}
           {dialog === "qc" ? (
             <>
-              <Field label="Accepted Quantity" required>
-                <Input type="number" min="0" step="any" value={first} onChange={(e) => setFirst(e.target.value)} />
+              <Field inline label="Accepted Quantity" required>
+                <NumberBox label="Accepted quantity" value={first} onChange={setFirst} />
               </Field>
-              <Field label="Processed Scrap" required>
-                <Input type="number" min="0" step="any" value={second} onChange={(e) => setSecond(e.target.value)} />
+              <Field inline label="Processed Scrap" required>
+                <NumberBox label="Processed scrap" value={second} onChange={setSecond} />
               </Field>
-              <Field label="QC Remarks">
+              <Field inline label="QC Remarks">
                 <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
               </Field>
             </>

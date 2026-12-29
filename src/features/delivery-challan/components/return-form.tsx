@@ -98,7 +98,7 @@ export function ReturnForm({ context, initial, today }: { context: ReturnContext
   return (
     <FormShell
       section="purchase-returns"
-      title={initial ? `Edit ${initial.no}` : "New Purchase Return DC"}
+      title={initial ? `Edit ${initial.no}` : "Create Purchase Return DC"}
       number={initial?.no ?? null}
       status={initial ? "Draft" : undefined}
       publicId={initial?.publicId}
@@ -146,13 +146,13 @@ export function ReturnForm({ context, initial, today }: { context: ReturnContext
             />
           </Field>
           <Field inline label="Supplier Invoice / DC No.">
-            <Input readOnly value={grn?.documentNo ?? ""} />
+            <Input readOnly disabled value={grn?.documentNo ?? ""} />
           </Field>
           <Field inline label="Supplier Invoice / DC Date">
-            <Input readOnly value={grn?.documentDate ? formatDate(grn.documentDate) : ""} />
+            <Input readOnly disabled value={grn?.documentDate ? formatDate(grn.documentDate) : ""} />
           </Field>
           <Field inline label="Consignee Address">
-            <Input readOnly value={supplier?.address ?? ""} />
+            <Input readOnly disabled value={supplier?.address ?? ""} />
           </Field>
           <Field inline label="Transporter Name">
             <Input value={head.transporter} onChange={(e) => set({ transporter: e.target.value })} />

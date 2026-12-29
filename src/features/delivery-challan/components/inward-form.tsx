@@ -71,7 +71,7 @@ export function InwardForm({ challans, initial, today, dcId }: { challans: Inwar
   return (
     <FormShell
       section="inward"
-      title={initial ? `Edit ${initial.no}` : "New Contractor Material Inward"}
+      title={initial ? `Edit ${initial.no}` : "Create Contractor Material Inward"}
       number={initial?.no ?? null}
       status={initial ? "Draft" : undefined}
       publicId={initial?.publicId}

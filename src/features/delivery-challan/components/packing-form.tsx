@@ -110,7 +110,7 @@ export function PackingForm({ context, initial, today }: { context: PackingConte
   return (
     <FormShell
       section="packing-lists"
-      title={initial ? `Edit ${initial.no}` : "New Packing List"}
+      title={initial ? `Edit ${initial.no}` : "Create Packing List"}
       number={initial?.no ?? null}
       publicId={initial?.publicId}
       dirty={dirty}
@@ -146,7 +146,7 @@ export function PackingForm({ context, initial, today }: { context: PackingConte
             </SelectBox>
           </Field>
           <Field inline label="Consignee Address">
-            <Input readOnly value={address} />
+            <Input readOnly disabled value={address} />
           </Field>
           <Field inline label="Customer Indent">
             <SelectBox value={head.indentNo} onChange={(e) => set({ indentNo: e.target.value })}>
