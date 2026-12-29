@@ -497,6 +497,14 @@ async function validateBySlug(
         fail("A warehouse name can be used only once per customer.");
       return { warehouses };
     }
+    case "transporters": {
+      checkFields(slug, vals);
+      const same = (await all(slug, branch)).some(
+        (r) => r.id !== id && lower(r.name) === lower(vals.name) && lower(r.truckNo) === lower(vals.truckNo),
+      );
+      if (same) fail("This Transporter and Truck No. already exist.");
+      return {};
+    }
     case "supplier-maps":
       return validateSupplierMap(actor, branch, id, vals, input, existing);
     case "boms":
@@ -553,7 +561,8 @@ async function validateItem(id: string, vals: Record<string, unknown>, branch: s
       );
   }
   // MRP applies to finished goods only. SAP FER Code is kept for every category.
-  if (!isFinishedGoods(vals.type)) vals.mrp = "";
+  if (!isFinishedGoods(vals.type)) vals.mrp = vals.unitsPerCase = "";
+  if (vals.unitsPerCase && !(Number(vals.unitsPerCase) > 0)) fail("Units per Box must be above zero.");
   if (vals.fer && items.some((x) => x.id !== id && x.fer === vals.fer))
     fail("SAP FER Code already exists.");
   // An item with characteristics must stay in a category that carries specifications.

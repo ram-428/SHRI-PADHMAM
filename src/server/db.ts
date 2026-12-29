@@ -4,6 +4,12 @@ import type {
   AuditLogDoc,
   BranchDoc,
   CustomerIndentDoc,
+  ContractorDcDoc,
+  ContractorInwardDoc,
+  CustomerPoDoc,
+  PackingListDoc,
+  PurchaseReturnDoc,
+  SalesDcDoc,
   ErpTableDoc,
   FileDoc,
   MasterDoc,
@@ -82,6 +88,12 @@ export interface Collections {
   goodsReceipts: Collection<GoodsReceiptDoc>;
   grnQc: Collection<GrnQcDoc>;
   stockIssues: Collection<StockIssueDoc>;
+  customerPos: Collection<CustomerPoDoc>;
+  packingLists: Collection<PackingListDoc>;
+  salesDcs: Collection<SalesDcDoc>;
+  purchaseReturns: Collection<PurchaseReturnDoc>;
+  contractorDcs: Collection<ContractorDcDoc>;
+  contractorInwards: Collection<ContractorInwardDoc>;
   /** Generic master collection, e.g. master("items") → "master_items". */
   master: (slug: string) => Collection<MasterDoc>;
 }
@@ -104,6 +116,12 @@ function collections(db: Db): Collections {
     goodsReceipts: c<GoodsReceiptDoc>("goods_receipts"),
     grnQc: c<GrnQcDoc>("grn_qc"),
     stockIssues: c<StockIssueDoc>("stock_issues"),
+    customerPos: c<CustomerPoDoc>("customer_pos"),
+    packingLists: c<PackingListDoc>("packing_lists"),
+    salesDcs: c<SalesDcDoc>("sales_dcs"),
+    purchaseReturns: c<PurchaseReturnDoc>("purchase_returns"),
+    contractorDcs: c<ContractorDcDoc>("contractor_dcs"),
+    contractorInwards: c<ContractorInwardDoc>("contractor_inwards"),
     master: (slug) => c<MasterDoc>(`master_${slug.replace(/-/g, "_")}`),
   };
 }
@@ -122,6 +140,7 @@ const BRANCH_MASTER_SLUGS = [
   "boms",
   "equipment-categories",
   "machines",
+  "transporters",
   "number-settings",
 ] as const;
 
@@ -176,6 +195,22 @@ async function ensureIndexes(col: Collections): Promise<void> {
     col.stockIssues.createIndex({ publicId: 1 }, { unique: true }),
     col.stockIssues.createIndex({ branchCode: 1, year: 1, seq: 1 }, { unique: true }),
     col.stockIssues.createIndex({ branchCode: 1, grnPublicId: 1, poLine: 1 }),
+    ...[
+      col.customerPos,
+      col.packingLists,
+      col.salesDcs,
+      col.purchaseReturns,
+      col.contractorDcs,
+      col.contractorInwards,
+    ].flatMap((c) => [
+      c.createIndex({ publicId: 1 }, { unique: true }),
+      c.createIndex({ branchCode: 1, year: 1, seq: 1 }, { unique: true }),
+    ]),
+    // A packing list is converted once.
+    col.salesDcs.createIndex(
+      { packingId: 1 },
+      { unique: true, partialFilterExpression: { packingId: { $type: "string" } } },
+    ),
   ]);
 }
 
@@ -183,7 +218,7 @@ async function ensureIndexes(col: Collections): Promise<void> {
  * Bump this whenever an index, seed or migration below changes. A database that already ran this
  * version skips them all (one query instead of dozens) — which matters with a remote database.
  */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 13;
 
 /** Typed collections. Indexes and the first-run seed are applied once per database version. */
 export async function db(): Promise<Collections> {

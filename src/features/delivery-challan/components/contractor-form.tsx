@@ -1,0 +1,212 @@
+"use client";
+
+import { useState } from "react";
+
+import { Field, SelectBox } from "@/components/mfg/kit";
+import { DateInput } from "@/components/ui/date-input";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { SearchSelect } from "@/features/masters/components/search-select";
+
+import { saveContractorDcAction } from "../actions";
+import { OPERATIONS, type ContractorContext, type ContractorInput } from "../definitions";
+import { AddButton, FieldGrid, FormCard, FormShell, LineHint, LineTable, NumberBox, firstProblem, num, toNumber, useDirty, useRows, useSave } from "./shared";
+
+export type ContractorInitial = Omit<ContractorInput, "dispatch"> & { no: string };
+
+export function ContractorForm({ context, initial, today }: { context: ContractorContext; initial: ContractorInitial | null; today: string }) {
+  const { run, pending, error } = useSave("returnable");
+  const [head, setHead] = useState({
+    date: initial?.date ?? today,
+    dueDate: initial?.dueDate ?? "",
+    contractorId: initial?.contractorId ?? "",
+    indentNo: initial?.indentNo ?? "",
+    workOrder: initial?.workOrder ?? "",
+    purpose: initial?.purpose ?? "External job work",
+    operation: initial?.operation ?? "",
+    wastage: initial ? String(initial.wastage) : "",
+    transporter: initial?.transporter ?? "",
+    truck: initial?.truck ?? "",
+    remarks: initial?.remarks ?? "",
+    instructions: initial?.instructions ?? "",
+    outputItem: initial?.outputItem ?? "",
+    expected: initial ? String(initial.expected) : "",
+  });
+  const set = (patch: Partial<typeof head>) => setHead((h) => ({ ...h, ...patch }));
+  const blank = { lotId: "", qty: "" };
+  const lines = useRows(initial?.lines.map((l) => ({ lotId: l.lotId, qty: String(l.qty) })) ?? [blank]);
+  const contractor = context.contractors.find((c) => c.id === head.contractorId);
+  const output = context.outputs.find((o) => o.id === head.outputItem);
+
+  const rowProblem = firstProblem(lines.rows, (r) => {
+    const lot = context.lots.find((l) => l.id === r.lotId);
+    if (!lot) return "Choose the raw material.";
+    const qty = toNumber(r.qty);
+    if (!(qty > 0)) return "Enter the issue quantity.";
+    return qty > lot.available ? `Only ${lot.available} ${lot.uom} is in stock.` : null;
+  });
+  const problem = !head.date
+    ? "Enter the DC date."
+    : !head.dueDate
+      ? "Enter the expected return date."
+      : head.dueDate < head.date
+        ? "The expected return date cannot be before the DC date."
+        : !contractor
+          ? "Choose the contractor."
+          : !head.purpose.trim()
+            ? "Enter the purpose."
+            : !lines.rows.length
+              ? "Add at least one raw material."
+              : (rowProblem ??
+                (!head.operation
+                  ? "Choose the job work process."
+                  : head.wastage === "" || Number(head.wastage) > 100
+                    ? "Enter an allowable wastage from 0 to 100%."
+                    : !head.outputItem
+                      ? "Choose the expected semi-finished product."
+                      : !(toNumber(head.expected) > 0)
+                        ? "Enter the expected output quantity."
+                        : null));
+  const dirty = useDirty([head, lines.rows]);
+
+  const save = (dispatch: boolean) => {
+    if (dispatch && !window.confirm("Confirm and dispatch? The material leaves stock and the challan can no longer be changed.")) return;
+    run(() =>
+      saveContractorDcAction({
+        ...head,
+        publicId: initial?.publicId ?? null,
+        version: initial?.version ?? null,
+        wastage: num(head.wastage),
+        expected: num(head.expected),
+        lines: lines.rows.map((r) => ({ lotId: r.lotId, qty: num(r.qty) })),
+        dispatch,
+      }),
+    );
+  };
+
+  const text = (key: keyof typeof head, label: string, required = false) => (
+    <Field inline label={label} required={required}>
+      <Input value={head[key]} onChange={(e) => set({ [key]: e.target.value })} />
+    </Field>
+  );
+
+  return (
+    <FormShell
+      section="returnable"
+      title={initial ? `Edit ${initial.no}` : "Create Contractor Returnable DC"}
+      number={initial?.no ?? null}
+      status={initial ? "Draft" : undefined}
+      publicId={initial?.publicId}
+      dirty={dirty}
+      problem={problem}
+      error={error}
+      pending={pending}
+      actions={[
+        { label: "Save as Draft", onClick: () => save(false) },
+        { label: "Confirm & Dispatch", onClick: () => save(true), primary: true },
+      ]}
+    >
+      <FormCard title="Challan information">
+        <FieldGrid>
+          <Field inline label="DC No.">
+            <Input value={initial?.no ?? "Generated on save"} readOnly disabled />
+          </Field>
+          <Field inline label="DC Date" required>
+            <DateInput aria-label="Date" value={head.date} onChange={(date) => set({ date })} />
+          </Field>
+          <Field inline label="Expected Return Date" required>
+            <DateInput aria-label="Expected return date" value={head.dueDate} onChange={(dueDate) => set({ dueDate })} />
+          </Field>
+          <Field inline label="Contractor Name" required>
+            <SearchSelect
+              value={head.contractorId}
+              onChange={(contractorId) => set({ contractorId })}
+              ariaLabel="Contractor"
+              options={context.contractors.map((c) => ({ value: c.id, label: c.name }))}
+            />
+          </Field>
+          <Field inline label="Contractor Address">
+            <Input readOnly disabled value={contractor?.address ?? ""} />
+          </Field>
+          <Field inline label="Customer Indent">
+            <SelectBox value={head.indentNo} onChange={(e) => set({ indentNo: e.target.value })}>
+              <option value="">Select indent</option>
+              {context.indents.map((i) => (
+                <option key={i}>{i}</option>
+              ))}
+            </SelectBox>
+          </Field>
+          {text("workOrder", "Work Order")}
+          {text("purpose", "Purpose", true)}
+          {text("transporter", "Transporter Name")}
+          {text("truck", "Truck No.")}
+        </FieldGrid>
+      </FormCard>
+      <FormCard title="Raw material dispatch" right={<AddButton label="Add Raw Material" disabled={Boolean(rowProblem)} onClick={() => lines.add(blank)} />}>
+        <LineHint rows={lines.rows.length} problem={rowProblem} />
+        <LineTable
+          headers={["Raw material / batch *", "Available stock", "Issue qty *"]}
+          empty="Add the raw material to be issued."
+          onRemove={lines.remove}
+          rows={lines.rows.map((r) => {
+            const lot = context.lots.find((l) => l.id === r.lotId);
+            return {
+              key: r.key,
+              cells: [
+                <div key="l" className="min-w-80">
+                  <SearchSelect
+                    value={r.lotId}
+                    ariaLabel="Raw material"
+                    onChange={(lotId) => lines.change(r.key, { lotId })}
+                    options={context.lots
+                      .filter((l) => l.id === r.lotId || !lines.rows.some((x) => x.lotId === l.id))
+                      .map((l) => ({ value: l.id, label: l.label }))}
+                  />
+                </div>,
+                lot ? `${lot.available} ${lot.uom}` : "—",
+                <NumberBox key="q" label="Issue quantity" className="w-28" value={r.qty} onChange={(qty) => lines.change(r.key, { qty })} />,
+              ],
+            };
+          })}
+        />
+      </FormCard>
+      <FormCard title="Job work and expected semi-finished output">
+        <FieldGrid>
+          <Field inline label="Job Work Process" required>
+            <SelectBox value={head.operation} onChange={(e) => set({ operation: e.target.value })}>
+              <option value="">Select process</option>
+              {OPERATIONS.map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </SelectBox>
+          </Field>
+          <Field inline label="Allowable contractor wastage (%)" required hint="Agreed percentage of each issued raw material.">
+            <NumberBox label="Allowable wastage" decimals={2} value={head.wastage} onChange={(wastage) => set({ wastage })} />
+          </Field>
+          <Field
+            inline
+            label="Expected semi-finished product"
+            required
+            hint={context.outputs.length ? undefined : "Add a Semi-Finished Goods item in the Item Master first."}
+          >
+            <SearchSelect
+              value={head.outputItem}
+              onChange={(outputItem) => set({ outputItem })}
+              ariaLabel="Expected product"
+              options={context.outputs.map((o) => ({ value: o.id, label: o.name }))}
+            />
+          </Field>
+          <Field inline label={`Expected quantity${output ? ` (${output.uom})` : ""}`} required>
+            <NumberBox label="Expected quantity" value={head.expected} onChange={(expected) => set({ expected })} />
+          </Field>
+          <Field inline label="Work Instructions">
+            <Textarea value={head.instructions} onChange={(e) => set({ instructions: e.target.value })} />
+          </Field>
+          <Field inline label="Remarks">
+            <Textarea value={head.remarks} onChange={(e) => set({ remarks: e.target.value })} />
+          </Field>
+        </FieldGrid>
+      </FormCard>
+    </FormShell>
+  );
+}

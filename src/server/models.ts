@@ -1,4 +1,6 @@
 import type { PasswordPolicyId } from "@/constants/password-policy";
+import type { PackingRow, Recon, SalesLine } from "@/features/delivery-challan/definitions";
+import type { StockType } from "@/features/stock-register/definitions";
 import type { AuditAction, BranchType, RecordStatus } from "@/constants/status";
 import type { NotificationType } from "@/constants/notifications";
 import type { GrnLine, GrnTotals } from "@/features/goods-receipts/definitions";
@@ -308,6 +310,8 @@ export interface GrnQcDoc {
 /** Material issued out of stock, taken from one accepted lot. */
 export interface StockIssueDoc {
   publicId: string;
+  /** Set when a delivery challan made the movement; absent for a manual material issue. */
+  source?: StockType;
   /** Document number, e.g. HO-ISS-26-00001. */
   no: string;
   branchCode: string;
@@ -340,4 +344,131 @@ export interface MasterDoc {
   createdAt: Date;
   updatedAt: Date;
   [field: string]: unknown;
+}
+
+/** Fields every delivery challan record has. */
+interface ChallanBase {
+  publicId: string;
+  no: string;
+  branchCode: string;
+  year: string;
+  seq: number;
+  createdByName: string;
+  createdAt: Date;
+}
+
+/** Customer Purchase Order: unit rates from a date. Never changed once saved. */
+export interface CustomerPoDoc extends ChallanBase {
+  customerId: string;
+  customerName: string;
+  address: string;
+  reference: string;
+  effectiveFrom: string;
+  revisionOf: string;
+  items: { item: string; name: string; uom: string; rate: number }[];
+}
+
+export interface PackingListDoc extends Omit<ChallanBase, "createdByName"> {
+  date: string;
+  customerId: string;
+  customerName: string;
+  warehouse: string;
+  address: string;
+  gst: string;
+  indentNo: string;
+  invoiceNo: string;
+  invoiceDate: string;
+  transporter: string;
+  truck: string;
+  driver: string;
+  mobile: string;
+  rows: PackingRow[];
+  updatedAt: Date;
+}
+
+export interface SalesDcDoc extends ChallanBase {
+  kind: "sales" | "historical";
+  date: string;
+  customerId: string;
+  customerName: string;
+  warehouse: string;
+  address: string;
+  gst: string;
+  indentNo: string;
+  /** Absent on historical entries (the unique index covers only challans made from a list). */
+  packingId?: string;
+  packingNo: string;
+  transporter: string;
+  truck: string;
+  invoiceNo: string;
+  invoiceDate: string;
+  purpose: string;
+  lines: SalesLine[];
+  status: "Dispatched" | "Delivered" | "Historical";
+  deliveredOn: string;
+  receiver: string;
+  updatedAt: Date;
+}
+
+export interface PurchaseReturnDoc extends ChallanBase {
+  date: string;
+  supplierId: string;
+  supplierName: string;
+  address: string;
+  grnPublicId: string;
+  grnNo: string;
+  documentNo: string;
+  documentDate: string;
+  transporter: string;
+  truck: string;
+  purpose: string;
+  remarks: string;
+  lines: {
+    poLine: number;
+    item: string;
+    name: string;
+    uom: string;
+    qty: number;
+    fromRejected: number;
+    fromStock: number;
+  }[];
+  status: "Draft" | "Released";
+  updatedAt: Date;
+}
+
+export interface ContractorDcDoc extends ChallanBase {
+  date: string;
+  dueDate: string;
+  contractorId: string;
+  contractorName: string;
+  address: string;
+  indentNo: string;
+  workOrder: string;
+  purpose: string;
+  operation: string;
+  wastage: number;
+  transporter: string;
+  truck: string;
+  remarks: string;
+  instructions: string;
+  lines: { lotId: string; grnNo: string; item: string; name: string; uom: string; qty: number }[];
+  output: { item: string; name: string; uom: string; expected: number };
+  status: "Draft" | "Dispatched" | "Closed";
+  closeNote: string;
+  updatedAt: Date;
+}
+
+export interface ContractorInwardDoc extends ChallanBase {
+  date: string;
+  dcPublicId: string;
+  dcNo: string;
+  contractorName: string;
+  contractorDocNo: string;
+  contractorDocDate: string;
+  receivedQty: number;
+  lines: ({ lotId: string } & Recon)[];
+  remarks: string;
+  status: "Draft" | "QC Pending" | "Completed";
+  qc: { accepted: number; scrap: number; note: string; by: string } | null;
+  updatedAt: Date;
 }

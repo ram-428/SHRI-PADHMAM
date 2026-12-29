@@ -1,0 +1,356 @@
+// @vitest-environment node
+import { MongoMemoryServer } from "mongodb-memory-server";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { applicableRate, consolidate } from "@/features/delivery-challan/definitions";
+import { addDays } from "@/features/purchase-orders/definitions";
+
+/** Delivery Challan end to end: real actions against an in-memory MongoDB. */
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
+    set: (name: string, value: string, options?: { maxAge?: number }) => {
+      if (options?.maxAge === 0 || value === "") jar.delete(name);
+      else jar.set(name, value);
+    },
+  }),
+  headers: async () => new Headers({ "x-forwarded-for": "10.0.0.1" }),
+}));
+vi.mock("nodemailer", () => ({
+  default: { createTransport: () => ({ sendMail: async () => ({ messageId: "test" }) }) },
+}));
+
+let mongo: MongoMemoryServer;
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  process.env.MONGODB_URI = mongo.getUri();
+  process.env.MONGODB_DB = "erp_dc_test";
+  process.env.ADMIN_EMAIL = "admin@test.local";
+  process.env.ADMIN_PASSWORD = "Admin#Pass2026";
+}, 120_000);
+
+afterAll(async () => {
+  const { resetDbForTests } = await import("@/server/db");
+  await resetDbForTests();
+  await mongo?.stop();
+});
+
+const errorOf = (r: {
+  success: boolean;
+  errors?: readonly { message: string }[];
+  message?: string;
+}) => (r.success ? null : (r.errors?.[0]?.message ?? r.message));
+
+describe("delivery challan rules", () => {
+  const revision = (no: string, seq: number, effectiveFrom: string, rate: number) => ({
+    no,
+    seq,
+    effectiveFrom,
+    customerId: "C1",
+    reference: "",
+    items: [{ item: "I1", rate }],
+  });
+
+  it("keeps a rate in force until a newer one starts", () => {
+    const all = [revision("A", 1, "2026-01-01", 10), revision("B", 2, "2026-06-01", 12), revision("C", 3, "2026-06-01", 13)];
+    expect(applicableRate(all, "C1", "I1", "2025-12-31")).toBeNull();
+    expect(applicableRate(all, "C1", "I1", "2026-05-31")?.rate).toBe(10);
+    expect(applicableRate(all, "C1", "I1", "2030-01-01")?.rate).toBe(13);
+    expect(applicableRate(all, "C2", "I1", "2030-01-01")).toBeNull();
+  });
+
+  it("adds up the batches of a product", () => {
+    const row = { item: "I1", name: "A", uom: "PCS", unitsPerBox: 24 };
+    expect(consolidate([{ ...row, batch: "1", boxes: 2 }, { ...row, batch: "2", boxes: 3 }])).toEqual([
+      { item: "I1", name: "A", uom: "PCS", cases: 5, qty: 120 },
+    ]);
+  });
+});
+
+describe("delivery challan flow", () => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  let poId = "";
+  let grnId = "";
+  let item = "";
+
+  const receiptInput = (lines: { poLine: number; received: number }[]) => ({
+    publicId: null,
+    version: null,
+    poPublicId: poId,
+    date: today,
+    documentNo: "INV-1",
+    documentDate: today,
+    gateNo: "",
+    gateDate: "",
+    boxCount: "",
+    coaEnclosed: "",
+    certificate: "",
+    transporter: "",
+    freight: "To pay",
+    freightBilled: "",
+    freightAmount: 100,
+    delivery: "Door",
+    collection: 0,
+    handling: 20,
+    lrNo: "",
+    lrDate: "",
+    lrDetails: "",
+    purchaseType: "Domestic",
+    lines: lines.map((l) => ({ ...l, batch: "B-1", mfg: "", expiry: "", duty: null, cess: null, gst: null })),
+  });
+  const test = (result: "Pass" | "Fail" | "" = "Pass") => ({
+    name: "Visual appearance",
+    specification: "As per specification",
+    method: "TM-01",
+    observation: "Clear",
+    source: "Internal test",
+    result,
+  });
+  const inspection = (over: Record<string, unknown> = {}) => ({
+    poLine: 0,
+    testingDate: today,
+    samplesChecked: "5",
+    tests: [test()],
+    remarks: "Meets specification",
+    testedBy: "QC One",
+    approvedBy: "QA One",
+    accepted: 4,
+    reason: "",
+    certificateId: "",
+    certificateName: "",
+    ...over,
+  });
+  const qc = (lines: unknown[], action: "Approve" | "Reject" = "Approve") => ({
+    grnPublicId: grnId,
+    action,
+    lines: lines as never,
+  });
+
+  it("sets up an issued order and a receipt of 4 against its first delivery", async () => {
+    const { signInAction } = await import("@/features/auth/actions");
+    expect((await signInAction({ email: "admin@test.local", password: "Admin#Pass2026" })).success).toBe(true);
+    const { getActor } = await import("@/server/session");
+    const actor = (await getActor())!;
+    const { getPoContext, getPurchaseOrder } = await import("@/server/services/purchase-orders");
+    const { savePurchaseOrderAction, movePurchaseOrderAction } = await import("@/features/purchase-orders/actions");
+    const context = await getPoContext(actor);
+    const supplier = context.suppliers.find((s) => s.items.length > 0)!;
+    item = supplier.items[0]!.item;
+    const { db } = await import("@/server/db");
+    await (await db()).master("supplier-maps").updateOne(
+      { supplier: supplier.id, "lines.item": item },
+      { $set: { "lines.$.moq": "1" } },
+    );
+    const saved = await savePurchaseOrderAction({
+      publicId: null,
+      version: null,
+      date: today,
+      requisition: "",
+      supplier: supplier.id,
+      billTo: context.defaultParty,
+      shipCategory: "Company",
+      shipTo: context.defaultParty,
+      lines: [
+        { item, qty: 10, rate: 25.5, delivery: today },
+        { item, qty: 6, rate: 25.5, delivery: addDays(today, 7) },
+      ],
+      terms: [{ title: "GST", text: "18%" }],
+      specification: "Spec",
+      despatchMode: "",
+      deliveryNote: "",
+      submit: false,
+    });
+    expect(saved.success).toBe(true);
+    if (!saved.success) return;
+    poId = saved.data.publicId;
+    for (const action of ["submit", "approve", "issue"] as const) {
+      const result = await movePurchaseOrderAction({
+        publicId: poId,
+        version: (await getPurchaseOrder(actor, poId)).version,
+        action,
+        reason: "",
+      });
+      expect(result.success).toBe(true);
+    }
+    const { saveGoodsReceiptAction } = await import("@/features/goods-receipts/actions");
+    const made = await saveGoodsReceiptAction(receiptInput([{ poLine: 0, received: 4 }]));
+    expect(made.success).toBe(true);
+    if (!made.success) return;
+    grnId = made.data.publicId;
+  }, 120_000);
+
+
+  async function actorNow() {
+    const { getActor } = await import("@/server/session");
+    return (await getActor())!;
+  }
+
+  let listId = "";
+  let dcId = "";
+  let customerId = "";
+  let product = "";
+
+  const cpo = (rate: number) => ({
+    customerId,
+    address: "Chennai",
+    reference: "",
+    effectiveFrom: today,
+    revisionOf: "",
+    items: [{ item: product, rate }],
+  });
+
+  it("blocks conversion and printing until the customer has a rate, then follows new rates", async () => {
+    const actor = await actorNow();
+    const actions = await import("@/features/delivery-challan/actions");
+    const sales = await import("@/server/services/delivery/sales");
+    const context = await sales.getPackingContext(actor);
+    const customer = context.customers[0]!;
+    customerId = customer.id;
+    product = context.products[0]!.id;
+
+    const saved = await actions.savePackingListAction({
+      publicId: null,
+      version: null,
+      date: today,
+      customerId,
+      warehouse: customer.warehouses[0]?.name ?? "",
+      indentNo: "",
+      gst: "",
+      invoiceNo: "INV-9",
+      invoiceDate: today,
+      transporter: "Sri Balaji Transport",
+      truck: "TN 31 AB 2045",
+      driver: "Driver",
+      mobile: "9000000001",
+      rows: [
+        { item: product, batch: "B1", boxes: 2, unitsPerBox: 24 },
+        { item: product, batch: "B2", boxes: 1, unitsPerBox: 24 },
+      ],
+    });
+    expect(errorOf(saved)).toBeNull();
+    if (!saved.success) return;
+    listId = saved.data.publicId;
+
+    expect(errorOf(await actions.convertPackingListAction({ packingId: listId }))).toContain("Cannot proceed");
+    expect((await sales.packingListView(actor, listId)).printBlock).toContain("Cannot proceed");
+
+    expect(errorOf(await actions.saveCustomerPoAction(cpo(10)))).toBeNull();
+    expect((await sales.packingListView(actor, listId)).printBlock).toBeNull();
+    const made = await actions.convertPackingListAction({ packingId: listId });
+    expect(errorOf(made)).toBeNull();
+    if (!made.success) return;
+    dcId = made.data.publicId;
+    expect(errorOf(await actions.convertPackingListAction({ packingId: listId }))).toContain("already converted");
+
+    expect(errorOf(await actions.saveCustomerPoAction(cpo(12)))).toBeNull();
+    const view = await sales.salesDcView(actor, dcId);
+    expect(view.tables[0]!.foot?.at(-1)).toContain("864");
+    expect(view.notes[0]).toContain("rate revised");
+    expect(view.printBlock).toBeNull();
+    expect((await sales.listSalesDcs(actor)).rows).toHaveLength(1);
+  });
+
+  it("returns rejected and accepted material to the supplier and updates stock", async () => {
+    const actor = await actorNow();
+    const { saveGrnQcAction } = await import("@/features/grn-qc/actions");
+    expect(errorOf(await saveGrnQcAction(qc([inspection({ accepted: 3, reason: "Others" })])))).toBeNull();
+
+    const actions = await import("@/features/delivery-challan/actions");
+    const { loadLots } = await import("@/server/services/stock-register");
+    const { getSelectedBranch } = await import("@/server/branch-context");
+    const branch = await getSelectedBranch(actor);
+    const stock = async () => (await loadLots(branch.code)).lots[0]!.available;
+    const input = {
+      publicId: null,
+      version: null,
+      date: today,
+      grnPublicId: grnId,
+      transporter: "",
+      truck: "",
+      purpose: "Damaged",
+      remarks: "",
+      release: true,
+    };
+    expect(errorOf(await actions.savePurchaseReturnAction({ ...input, lines: [{ poLine: 0, qty: 5 }] }))).toContain("only 4");
+    // 1 was rejected at QC, so only 1 of these 2 leaves stock.
+    expect(errorOf(await actions.savePurchaseReturnAction({ ...input, lines: [{ poLine: 0, qty: 2 }] }))).toBeNull();
+    expect(await stock()).toBe(2);
+  });
+
+  it("tracks contractor material from issue through inward, QC and closure", async () => {
+    const actor = await actorNow();
+    const actions = await import("@/features/delivery-challan/actions");
+    const contractor = await import("@/server/services/delivery/contractor");
+    const { loadLots, getStockRegister } = await import("@/server/services/stock-register");
+    const { getSelectedBranch } = await import("@/server/branch-context");
+    const { db } = await import("@/server/db");
+    const branch = await getSelectedBranch(actor);
+    await (await db()).master("items").insertOne({
+      id: "ITM9999",
+      name: "Cut Plate",
+      type: "Semi-Finished Goods",
+      uom: "PCS",
+      branch: branch.code,
+      active: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const context = await contractor.getContractorContext(actor);
+    const lot = context.lots[0]!;
+    const rdc = await actions.saveContractorDcAction({
+      publicId: null,
+      version: null,
+      date: today,
+      dueDate: today,
+      contractorId: context.contractors[0]!.id,
+      indentNo: "",
+      workOrder: "",
+      purpose: "Job work",
+      operation: "Moulding",
+      wastage: 0,
+      transporter: "",
+      truck: "",
+      remarks: "",
+      instructions: "",
+      lines: [{ lotId: lot.id, qty: 2 }],
+      outputItem: "ITM9999",
+      expected: 10,
+      dispatch: true,
+    });
+    expect(errorOf(rdc)).toBeNull();
+    if (!rdc.success) return;
+    expect((await loadLots(branch.code)).lots[0]!.available).toBe(0);
+
+    const inward = {
+      publicId: null,
+      version: null,
+      date: today,
+      dcPublicId: rdc.data.publicId,
+      contractorDocNo: "C-1",
+      contractorDocDate: today,
+      receivedQty: 10,
+      remarks: "",
+      lines: [{ lotId: lot.id, consumed: 1.5, returned: 0.5, rejected: 0, scrap: 0 }],
+      submit: true,
+    };
+    const posted = await actions.saveInwardAction(inward);
+    expect(errorOf(posted)).toBeNull();
+    if (!posted.success) return;
+    expect(errorOf(await actions.saveInwardAction(inward))).toContain("outstanding");
+    const version = (await contractor.inwardView(actor, posted.data.publicId)).version;
+    expect(
+      errorOf(await actions.postInwardQcAction({ publicId: posted.data.publicId, version, accepted: 10, scrap: 0, note: "" })),
+    ).toBeNull();
+    expect((await loadLots(branch.code)).lots[0]!.available).toBe(0.5);
+
+    const dc = await contractor.contractorDcView(actor, rdc.data.publicId);
+    expect(dc.status).toBe("Fully Received");
+    expect(errorOf(await actions.closeContractorDcAction({ publicId: dc.publicId, version: dc.version, note: "" }))).toBeNull();
+    const register = await getStockRegister(actor);
+    expect(register.transactions.map((t) => t.type)).toEqual(
+      expect.arrayContaining(["Purchase Return", "Contractor Issue", "Contractor Return"]),
+    );
+  });
+});

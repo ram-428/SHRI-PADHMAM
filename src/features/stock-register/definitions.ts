@@ -5,7 +5,13 @@
 
 import { round2 } from "@/features/purchase-orders/definitions";
 
-export const STOCK_TYPES = ["GRN QC", "Material Issue"] as const;
+export const STOCK_TYPES = [
+  "GRN QC",
+  "Material Issue",
+  "Purchase Return",
+  "Contractor Issue",
+  "Contractor Return",
+] as const;
 export type StockType = (typeof STOCK_TYPES)[number];
 
 /** One accepted lot: a received line of an inspected receipt that has accepted quantity. */

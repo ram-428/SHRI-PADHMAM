@@ -83,6 +83,7 @@ const GROUP_ICONS: Readonly<Record<PermissionGroupId, NavIconName>> = {
   masters: "masters",
   customer_indent: "customer-management",
   purchase: "purchase",
+  delivery_challan: "delivery",
   settings: "settings",
 };
 

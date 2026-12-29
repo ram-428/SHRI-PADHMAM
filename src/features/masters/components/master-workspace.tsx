@@ -663,7 +663,7 @@ export function MasterWorkspace({
     lookups.itemCategories.find((c) => c.name === name)?.qcCharacteristics !== false;
   const hidden = (key: string) =>
     (slug === "items" && key === "family" && !hasFamilies) ||
-    (slug === "items" && key === "mrp" && !isFg) ||
+    (slug === "items" && (key === "mrp" || key === "unitsPerCase") && !isFg) ||
     (slug === "suppliers" &&
       key === "creditDays" &&
       v.paymentType !== "Credit / Delayed Payment") ||

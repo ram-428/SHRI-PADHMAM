@@ -27,6 +27,13 @@ export const PERMISSION_MODULES = {
   GRN_QC: "grn_qc",
   /** Stock Register: QC-accepted stock and material issues. */
   STOCK_REGISTER: "stock_register",
+  /** Delivery Challan modules. */
+  CUSTOMER_PO: "customer_po",
+  PACKING_LIST: "packing_list",
+  SALES_DC: "sales_dc",
+  PURCHASE_RETURN: "purchase_return",
+  CONTRACTOR_DC: "contractor_dc",
+  CONTRACTOR_INWARD: "contractor_inward",
   /** General Settings (theme / accent). Stable key — do not rename. */
   SETTINGS: "settings",
   /** Company Profile under Settings. */
@@ -59,6 +66,7 @@ export const PERMISSION_GROUPS = {
   MASTERS: "masters",
   CUSTOMER_INDENT: "customer_indent",
   PURCHASE: "purchase",
+  DELIVERY_CHALLAN: "delivery_challan",
   SETTINGS: "settings",
 } as const;
 
@@ -72,6 +80,7 @@ export const PERMISSION_GROUP_ORDER = [
   PERMISSION_GROUPS.MASTERS,
   PERMISSION_GROUPS.CUSTOMER_INDENT,
   PERMISSION_GROUPS.PURCHASE,
+  PERMISSION_GROUPS.DELIVERY_CHALLAN,
   PERMISSION_GROUPS.SETTINGS,
 ] as const satisfies readonly PermissionGroupId[];
 
@@ -83,6 +92,7 @@ export const PERMISSION_GROUP_LABELS: Readonly<Record<PermissionGroupId, string>
   masters: "Masters",
   customer_indent: "Customer Indent",
   purchase: "Purchase",
+  delivery_challan: "Delivery Challan",
   settings: "Settings",
 };
 
@@ -225,6 +235,41 @@ export const PERMISSIONS = {
     /** Record a material issue (stock out). */
     CREATE: buildPermissionKey(PERMISSION_MODULES.STOCK_REGISTER, PERMISSION_ACTIONS.CREATE),
     EXPORT: buildPermissionKey(PERMISSION_MODULES.STOCK_REGISTER, PERMISSION_ACTIONS.EXPORT),
+  },
+  SALES_DC: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.SALES_DC, PERMISSION_ACTIONS.VIEW),
+    CREATE: buildPermissionKey(PERMISSION_MODULES.SALES_DC, PERMISSION_ACTIONS.CREATE),
+    EDIT: buildPermissionKey(PERMISSION_MODULES.SALES_DC, PERMISSION_ACTIONS.EDIT),
+    EXPORT: buildPermissionKey(PERMISSION_MODULES.SALES_DC, PERMISSION_ACTIONS.EXPORT),
+  },
+  PURCHASE_RETURN: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.PURCHASE_RETURN, PERMISSION_ACTIONS.VIEW),
+    CREATE: buildPermissionKey(PERMISSION_MODULES.PURCHASE_RETURN, PERMISSION_ACTIONS.CREATE),
+    EDIT: buildPermissionKey(PERMISSION_MODULES.PURCHASE_RETURN, PERMISSION_ACTIONS.EDIT),
+    EXPORT: buildPermissionKey(PERMISSION_MODULES.PURCHASE_RETURN, PERMISSION_ACTIONS.EXPORT),
+  },
+  CONTRACTOR_DC: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.CONTRACTOR_DC, PERMISSION_ACTIONS.VIEW),
+    CREATE: buildPermissionKey(PERMISSION_MODULES.CONTRACTOR_DC, PERMISSION_ACTIONS.CREATE),
+    EDIT: buildPermissionKey(PERMISSION_MODULES.CONTRACTOR_DC, PERMISSION_ACTIONS.EDIT),
+    EXPORT: buildPermissionKey(PERMISSION_MODULES.CONTRACTOR_DC, PERMISSION_ACTIONS.EXPORT),
+  },
+  CONTRACTOR_INWARD: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.CONTRACTOR_INWARD, PERMISSION_ACTIONS.VIEW),
+    CREATE: buildPermissionKey(PERMISSION_MODULES.CONTRACTOR_INWARD, PERMISSION_ACTIONS.CREATE),
+    EDIT: buildPermissionKey(PERMISSION_MODULES.CONTRACTOR_INWARD, PERMISSION_ACTIONS.EDIT),
+    EXPORT: buildPermissionKey(PERMISSION_MODULES.CONTRACTOR_INWARD, PERMISSION_ACTIONS.EXPORT),
+  },
+  PACKING_LIST: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.PACKING_LIST, PERMISSION_ACTIONS.VIEW),
+    CREATE: buildPermissionKey(PERMISSION_MODULES.PACKING_LIST, PERMISSION_ACTIONS.CREATE),
+    EDIT: buildPermissionKey(PERMISSION_MODULES.PACKING_LIST, PERMISSION_ACTIONS.EDIT),
+    EXPORT: buildPermissionKey(PERMISSION_MODULES.PACKING_LIST, PERMISSION_ACTIONS.EXPORT),
+  },
+  CUSTOMER_PO: {
+    VIEW: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_PO, PERMISSION_ACTIONS.VIEW),
+    CREATE: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_PO, PERMISSION_ACTIONS.CREATE),
+    EXPORT: buildPermissionKey(PERMISSION_MODULES.CUSTOMER_PO, PERMISSION_ACTIONS.EXPORT),
   },
   SETTINGS: {
     VIEW: buildPermissionKey(PERMISSION_MODULES.SETTINGS, PERMISSION_ACTIONS.VIEW),
@@ -392,6 +437,54 @@ export const PERMISSION_CATALOG: readonly PermissionModuleDefinition[] = [
     description: "See QC-accepted stock and record material issues",
     order: 4,
     actions: actionsFromGroup(PERMISSIONS.STOCK_REGISTER),
+  },
+  {
+    module: PERMISSION_MODULES.SALES_DC,
+    group: PERMISSION_GROUPS.DELIVERY_CHALLAN,
+    label: "Sales DC",
+    description: "Create delivery challans from packing lists and record delivery",
+    order: 1,
+    actions: actionsFromGroup(PERMISSIONS.SALES_DC),
+  },
+  {
+    module: PERMISSION_MODULES.PURCHASE_RETURN,
+    group: PERMISSION_GROUPS.DELIVERY_CHALLAN,
+    label: "Purchase Return DC",
+    description: "Return material to suppliers against goods receipts",
+    order: 2,
+    actions: actionsFromGroup(PERMISSIONS.PURCHASE_RETURN),
+  },
+  {
+    module: PERMISSION_MODULES.CONTRACTOR_DC,
+    group: PERMISSION_GROUPS.DELIVERY_CHALLAN,
+    label: "Contractor Returnable DC",
+    description: "Send raw material to contractors for job work",
+    order: 3,
+    actions: actionsFromGroup(PERMISSIONS.CONTRACTOR_DC),
+  },
+  {
+    module: PERMISSION_MODULES.CONTRACTOR_INWARD,
+    group: PERMISSION_GROUPS.DELIVERY_CHALLAN,
+    label: "Contractor Material Inward",
+    description: "Receive job work, reconcile material and record QC",
+    order: 4,
+    actions: actionsFromGroup(PERMISSIONS.CONTRACTOR_INWARD),
+  },
+  {
+    module: PERMISSION_MODULES.PACKING_LIST,
+    group: PERMISSION_GROUPS.DELIVERY_CHALLAN,
+    label: "Packing List",
+    description: "Prepare packing lists and maintain invoice numbers",
+    order: 5,
+    actions: actionsFromGroup(PERMISSIONS.PACKING_LIST),
+  },
+  {
+    module: PERMISSION_MODULES.CUSTOMER_PO,
+    group: PERMISSION_GROUPS.DELIVERY_CHALLAN,
+    label: "Customer Purchase Order",
+    description: "Maintain customer unit rates by effective date",
+    order: 6,
+    actions: actionsFromGroup(PERMISSIONS.CUSTOMER_PO),
   },
   {
     module: PERMISSION_MODULES.SETTINGS,
