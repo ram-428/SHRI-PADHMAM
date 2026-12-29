@@ -542,6 +542,12 @@ export function RolePermissionsWorkspace({ matrix, mode = "edit" }: RolePermissi
                       {nested ? (
                         <TableRow className="hover:bg-muted/60 bg-muted/50">
                           <TableCell className="bg-muted/50 sticky left-0 z-10">
+                            {open ? (
+                              <span
+                                aria-hidden="true"
+                                className="bg-border pointer-events-none absolute top-[calc(50%+0.875rem)] bottom-0 left-[3.5rem] w-px"
+                              />
+                            ) : null}
                             <button
                               type="button"
                               aria-expanded={open}
@@ -616,6 +622,7 @@ export function RolePermissionsWorkspace({ matrix, mode = "edit" }: RolePermissi
                               rowId={index === 0 && nested ? panelId : undefined}
                               definition={definition}
                               nested={nested}
+                              isLast={index === group.modules.length - 1}
                               draftKeys={keySet}
                               disabled={disabled}
                               onToggle={(keys, grantedNext) =>
@@ -689,6 +696,7 @@ function ModuleRow({
   rowId,
   definition,
   nested,
+  isLast,
   draftKeys,
   disabled,
   onToggle,
@@ -697,6 +705,7 @@ function ModuleRow({
   readonly rowId?: string;
   readonly definition: PermissionModuleDefinition;
   readonly nested: boolean;
+  readonly isLast: boolean;
   readonly draftKeys: ReadonlySet<string>;
   readonly disabled: boolean;
   readonly onToggle: (keys: readonly string[], granted: boolean) => void;
@@ -709,12 +718,40 @@ function ModuleRow({
   return (
     <TableRow id={rowId}>
       <TableCell className="bg-card sticky left-0 z-10">
-        <div className={cn("flex items-center gap-2.5", nested && "pl-4")}>
-          <span className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-md">
-            <ModuleIcon className="size-3.5" aria-hidden="true" />
+        {nested ? (
+          <>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "bg-border pointer-events-none absolute top-0 left-[3.5rem] w-px",
+                isLast ? "h-1/2" : "bottom-0",
+              )}
+            />
+            <span
+              aria-hidden="true"
+              className="bg-border pointer-events-none absolute top-1/2 left-[3.5rem] h-px w-7 -translate-y-1/2"
+            />
+          </>
+        ) : null}
+        <div
+          className={cn(
+            "flex items-center gap-2.5",
+            nested ? "pl-[4.25rem]" : "",
+          )}
+        >
+          {!nested ? <span className="size-4 shrink-0" aria-hidden="true" /> : null}
+          <span
+            className={cn(
+              "bg-muted text-muted-foreground flex shrink-0 items-center justify-center rounded-md",
+              nested ? "size-6" : "size-7",
+            )}
+          >
+            <ModuleIcon className={nested ? "size-3" : "size-3.5"} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="font-medium">{definition.label}</p>
+            <p className={cn(nested ? "text-foreground/90 text-[13px] font-normal" : "font-semibold")}>
+              {definition.label}
+            </p>
           </div>
         </div>
       </TableCell>
