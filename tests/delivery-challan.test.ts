@@ -210,6 +210,19 @@ describe("delivery challan flow", () => {
     customerId = customer.id;
     product = context.products[0]!.id;
 
+    const { saveMasterAction } = await import("@/features/masters/actions");
+    expect(
+      errorOf(
+        await saveMasterAction({
+          slug: "transporters",
+          id: null,
+          active: true,
+          values: { name: "Sri Balaji Transport", truckNo: "TN 31 AB 2045", driverName: "Driver", driverMobile: "9000000001" },
+        }),
+      ),
+    ).toBeNull();
+    const transporterId = (await sales.getPackingContext(actor)).transports.find((t) => t.transporter === "Sri Balaji Transport")!.id;
+
     const saved = await actions.savePackingListAction({
       publicId: null,
       version: null,
@@ -220,7 +233,8 @@ describe("delivery challan flow", () => {
       gst: "",
       invoiceNo: "INV-9",
       invoiceDate: today,
-      transporter: "Sri Balaji Transport",
+      transporterId,
+      transporter: "",
       truck: "TN 31 AB 2045",
       driver: "Driver",
       mobile: "9000000001",
@@ -352,5 +366,48 @@ describe("delivery challan flow", () => {
     expect(register.transactions.map((t) => t.type)).toEqual(
       expect.arrayContaining(["Purchase Return", "Contractor Issue", "Contractor Return"]),
     );
+  });
+  it("takes the transporter from the Transporter Master and writes changed transport details back to it", async () => {
+    const actor = await actorNow();
+    const actions = await import("@/features/delivery-challan/actions");
+    const sales = await import("@/server/services/delivery/sales");
+    const { listMaster } = await import("@/server/services/masters");
+    const customer = (await sales.getPackingContext(actor)).customers[0]!;
+    const master = (await sales.getPackingContext(actor)).transports.find((t) => t.transporter === "Sri Balaji Transport")!;
+    const base = {
+      publicId: null,
+      version: null,
+      date: today,
+      customerId: customer.id,
+      warehouse: customer.warehouses[0]?.name ?? "",
+      indentNo: "",
+      gst: "",
+      invoiceNo: "",
+      invoiceDate: "",
+      transporterId: master.id,
+      transporter: "Typed By Hand",
+      truck: master.truck,
+      driver: master.driver,
+      mobile: master.mobile,
+      rows: [{ item: product, batch: "B9", boxes: 1, unitsPerBox: 10 }],
+    };
+    expect(errorOf(await actions.savePackingListAction({ ...base, transporterId: "" }))).toMatch(/Transporter Master/);
+    expect(errorOf(await actions.savePackingListAction({ ...base, transporterId: "TRN9999" }))).toMatch(/Transporter Master/);
+    expect(errorOf(await actions.savePackingListAction({ ...base, mobile: "12345" }))).toMatch(/exactly 10 digits/);
+
+    // Unchanged details leave the master alone, and the name always comes from the master.
+    const first = await actions.savePackingListAction(base);
+    expect(errorOf(first)).toBeNull();
+    const row = async () => (await listMaster("transporters", "HO")).find((t) => t.id === master.id)!;
+    expect(await row()).toMatchObject({ name: "Sri Balaji Transport", truckNo: master.truck, driverName: master.driver });
+    if (!first.success) return;
+    expect((await sales.findPackingList(actor, first.data.publicId)).transporter).toBe("Sri Balaji Transport");
+
+    // Changed details are saved to the master and offered the next time the transporter is chosen.
+    const second = await actions.savePackingListAction({ ...base, truck: "TN 99 ZZ 0001", driver: "New Driver", mobile: "9111111111" });
+    expect(errorOf(second)).toBeNull();
+    expect(await row()).toMatchObject({ truckNo: "TN 99 ZZ 0001", driverName: "New Driver", driverMobile: "9111111111" });
+    const again = (await sales.getPackingContext(actor)).transports.find((t) => t.id === master.id)!;
+    expect(again).toMatchObject({ truck: "TN 99 ZZ 0001", driver: "New Driver", mobile: "9111111111" });
   });
 });

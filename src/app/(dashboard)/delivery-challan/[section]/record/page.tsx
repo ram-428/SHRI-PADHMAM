@@ -110,6 +110,7 @@ async function form(section: Section, actor: ActorContext, id: string, dcId: str
               gst: d.gst,
               invoiceNo: d.invoiceNo,
               invoiceDate: d.invoiceDate,
+              transporterId: d.transporterId ?? "",
               transporter: d.transporter,
               truck: d.truck,
               driver: d.driver,

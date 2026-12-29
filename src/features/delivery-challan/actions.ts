@@ -47,6 +47,7 @@ const packingSchema = z.object({
   gst: short,
   invoiceNo: short,
   invoiceDate: date,
+  transporterId: id,
   transporter: short,
   truck: short,
   driver: short,

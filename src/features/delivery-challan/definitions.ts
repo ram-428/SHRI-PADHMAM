@@ -226,7 +226,11 @@ export interface CpoContext {
   revisions: RateRevision[];
 }
 
+/** A record of the Transporter Master. */
 export interface TransportOption {
+  /** Transporter Master code. */
+  id: string;
+  active: boolean;
   transporter: string;
   truck: string;
   driver: string;
@@ -243,6 +247,8 @@ export interface PackingInput {
   gst: string;
   invoiceNo: string;
   invoiceDate: string;
+  /** Transporter Master code of the chosen transporter. */
+  transporterId: string;
   transporter: string;
   truck: string;
   driver: string;
