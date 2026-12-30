@@ -473,7 +473,11 @@ export async function getInwardContext(actor: ActorContext, except?: string): Pr
       publicId: dc.publicId,
       no: dc.no,
       date: dc.date,
+      contractorId: dc.contractorId,
       contractorName: dc.contractorName,
+      indentNo: dc.indentNo,
+      workOrder: dc.workOrder,
+      operation: dc.operation,
       wastage: dc.wastage,
       output: {
         name: dc.output.name,
@@ -482,7 +486,15 @@ export async function getInwardContext(actor: ActorContext, except?: string): Pr
         accepted: p.accepted,
         inInspection: p.inInspection,
       },
-      lines: p.lines.map((l) => ({ lotId: l.lotId, name: l.name, uom: l.uom, issued: l.qty, open: l.open })),
+      lines: p.lines.map((l) => ({
+        lotId: l.lotId,
+        item: l.item,
+        grnNo: l.grnNo,
+        name: l.name,
+        uom: l.uom,
+        issued: l.qty,
+        open: l.open,
+      })),
     };
   });
 }
