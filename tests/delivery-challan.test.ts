@@ -418,6 +418,11 @@ describe("delivery challan flow", () => {
 
     const dc = await contractor.contractorDcView(actor, rdc.data.publicId);
     expect(dc.status).toBe("Fully Received");
+    // The view lists what was issued, without a reconciliation table.
+    expect(dc.tables.map((t) => t.title)).not.toContain("Raw material reconciliation");
+    expect(dc.tables.find((t) => t.title === "Raw material dispatch")?.columns.map((c) => c.label)).toEqual(["Material", "Issued qty"]);
+    expect(dc.tables.find((t) => t.title === "Expected output")?.columns.map((c) => c.label)).toEqual(["Product", "Expected", "Received"]);
+    expect(dc.tables.find((t) => t.title === "Linked inward history")?.columns.map((c) => c.label)).toEqual(["Inward No.", "Date", "Received"]);
     expect(errorOf(await actions.closeContractorDcAction({ publicId: dc.publicId, version: dc.version, note: "" }))).toBeNull();
     const register = await getStockRegister(actor);
     expect(register.transactions.map((t) => t.type)).toEqual(
