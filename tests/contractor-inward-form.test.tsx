@@ -42,21 +42,21 @@ const render_ = (dcId = "") => render(<InwardForm challans={challans} initial={n
 describe("contractor material inward form", () => {
   it("has the reference sections and columns once a Returnable DC is chosen", () => {
     render_("rdc_1");
-    for (const t of ["Challan information", "DC Items", "Semi-finished goods receipt", "Raw material reconciliation", "Inward / reconciliation remarks"])
+    for (const t of ["Challan information", "DC Items", "Semi-finished goods receipt"])
       expect(screen.getByText(t, { selector: "h2" })).toBeTruthy();
     for (const l of ["DC Number", "Customer Indent", "Work Order", "Inward Date", "Contractor Name", "Returnable DC"])
       expect(screen.getAllByText(l).length).toBeGreaterThan(0);
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim().toLowerCase());
     expect(headers).toEqual([
       "raw material", "issued qty",
-      "semi-finished product", "uom", "expected", "qc accepted", "in inspection", "receipt qty", "pending after receipt",
-      "raw material", "uom", "available at contractor", "consumed in job work", "unused returned", "supplier rejection", "scrap returned", "remaining",
+      "semi-finished product", "uom", "expected", "receipt qty", "pending after receipt",
     ]);
     expect(screen.getByText("1,000 PCS")).toBeTruthy();
     expect(screen.getByText("1 of 1 issued material lines displayed · All issued items displayed.")).toBeTruthy();
-    expect(screen.getByText("Allowed wastage: 0%")).toBeTruthy();
-    expect(screen.getByText(/Supplier rejection returns the original raw material/)).toBeTruthy();
-    expect(screen.getByText(/Stock posts only after QC/)).toBeTruthy();
+    // The raw material reconciliation section is no longer on the form.
+    expect(screen.queryByText("Raw material reconciliation")).toBeNull();
+    expect(screen.queryByText(/Allowed wastage/)).toBeNull();
+    expect(screen.queryByText("Inward / reconciliation remarks")).toBeNull();
   });
 
   it("fills indent, contractor and work order from the chosen Returnable DC", () => {
