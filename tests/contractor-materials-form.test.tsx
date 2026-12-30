@@ -33,7 +33,7 @@ const card = () => screen.getByText("Raw material dispatch").closest("div")!.par
 describe("contractor returnable DC raw materials", () => {
   it("loads one read-only row per raw material of the indent's BOM, with stock and an issue quantity", () => {
     render(<ContractorForm context={context} initial={null} today="2026-12-29" />);
-    expect(within(card()).getByText(/Select the Customer Indent to load the raw materials/)).toBeTruthy();
+    expect(within(card()).getByText(/Select the Customer Indent to load the materials/)).toBeTruthy();
 
     fireEvent.change(indent(), { target: { value: "HO-CI-26-00001" } });
     expect(within(card()).getByText("Base Resin")).toBeTruthy();
@@ -55,7 +55,7 @@ describe("contractor returnable DC raw materials", () => {
     expect(within(card()).queryByText("Base Resin")).toBeNull();
     expect(within(card()).getByText("Solvent")).toBeTruthy();
     fireEvent.change(indent(), { target: { value: "HO-CI-26-00003" } });
-    expect(within(card()).getByText(/BOM of this Customer Indent has no raw materials/)).toBeTruthy();
+    expect(within(card()).getByText(/BOM of this Customer Indent has no components/)).toBeTruthy();
   });
 
   it("stops an issue quantity above the stock", () => {

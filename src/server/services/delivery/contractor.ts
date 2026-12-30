@@ -109,9 +109,9 @@ async function inwardsOf(dcPublicId: string) {
 // ---------------------------------------------------------------- returnable DC
 
 /**
- * The raw materials of the BOM behind each submitted Customer Indent: every product on the indent
- * brings its BOM, a semi-finished component brings its own BOM in turn, and the Raw Material items
- * found at the bottom are listed once each, with their stock over all accepted batches.
+ * The components of the BOM behind each submitted Customer Indent: every product on the indent
+ * brings its BOM, a component that has a BOM of its own (a semi-finished item) is opened up in turn,
+ * and the items found at the bottom are listed once each, with their stock over all accepted batches.
  */
 async function indentMaterials(
   branchCode: string,
@@ -137,7 +137,7 @@ async function indentMaterials(
     seen.add(parent);
     for (const { item } of bomOf.get(parent) ?? []) {
       if (bomOf.has(item)) rawMaterialsOf(item, seen, found);
-      else if (itemOf.get(item)?.type === "Raw Material" && !found.has(item)) {
+      else if (itemOf.has(item) && !found.has(item)) {
         const rec = itemOf.get(item)!;
         found.set(item, {
           item,
@@ -324,10 +324,10 @@ export async function saveContractorDc(actor: ActorContext, input: ContractorInp
   const context = await getContractorContext(actor);
   const contractor = context.contractors.find((c) => c.id === input.contractorId);
   if (!contractor) return fail("Select an active contractor.");
-  if (!input.indentNo) fail("Select the Customer Indent to load the raw materials of its BOM.");
+  if (!input.indentNo) fail("Select the Customer Indent to load the materials of its BOM.");
   if (!context.indents.includes(input.indentNo)) fail("Select a submitted indent.");
   const materials = context.indentMaterials[input.indentNo] ?? [];
-  if (!materials.length) fail("The BOM of this Customer Indent has no raw materials.");
+  if (!materials.length) fail("The BOM of this Customer Indent has no components.");
   if (!text(input.purpose)) fail("Enter the purpose.");
   // The transporter is optional; when chosen, its name and truck come from the Transporter Master.
   let transport = { id: "", transporter: "", truck: "" };
@@ -345,14 +345,14 @@ export async function saveContractorDc(actor: ActorContext, input: ContractorInp
   const output = context.outputs.find((o) => o.id === input.outputItem);
   if (!output) return fail("Select the expected semi-finished product.");
   if (!(input.expected > 0)) fail("Enter the expected output quantity.");
-  // Only the raw materials of the indent's BOM can be issued; a blank quantity means "not issued".
+  // Only the components of the indent's BOM can be issued; a blank quantity means "not issued".
   const issued = input.lines.filter((l) => l.qty !== 0);
-  if (!issued.length) fail("Enter the issue quantity of at least one raw material.");
-  if (new Set(issued.map((l) => l.item)).size !== issued.length) fail("Each raw material can appear only once.");
+  if (!issued.length) fail("Enter the issue quantity of at least one material.");
+  if (new Set(issued.map((l) => l.item)).size !== issued.length) fail("Each material can appear only once.");
   const { lots } = await loadLots((await scope(actor, DC.VIEW)).code);
   const lines = issued.flatMap((l) => {
     const material = materials.find((m) => m.item === l.item);
-    if (!material) return fail("Only raw materials of the Customer Indent's BOM can be issued.");
+    if (!material) return fail("Only materials of the Customer Indent's BOM can be issued.");
     if (!(l.qty > 0)) return fail(`${material.name}: enter a quantity above zero.`);
     if (l.qty > material.available)
       return fail(`${material.name}: only ${material.available} ${material.uom} is in stock.`);

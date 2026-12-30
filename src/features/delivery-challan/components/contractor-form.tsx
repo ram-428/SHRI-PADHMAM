@@ -38,7 +38,7 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
     expected: initial ? String(initial.expected) : "",
   });
   const set = (patch: Partial<typeof head>) => setHead((h) => ({ ...h, ...patch }));
-  // The raw materials are those of the BOM behind the chosen Customer Indent: one row each.
+  // The materials are the BOM components of the chosen Customer Indent: one row each.
   const [issue, setIssue] = useState<Record<string, string>>(
     Object.fromEntries((initial?.lines ?? []).map((l) => [l.item, String(l.qty)])),
   );
@@ -83,13 +83,13 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
         : !contractor
           ? "Choose the contractor."
           : !head.indentNo
-            ? "Choose the Customer Indent to load its raw materials."
+            ? "Choose the Customer Indent to load the BOM materials."
             : !materials.length
-              ? "The BOM of this Customer Indent has no raw materials."
+              ? "The BOM of this Customer Indent has no components."
               : !head.purpose.trim()
                 ? "Enter the purpose."
                 : !issuing.length && !rowProblem
-                  ? "Enter the issue quantity of at least one raw material."
+                  ? "Enter the issue quantity of at least one material."
                   : (rowProblem ??
                 (!head.operation
                   ? "Choose the job work process."
@@ -195,11 +195,11 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
       </FormCard>
       <FormCard title="Raw material dispatch">
         <LineTable
-          headers={["Raw material", "Available stock", "Issue qty *"]}
+          headers={["Material", "Available stock", "Issue qty *"]}
           empty={
             head.indentNo
-              ? "The BOM of this Customer Indent has no raw materials."
-              : "Select the Customer Indent to load the raw materials of its BOM."
+              ? "The BOM of this Customer Indent has no components."
+              : "Select the Customer Indent to load the materials of its BOM."
           }
           rows={materials.map((m) => ({
             key: m.item,
