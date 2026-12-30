@@ -44,6 +44,7 @@ const text = (v: unknown) => String(v ?? "").trim();
 const lower = (v: unknown) => text(v).toLocaleLowerCase();
 const PINCODE = /^[1-9][0-9]{5}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 // ---------------------------------------------------------------- mapping
 
@@ -496,6 +497,17 @@ async function validateBySlug(
       if (new Set(warehouses.map((w) => w.name.toLowerCase())).size !== warehouses.length)
         fail("A warehouse name can be used only once per customer.");
       return { warehouses };
+    }
+    case "contractors": {
+      checkFields(slug, vals);
+      // GST is optional; when given it must be a valid 15-character GSTIN.
+      const gst = text(vals.gst).toUpperCase();
+      if (gst && !GSTIN.test(gst)) fail("GST Number must be a valid 15-character GSTIN.");
+      vals.gst = gst;
+      vals.name = text(vals.name);
+      if ((await all(slug, branch)).some((r) => r.id !== id && lower(r.name) === lower(vals.name)))
+        fail("A contractor with this name already exists.");
+      return {};
     }
     case "transporters": {
       checkFields(slug, vals);

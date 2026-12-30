@@ -352,7 +352,20 @@ describe("delivery challan flow", () => {
       updatedAt: new Date(),
       submittedAt: new Date(),
     } as never);
+    const { saveMasterAction: saveContractorMaster } = await import("@/features/masters/actions");
+    expect(errorOf(await saveContractorMaster({
+      slug: "contractors",
+      id: null,
+      active: true,
+      values: {
+        name: "ABC Engineering Works", gst: "", jobWork: "Moulding", contactPerson: "", phone: "", email: "", address1: "12 Industrial Estate",
+        address2: "", city: "Puducherry", district: "", state: "Puducherry", pincode: "605001", country: "India", remarks: "",
+      },
+    }))).toBeNull();
     const context = await contractor.getContractorContext(actor);
+    // Contractors come from the Contractor Master.
+    expect(context.contractors.map((c) => c.name)).toEqual(["ABC Engineering Works"]);
+    expect(context.contractors[0]!.address).toContain("12 Industrial Estate");
     const master = context.transports[0]!;
     // Choosing the indent brings every component of its BOM (whatever its category), with its stock.
     expect(context.indentMaterials["HO-CI-26-99999"]).toEqual([

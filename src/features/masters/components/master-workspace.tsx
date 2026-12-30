@@ -99,6 +99,7 @@ const ADDRESS_HEADINGS: Readonly<Record<string, string>> = {
   "suppliers:factoryAddress1": "Factory Address",
   "suppliers:termQuality": "Terms and Conditions",
   "customers:address1": "Address",
+  "contractors:address1": "Address Details",
 };
 
 /** Address blocks of each master, shown as ONE line in View. `prefix` is the field-name prefix. */
@@ -155,7 +156,7 @@ function fieldIcon(slug: string, field: MasterField): LucideIcon {
   if (t === "pincode" || t === "indianStates" || t === "india") return MapPinIcon;
   if (t.startsWith("choice:")) return ListChecksIcon;
   if (t.startsWith("ref:") || t.startsWith("cat:")) return Link2Icon;
-  if (field.key === "name" && ["customers", "suppliers", "branches", "companies"].includes(slug))
+  if (field.key === "name" && ["customers", "suppliers", "branches", "companies", "contractors"].includes(slug))
     return Building2Icon;
   return TagIcon;
 }
@@ -170,6 +171,7 @@ const WIDE_POPUP: ReadonlySet<string> = new Set([
   "machines",
   "items",
   "customers",
+  "contractors",
 ]);
 
 /** View mode: no boxes — just the field name in the accent colour above its value. */
@@ -262,6 +264,7 @@ export function MasterWorkspace({
   const def = MASTER_DEFS[slug];
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -291,7 +294,9 @@ export function MasterWorkspace({
 
   // ---------------------------------------------------------------- list
   const visible = rows.filter(
-    (r) => !query || JSON.stringify(r).toLowerCase().includes(query.toLowerCase()),
+    (r) =>
+      (!query || JSON.stringify(r).toLowerCase().includes(query.toLowerCase())) &&
+      (statusFilter === "all" || (statusFilter === "active") === (r.active !== false)),
   );
   const hasLines = slug === "supplier-maps" || slug === "boms";
   const columns: Column<MasterRecord>[] = [
@@ -301,7 +306,9 @@ export function MasterWorkspace({
         key === "id"
           ? slug === "branches"
             ? "Branch Code"
-            : "Code"
+            : slug === "contractors"
+              ? "Contractor Code"
+              : "Code"
           : key === "branch"
             ? "Branch"
             : key === "type" && slug === "item-characteristics"
@@ -310,7 +317,9 @@ export function MasterWorkspace({
                 ? "Item Code"
                 : key === "itemName"
                   ? "Item Name"
-                  : (def.fields.find((f) => f.key === key)?.label ?? key),
+                  : slug === "contractors" && key === "contactPerson"
+                    ? "Contact Person"
+                    : (def.fields.find((f) => f.key === key)?.label ?? key),
       sort: (r) => text(r[key]),
       render: (r) => {
         if (key === "contractEnd") {
@@ -383,7 +392,7 @@ export function MasterWorkspace({
     },
     {
       key: "action",
-      header: "Action",
+      header: slug === "contractors" ? "Actions" : "Action",
       render: (r) => (
         <ActionIcons
           className="justify-start"
@@ -554,26 +563,48 @@ export function MasterWorkspace({
     <div className="space-y-5">
       <PageTitle
         title={def.title}
-        description="Read-only master list · Open a record to view or edit"
+        description={
+          slug === "contractors"
+            ? "Maintain contractors for job work and outsourced processing."
+            : "Read-only master list · Open a record to view or edit"
+        }
         actions={
           canCreate && !singleCompany ? (
             <Button onClick={() => open(null)}>
               <PlusIcon className="size-4" aria-hidden="true" />
-              Add New
+              {slug === "contractors" ? "Create New Contractor" : "Add New"}
             </Button>
           ) : undefined
         }
       />
       <Card className="space-y-3 p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <SearchBox value={query} onChange={setQuery} placeholder="Search list…" />
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchBox
+              value={query}
+              onChange={setQuery}
+              placeholder={slug === "contractors" ? "Search by contractor name, code or GST…" : "Search list…"}
+            />
+            {slug === "contractors" ? (
+              <SelectBox
+                aria-label="Status filter"
+                className="w-40"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+              >
+                <option value="all">All Status</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </SelectBox>
+            ) : null}
+          </div>
           <span className="text-muted-foreground text-xs">{visible.length} records</span>
         </div>
         <DataGrid
           rows={visible}
           columns={columns}
           rowKey={(r) => r.id}
-          resetKey={`${query}|${visible[0]?.id ?? ""}`}
+          resetKey={`${query}|${statusFilter}|${visible[0]?.id ?? ""}`}
           onRowClick={(r) => open(r, "view")}
           empty="No records found."
         />
@@ -698,6 +729,29 @@ export function MasterWorkspace({
     if (t === "singlecompany")
       return <Input value={lookups.company?.name ?? "No company configured"} readOnly disabled />;
     if (t === "india") return <Input value="India" readOnly disabled />;
+    // A list of suggestions, but anything else can be typed.
+    if (t.startsWith("combo:"))
+      return (
+        <>
+          <Input
+            value={value}
+            disabled={readOnly}
+            list={`${slug}-${field.key}-options`}
+            maxLength={120}
+            placeholder="Select / Enter Job Work"
+            aria-label={field.label}
+            onChange={(e) => set(e.target.value)}
+          />
+          <datalist id={`${slug}-${field.key}-options`}>
+            {t
+              .slice(6)
+              .split("|")
+              .map((o) => (
+                <option key={o} value={o} />
+              ))}
+          </datalist>
+        </>
+      );
     if (t === "textarea")
       return <Textarea value={value} disabled={readOnly} onChange={(e) => set(e.target.value)} />;
     if (t === "phone")
@@ -906,10 +960,13 @@ export function MasterWorkspace({
           <div
             className={cn(
               "grid sm:grid-cols-2",
-              slug === "customers" ? "lg:grid-cols-4" : "lg:grid-cols-3",
+              slug === "customers" || slug === "contractors" ? "lg:grid-cols-4" : "lg:grid-cols-3",
               viewing ? "gap-x-4 gap-y-2" : "gap-4",
             )}
           >
+            {slug === "contractors" ? (
+              <h3 className="text-primary col-span-full text-sm font-semibold">Basic Information</h3>
+            ) : null}
             <div className={cn(viewBox)}>
               <Field
                 label={slug === "branches" ? "Branch Code" : "Master Code"}
@@ -943,7 +1000,9 @@ export function MasterWorkspace({
                   {ADDRESS_HEADINGS[`${slug}:${field.key}`] ? (
                     <h3
                       className={cn(
-                        "border-border col-span-full border-t text-sm font-semibold",
+                        "col-span-full text-sm font-semibold",
+                        slug === "contractors" && "text-primary",
+                        "border-border border-t",
                         viewing ? "mt-0.5 pt-2" : "mt-2 pt-4",
                       )}
                     >
@@ -954,6 +1013,7 @@ export function MasterWorkspace({
                     className={cn(
                       // Long text boxes take a full row — except equipment notes, which sit beside Equipment Type.
                       field.type === "textarea" &&
+                        slug !== "contractors" &&
                         (slug === "machines" ? "lg:col-span-2" : "sm:col-span-2 lg:col-span-3"),
                       viewBox,
                     )}
@@ -984,10 +1044,11 @@ export function MasterWorkspace({
                     </Field>
                   </div>
                   {slug === "customers" && field.key === "contractEnd" ? statusField : null}
+                  {slug === "contractors" && field.key === "email" ? statusField : null}
                 </Fragment>
               );
             })}
-            {slug === "customers" ? null : statusField}
+            {slug === "customers" || slug === "contractors" ? null : statusField}
           </div>
 
           {slug === "item-characteristics" ? (
