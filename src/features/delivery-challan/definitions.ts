@@ -366,10 +366,14 @@ export interface InwardDc {
   publicId: string;
   no: string;
   date: string;
+  contractorId: string;
   contractorName: string;
+  indentNo: string;
+  workOrder: string;
+  operation: string;
   wastage: number;
   output: { name: string; uom: string; expected: number; accepted: number; inInspection: number };
-  lines: { lotId: string; name: string; uom: string; issued: number; open: number }[];
+  lines: { lotId: string; item: string; grnNo: string; name: string; uom: string; issued: number; open: number }[];
 }
 
 export interface InwardInput {
