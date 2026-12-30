@@ -311,16 +311,25 @@ describe("delivery challan flow", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    // A submitted indent for the semi-finished product, whose BOM has the received material as a raw material.
+    // A submitted indent for the semi-finished product, whose BOM has the received material and a packing item.
     const lot = (await loadLots(branch.code)).lots[0]!;
     const database = await db();
-    await database.master("items").updateOne({ id: lot.item, branch: branch.code }, { $set: { type: "Raw Material" } });
+    await database.master("items").insertOne({
+      id: "ITM9998",
+      name: "Carton",
+      type: "Packing Material",
+      uom: "PCS",
+      branch: branch.code,
+      active: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     await database.master("boms").insertOne({
       id: "BOM9999",
       type: "Semi-Finished Goods",
       parent: "ITM9999",
       qty: "1",
-      lines: [{ item: lot.item, qty: "1" }],
+      lines: [{ item: lot.item, qty: "1" }, { item: "ITM9998", qty: "2" }],
       branch: branch.code,
       active: true,
       createdAt: new Date(),
@@ -345,9 +354,10 @@ describe("delivery challan flow", () => {
     } as never);
     const context = await contractor.getContractorContext(actor);
     const master = context.transports[0]!;
-    // Choosing the indent brings the raw materials of its BOM, with their stock.
+    // Choosing the indent brings every component of its BOM (whatever its category), with its stock.
     expect(context.indentMaterials["HO-CI-26-99999"]).toEqual([
       { item: lot.item, name: lot.name, uom: lot.uom, available: lot.available, decimals: lot.decimals },
+      { item: "ITM9998", name: "Carton", uom: "PCS", available: 0, decimals: 3 },
     ]);
     const rdcInput = {
       publicId: null,
@@ -374,7 +384,7 @@ describe("delivery challan flow", () => {
     expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, transporterId: "TRN9999" }))).toMatch(/Transporter Master/);
     expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, indentNo: "" }))).toMatch(/Customer Indent/);
     expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, lines: [{ item: "ITM0001", qty: 1 }] }))).toMatch(/BOM/);
-    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, lines: [{ item: lot.item, qty: 0 }] }))).toMatch(/at least one raw material/);
+    expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, lines: [{ item: lot.item, qty: 0 }] }))).toMatch(/at least one material/);
     expect(errorOf(await actions.saveContractorDcAction({ ...rdcInput, lines: [{ item: lot.item, qty: lot.available + 1 }] }))).toMatch(/in stock/);
     const rdc = await actions.saveContractorDcAction(rdcInput);
     expect(errorOf(rdc)).toBeNull();

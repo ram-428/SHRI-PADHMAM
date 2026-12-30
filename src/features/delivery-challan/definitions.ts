@@ -306,7 +306,7 @@ export interface ReturnContext {
   grns: ReturnGrn[];
 }
 
-/** A raw material of a Customer Indent's BOM, with what is in stock across all its batches. */
+/** A component of a Customer Indent's BOM, with what is in stock across all its batches. */
 export interface RawMaterialOption {
   item: string;
   name: string;
@@ -317,7 +317,7 @@ export interface RawMaterialOption {
 
 export interface ContractorContext {
   contractors: (Option & { address: string })[];
-  /** Raw materials of the BOM behind each submitted Customer Indent, by indent number. */
+  /** Components of the BOM behind each submitted Customer Indent, by indent number. */
   indentMaterials: Record<string, RawMaterialOption[]>;
   outputs: ProductOption[];
   indents: string[];
@@ -341,7 +341,7 @@ export interface ContractorInput {
   truck: string;
   remarks: string;
   instructions: string;
-  /** Quantity to issue of each raw material (item code); stock batches are picked on the server. */
+  /** Quantity to issue of each material (item code); stock batches are picked on the server. */
   lines: { item: string; qty: number }[];
   outputItem: string;
   expected: number;
