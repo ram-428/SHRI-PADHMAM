@@ -5,12 +5,11 @@ import { useState } from "react";
 import { Field, MiniTable, SelectBox } from "@/components/mfg/kit";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { grnQty } from "@/features/goods-receipts/definitions";
 import { SearchSelect } from "@/features/masters/components/search-select";
 
 import { saveInwardAction } from "../actions";
-import { RECON_KEYS, RECON_LABELS, reconTotal, type InwardDc, type InwardInput, type ReconKey } from "../definitions";
+import { RECON_KEYS, reconTotal, type InwardDc, type InwardInput, type ReconKey } from "../definitions";
 import { FormCard, FormShell, NumberBox, num, toNumber, useDirty, useSave } from "./shared";
 
 export type InwardInitial = Omit<InwardInput, "submit"> & { no: string };
@@ -71,16 +70,14 @@ export function InwardForm({ challans, initial, today, dcId }: { challans: Inwar
     } else set(next);
   }
 
-  // One row per raw material in DC Items; reconciliation stays per stock batch, where unused material returns.
+  // One row per raw material in DC Items. The form has no reconciliation section any more; quantities a
+  // saved draft already holds are kept as they are.
   const issuedItems = dc
     ? [...dc.lines.reduce((m, l) => m.set(l.item, { name: l.name, uom: l.uom, issued: (m.get(l.item)?.issued ?? 0) + l.issued }), new Map<string, { name: string; uom: string; issued: number }>()).values()]
     : [];
-  const nameOf = (l: InwardDc["lines"][number]) =>
-    dc!.lines.filter((x) => x.item === l.item).length > 1 ? `${l.name} · ${l.grnNo}` : l.name;
 
   const entered = Boolean(toNumber(head.receivedQty) > 0) || (dc?.lines ?? []).some((l) => reconTotal(recon(l.lotId)) > 0);
   const over = dc?.lines.find((l) => reconTotal(recon(l.lotId)) - l.open > 1e-6);
-  const rejected = (dc?.lines ?? []).some((l) => recon(l.lotId).rejected > 0 || recon(l.lotId).scrap > 0);
   const problem = !dc
     ? "Choose the Returnable DC."
     : !head.date
@@ -90,12 +87,10 @@ export function InwardForm({ challans, initial, today, dcId }: { challans: Inwar
         : !head.contractorDocDate
           ? "Enter the contractor challan date."
           : !entered
-            ? "Enter a goods receipt or a raw material quantity."
+            ? "Enter the receipt quantity of the semi-finished goods."
             : over
               ? `${over.name}: more than the ${over.open} ${over.uom} with the contractor.`
-              : rejected && !head.remarks.trim()
-                ? "Enter remarks for rejected or scrap material."
-                : null;
+              : null;
   const dirty = useDirty([head, typed]);
 
   const save = (submit: boolean) => {
@@ -216,8 +211,6 @@ export function InwardForm({ challans, initial, today, dcId }: { challans: Inwar
                 { label: "Semi-finished product" },
                 { label: "UOM" },
                 { label: "Expected" },
-                { label: "QC accepted" },
-                { label: "In inspection" },
                 { label: "Receipt qty" },
                 { label: "Pending after receipt" },
               ]}
@@ -226,66 +219,12 @@ export function InwardForm({ challans, initial, today, dcId }: { challans: Inwar
                 <td className="font-medium">{dc.output.name}</td>
                 <td>{dc.output.uom}</td>
                 <td className="tabular-nums">{grnQty(dc.output.expected)}</td>
-                <td className="tabular-nums">{grnQty(dc.output.accepted)}</td>
-                <td className="tabular-nums">{grnQty(dc.output.inInspection)}</td>
                 <td>
                   <NumberBox label="Receipt quantity" className="w-32 text-left" value={head.receivedQty} onChange={(receivedQty) => set({ receivedQty })} />
                 </td>
                 <td className="tabular-nums">{grnQty(pendingOutput - (toNumber(head.receivedQty) || 0))}</td>
               </tr>
             </MiniTable>
-          </FormCard>
-          <FormCard title="Raw material reconciliation" right={<span className="text-muted-foreground text-xs">Allowed wastage: {dc.wastage}%</span>}>
-            <p className="text-muted-foreground text-xs">
-              Enter actual quantities for this inward in each material&apos;s own UOM. Supplier rejection returns the original raw material, not the converted product.
-            </p>
-            <MiniTable
-              head={[
-                { label: "Raw material" },
-                { label: "UOM" },
-                { label: "Available at contractor" },
-                ...RECON_KEYS.map((k) => ({ label: RECON_LABELS[k] })),
-                { label: "Remaining" },
-              ]}
-            >
-              {dc.lines.map((l) => (
-                <tr key={l.lotId}>
-                  <td className="font-medium">{nameOf(l)}</td>
-                  <td>{l.uom}</td>
-                  <td className="tabular-nums">{grnQty(l.open)}</td>
-                  {RECON_KEYS.map((k) => (
-                    <td key={k}>
-                      <NumberBox
-                        label={`${RECON_LABELS[k]} of ${l.name}`}
-                        className="w-28 text-left"
-                        value={typed[l.lotId]?.[k] ?? ""}
-                        onChange={(value) => setTyped((t) => ({ ...t, [l.lotId]: { ...t[l.lotId], [k]: value } }))}
-                      />
-                    </td>
-                  ))}
-                  <td className="tabular-nums">{grnQty(Math.round((l.open - reconTotal(recon(l.lotId))) * 1000) / 1000)}</td>
-                </tr>
-              ))}
-              {!dc.lines.length ? (
-                <tr>
-                  <td colSpan={RECON_KEYS.length + 4} className="text-muted-foreground">
-                    No raw material on this challan.
-                  </td>
-                </tr>
-              ) : null}
-            </MiniTable>
-          </FormCard>
-          <FormCard title="Inward / reconciliation remarks">
-            <Textarea
-              rows={4}
-              className="h-28! min-h-28! resize-y! text-sm!"
-              aria-label="Inward / reconciliation remarks"
-              value={head.remarks}
-              onChange={(e) => set({ remarks: e.target.value })}
-            />
-            <p className="text-muted-foreground text-xs">
-              Required for supplier rejection or scrap. Stock posts only after QC. A raw-material-only inward is permitted.
-            </p>
           </FormCard>
         </>
       ) : null}

@@ -263,19 +263,10 @@ export async function contractorDcView(actor: ActorContext, publicId: string): P
     ],
     tables: [
       {
-        title: "Raw material reconciliation",
-        columns: [
-          { label: "Raw material" },
-          { label: "Issued", align: "right" },
-          ...RECON_KEYS.map((k) => ({ label: RECON_LABELS[k], align: "right" as const })),
-          { label: "Balance", align: "right" },
-        ],
-        rows: p.lines.map((l) => [
-          `${l.name} (${l.grnNo})`,
-          `${l.qty} ${l.uom}`,
-          ...RECON_KEYS.map((k) => String(l[k])),
-          String(l.balance),
-        ]),
+        // What was sent to the contractor; the reconciliation of it is not shown here.
+        title: "Raw material dispatch",
+        columns: [{ label: "Material" }, { label: "Issued qty", align: "right" }],
+        rows: p.lines.map((l) => [`${l.name} (${l.grnNo})`, `${l.qty} ${l.uom}`]),
       },
       {
         title: "Expected output",
@@ -283,23 +274,13 @@ export async function contractorDcView(actor: ActorContext, publicId: string): P
           { label: "Product" },
           { label: "Expected", align: "right" },
           { label: "Received", align: "right" },
-          { label: "QC pending", align: "right" },
-          { label: "Accepted", align: "right" },
         ],
-        rows: [
-          [
-            d.output.name,
-            `${d.output.expected} ${d.output.uom}`,
-            String(p.received),
-            String(p.inInspection),
-            String(p.accepted),
-          ],
-        ],
+        rows: [[d.output.name, `${d.output.expected} ${d.output.uom}`, String(p.received)]],
       },
       {
         title: "Linked inward history",
-        columns: [{ label: "Inward No." }, { label: "Date" }, { label: "Received" }, { label: "Status" }],
-        rows: inwards.map((i) => [i.no, formatDate(i.date), String(i.receivedQty), i.status]),
+        columns: [{ label: "Inward No." }, { label: "Date" }, { label: "Received" }],
+        rows: inwards.map((i) => [i.no, formatDate(i.date), String(i.receivedQty)]),
       },
     ],
     notes: [d.instructions && `Work instructions: ${d.instructions}`, d.remarks && `Remarks: ${d.remarks}`].filter(
