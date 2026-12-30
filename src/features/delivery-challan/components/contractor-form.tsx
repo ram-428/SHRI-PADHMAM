@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Field, SelectBox } from "@/components/mfg/kit";
+import { Field, MiniTable, SelectBox } from "@/components/mfg/kit";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -222,41 +222,48 @@ export function ContractorForm({ context, initial, today }: { context: Contracto
         {rowProblem ? <p className="text-destructive text-xs">{rowProblem}</p> : null}
       </FormCard>
       <FormCard title="Job work and expected semi-finished output">
-        <FieldGrid>
-          <Field inline label="Job Work Process" required>
-            <SelectBox value={head.operation} onChange={(e) => set({ operation: e.target.value })}>
+        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+          <Field label="Job Work Process" required>
+            <SelectBox aria-label="Job Work Process" value={head.operation} onChange={(e) => set({ operation: e.target.value })}>
               <option value="">Select process</option>
               {OPERATIONS.map((o) => (
                 <option key={o}>{o}</option>
               ))}
             </SelectBox>
           </Field>
-          <Field inline label="Allowable contractor wastage (%)" required hint="Agreed percentage of each issued raw material.">
+          <Field label="Allowable contractor wastage (%)" required hint="Agreed percentage of each issued raw material.">
             <NumberBox label="Allowable wastage" decimals={2} value={head.wastage} onChange={(wastage) => set({ wastage })} />
           </Field>
-          <Field
-            inline
-            label="Expected semi-finished product"
-            required
-            hint={context.outputs.length ? undefined : "Add a Semi-Finished Goods item in the Item Master first."}
-          >
-            <SearchSelect
-              value={head.outputItem}
-              onChange={(outputItem) => set({ outputItem })}
-              ariaLabel="Expected product"
-              options={context.outputs.map((o) => ({ value: o.id, label: o.name }))}
-            />
+        </div>
+        <MiniTable
+          head={[{ label: "Expected semi-finished product *" }, { label: "UOM" }, { label: "Expected quantity *" }]}
+        >
+          <tr className="align-top">
+            <td className="min-w-72">
+              <SearchSelect
+                value={head.outputItem}
+                onChange={(outputItem) => set({ outputItem })}
+                ariaLabel="Expected product"
+                options={context.outputs.map((o) => ({ value: o.id, label: o.name }))}
+              />
+            </td>
+            <td>{output?.uom ?? "—"}</td>
+            <td className="w-48">
+              <NumberBox label="Expected quantity" value={head.expected} onChange={(expected) => set({ expected })} />
+            </td>
+          </tr>
+        </MiniTable>
+        {context.outputs.length ? null : (
+          <p className="text-muted-foreground text-[11px]">Add a Semi-Finished Goods item in the Item Master first.</p>
+        )}
+        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+          <Field label="Remarks">
+            <Textarea rows={4} className="h-28! min-h-28! resize-y! text-sm!" aria-label="Remarks" value={head.remarks} onChange={(e) => set({ remarks: e.target.value })} />
           </Field>
-          <Field inline label={`Expected quantity${output ? ` (${output.uom})` : ""}`} required>
-            <NumberBox label="Expected quantity" value={head.expected} onChange={(expected) => set({ expected })} />
+          <Field label="Work Instructions">
+            <Textarea rows={4} className="h-28! min-h-28! resize-y! text-sm!" aria-label="Work Instructions" value={head.instructions} onChange={(e) => set({ instructions: e.target.value })} />
           </Field>
-          <Field inline label="Work Instructions">
-            <Textarea value={head.instructions} onChange={(e) => set({ instructions: e.target.value })} />
-          </Field>
-          <Field inline label="Remarks">
-            <Textarea value={head.remarks} onChange={(e) => set({ remarks: e.target.value })} />
-          </Field>
-        </FieldGrid>
+        </div>
       </FormCard>
     </FormShell>
   );
