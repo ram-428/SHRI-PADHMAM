@@ -15,7 +15,9 @@ export function Label({ className, required = false, children, ...props }: Label
     <LabelPrimitive.Root
       data-slot="label"
       className={cn(
-        "text-foreground flex items-center gap-1 text-[0.8125rem] font-medium select-none",
+        "text-foreground text-[0.8125rem] font-medium select-none",
+        // A required label flows as text, so the asterisk follows the last word even when the label wraps.
+        required ? "block" : "flex items-center gap-1",
         "peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
         className,
       )}
@@ -23,7 +25,7 @@ export function Label({ className, required = false, children, ...props }: Label
     >
       {children}
       {required ? (
-        <span className="text-destructive" aria-hidden="true">
+        <span className="text-destructive ml-1" aria-hidden="true">
           *
         </span>
       ) : null}
