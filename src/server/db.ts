@@ -141,6 +141,7 @@ const BRANCH_MASTER_SLUGS = [
   "equipment-categories",
   "machines",
   "transporters",
+  "contractors",
   "number-settings",
 ] as const;
 

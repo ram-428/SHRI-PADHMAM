@@ -160,26 +160,27 @@ async function indentMaterials(
 
 export async function getContractorContext(actor: ActorContext): Promise<ContractorContext> {
   const branch = await scope(actor, DC.VIEW);
-  const [suppliers, { lots }, outputs, indents, transports] = await Promise.all([
-    listMaster("suppliers", branch.code),
+  const [contractors, { lots }, outputs, indents, transports] = await Promise.all([
+    listMaster("contractors", branch.code),
     loadLots(branch.code),
     semiFinishedProducts(branch.code),
     submittedIndents(branch.code),
     transportOptions(branch.code),
   ]);
   return {
-    contractors: suppliers
-      .filter((s) => s.active !== false)
-      .map((s) => ({
-        id: s.id,
-        name: text(s.name),
+    // The Contractor Master is the one source of contractors.
+    contractors: contractors
+      .filter((c) => c.active !== false)
+      .map((c) => ({
+        id: c.id,
+        name: text(c.name),
         address: addressOf({
-          address1: s.factoryAddress1,
-          address2: s.factoryAddress2,
-          city: s.factoryCity,
-          district: s.factoryDistrict,
-          state: s.factoryState,
-          pincode: s.factoryPincode,
+          address1: c.address1,
+          address2: c.address2,
+          city: c.city,
+          district: c.district,
+          state: c.state,
+          pincode: c.pincode,
         }),
       })),
     indentMaterials: await indentMaterials(branch.code, indents.map((i) => i.no), lots),

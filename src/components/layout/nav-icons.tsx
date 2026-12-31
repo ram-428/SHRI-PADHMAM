@@ -19,6 +19,7 @@ import {
   FileOutputIcon,
   FileTextIcon,
   GaugeIcon,
+  HardHatIcon,
   HashIcon,
   HistoryIcon,
   ListChecksIcon,
@@ -187,6 +188,7 @@ const MASTER_ICONS: Readonly<Record<string, LucideIcon>> = {
   "equipment-categories": WrenchIcon,
   machines: CogIcon,
   transporters: TruckIcon,
+  contractors: HardHatIcon,
 };
 
 const SECTION_ICONS: Readonly<Record<string, LucideIcon>> = {

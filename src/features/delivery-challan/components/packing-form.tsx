@@ -83,6 +83,18 @@ export function PackingForm({ context, initial, today }: { context: PackingConte
       ? `${t.transporter} — ${t.truck}`
       : t.transporter;
 
+  // With an indent chosen, only the finished products on that indent can be packed.
+  const indent = context.indents.find((i) => i.no === head.indentNo);
+  const productOptions = indent ? context.products.filter((p) => indent.skus.includes(p.id)) : context.products;
+  /** A different indent: products that are not on it are cleared from the rows, to be chosen again. */
+  function changeIndent(indentNo: string) {
+    set({ indentNo });
+    const next = context.indents.find((i) => i.no === indentNo);
+    if (next)
+      for (const r of lines.rows)
+        if (r.item && !next.skus.includes(r.item)) lines.change(r.key, { item: "", unitsPerBox: "" });
+  }
+
   const rowProblem = firstProblem(lines.rows, (r) =>
     !r.item
       ? "Choose a product."
@@ -186,7 +198,7 @@ export function PackingForm({ context, initial, today }: { context: PackingConte
             <Input readOnly disabled value={address} />
           </Field>
           <Field inline label="Customer Indent">
-            <SelectBox value={head.indentNo} onChange={(e) => set({ indentNo: e.target.value })}>
+            <SelectBox aria-label="Customer Indent" value={head.indentNo} onChange={(e) => changeIndent(e.target.value)}>
               <option value="">Select indent</option>
               {context.indents
                 .filter((i) => i.customerId === head.customerId)
@@ -265,7 +277,7 @@ export function PackingForm({ context, initial, today }: { context: PackingConte
                       const next = context.products.find((p) => p.id === item);
                       lines.change(r.key, { item, unitsPerBox: next ? String(next.unitsPerBox) : "" });
                     }}
-                    options={context.products.map((p) => ({ value: p.id, label: p.name }))}
+                    options={productOptions.map((p) => ({ value: p.id, label: p.name }))}
                   />
                 </div>,
                 <Input key="b" aria-label="Batch number" className="w-32" value={r.batch} onChange={(e) => lines.change(r.key, { batch: e.target.value })} />,

@@ -311,8 +311,20 @@ describe("purchase order workflow", () => {
     expect(old.contact.email).toBe("admin@test.local");
     expect(old.lines[0]).toMatchObject({ sap: item.sap, specs: item.specs });
 
-    // Material can be sent straight to a subcontractor (a Supplier Master record).
-    const subcontractor = context.shipTo.Subcontractor[0]!;
+    // Material can be sent straight to a subcontractor: a Contractor Master record, to its address.
+    const { saveMasterAction } = await import("@/features/masters/actions");
+    expect((await saveMasterAction({
+      slug: "contractors",
+      id: null,
+      active: true,
+      values: {
+        name: "ABC Engineering Works", gst: "", jobWork: "Moulding", contactPerson: "", phone: "", email: "", address1: "12 Industrial Estate",
+        address2: "", city: "Puducherry", district: "", state: "Puducherry", pincode: "605001", country: "India", remarks: "",
+      },
+    })).success).toBe(true);
+    const { getPoContext } = await import("@/server/services/purchase-orders");
+    const subcontractor = (await getPoContext(actor)).shipTo.Subcontractor[0]!;
+    expect(subcontractor).toMatchObject({ name: "ABC Engineering Works", city: "Puducherry", pin: "605001" });
     const sent = await savePurchaseOrderAction({
       ...order,
       shipCategory: "Subcontractor",

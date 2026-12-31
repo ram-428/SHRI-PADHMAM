@@ -215,8 +215,8 @@ export async function savePackingList(actor: ActorContext, input: PackingInput) 
     warehouse ??
     (!customer.warehouses.length ? { name: customer.name, address: customer.address, gst: customer.gst } : null);
   if (!destination) return fail("Select the customer warehouse.");
-  if (input.indentNo && !context.indents.some((i) => i.no === input.indentNo && i.customerId === customer.id))
-    fail("The indent does not belong to this customer.");
+  const indent = input.indentNo ? context.indents.find((i) => i.no === input.indentNo && i.customerId === customer.id) : undefined;
+  if (input.indentNo && !indent) fail("The indent does not belong to this customer.");
   // The transporter is chosen from the Transporter Master; its name cannot be changed here.
   const transporter = context.transports.find((t) => t.id === text(input.transporterId));
   if (!transporter) return fail("Select the transporter from the Transporter Master.");
@@ -245,6 +245,9 @@ export async function savePackingList(actor: ActorContext, input: PackingInput) 
     const product = context.products.find((p) => p.id === r.item);
     const who = `Row ${i + 1}`;
     if (!product) return fail(`${who}: select a product.`);
+    // With a Customer Indent chosen, only the finished products of that indent can be packed.
+    if (indent && !indent.skus.includes(product.id))
+      return fail(`${who}: ${product.name} is not on Customer Indent ${indent.no}.`);
     if (!text(r.batch)) return fail(`${who}: enter the batch number.`);
     if (!Number.isInteger(r.boxes) || r.boxes <= 0 || r.boxes > 1e6)
       return fail(`${who}: boxes must be a whole number above zero.`);

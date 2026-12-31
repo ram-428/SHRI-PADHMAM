@@ -21,6 +21,7 @@ export const MASTER_SLUGS = [
   "equipment-categories",
   "machines",
   "transporters",
+  "contractors",
 ] as const;
 
 export type MasterSlug = (typeof MASTER_SLUGS)[number];
@@ -49,6 +50,7 @@ export type FieldType =
   | "symbols"
   | "bomparent"
   | "specitem"
+  | `combo:${string}`
   | "singlecompany"
   | `choice:${string}`
   | `ref:${MasterSlug}`
@@ -129,6 +131,17 @@ export const SUPPLIER_TERMS: readonly {
       "The Buyer reserves the right to cancel or amend this order or any part thereof without assigning any reason at any time.",
   },
 ];
+
+/** Kinds of job work offered when entering a contractor; any other can be typed. */
+export const CONTRACTOR_JOB_WORK = [
+  "Cutting and Machining",
+  "Moulding",
+  "Polishing",
+  "Assembly",
+  "Grinding",
+  "Filling and Packaging",
+  "Mixing and Blending",
+] as const;
 
 const address = (prefix: string, title: string, required: boolean): MasterField[] => [
   f(`${prefix}Address1`, `${title}Address – Line 1`, "text", required),
@@ -246,6 +259,29 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
     ],
     cols: ["id", "name", "truckNo", "driverName", "driverMobile"],
     note: "Transporters with their truck and driver details. The driver mobile number must be 10 digits. New records are Active by default.",
+  },
+  contractors: {
+    slug: "contractors",
+    title: "Contractor Master",
+    prefix: "CON",
+    fields: [
+      f("name", "Contractor Name", "text", true),
+      f("gst", "GST Number"),
+      f("jobWork", "Nature of Job Work", `combo:${CONTRACTOR_JOB_WORK.join("|")}`),
+      f("contactPerson", "Contact Person Name"),
+      f("phone", "Contact Number", "mobile10"),
+      f("email", "Email Address", "email"),
+      f("address1", "Address – Line 1", "text", true),
+      f("address2", "Address – Line 2"),
+      f("city", "City / Town", "text", true),
+      f("district", "District"),
+      f("state", "State / Union Territory", "indianStates", true),
+      f("pincode", "PIN Code", "pincode", true),
+      f("country", "Country", "india"),
+      f("remarks", "Remarks", "textarea"),
+    ],
+    cols: ["id", "name", "jobWork", "contactPerson", "phone", "city"],
+    note: "Contractors for job work and outsourced processing. The contractor code is generated when you save. New records are Active by default.",
   },
   "item-categories": {
     slug: "item-categories",
@@ -376,7 +412,7 @@ export const MASTER_DEFS: Readonly<Record<MasterSlug, MasterDef>> = {
 /** Masters menu, grouped as in the prototype. */
 export const MASTER_GROUPS: readonly (readonly [string, readonly MasterSlug[]])[] = [
   ["Organization & General", ["branches", "number-settings", "uoms"]],
-  ["Business Partner", ["customers", "suppliers", "supplier-maps", "transporters"]],
+  ["Business Partner", ["customers", "suppliers", "supplier-maps", "transporters", "contractors"]],
   [
     "Item & Product",
     [

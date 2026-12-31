@@ -98,11 +98,12 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
   assertPermission(actor, PERMISSIONS.PURCHASE_ORDER.VIEW);
   const col = await db();
   const selected = await getSelectedBranch(actor);
-  const [organization, branches, suppliers, maps, items, uoms, characteristics, me] =
+  const [organization, branches, suppliers, contractors, maps, items, uoms, characteristics, me] =
     await Promise.all([
       col.organization.findOne({}),
       col.branches.find({ status: "ACTIVE" }).sort({ name: 1 }).toArray(),
       listMaster("suppliers", selected.code),
+      listMaster("contractors", selected.code),
       listMaster("supplier-maps", selected.code),
       listMaster("items", selected.code),
       listMaster("uoms", selected.code),
@@ -184,22 +185,22 @@ export async function getPoContext(actor: ActorContext): Promise<PoContext> {
       };
     });
 
-  // Subcontractors are kept in the Supplier Master; material goes to their factory.
-  const subcontractorParties = suppliers
-    .filter((s) => s.active !== false)
-    .map((s) => {
-      const at = text(s.factoryAddress1) ? "factory" : "corp";
-      return party(`subcontractor:${s.id}`, text(s.name), {
-        address1: s[`${at}Address1`],
-        address2: s[`${at}Address2`],
-        district: s[`${at}District`],
-        city: s[`${at}City`],
-        state: s[`${at}State`],
-        pincode: s[`${at}Pincode`],
-        gst: s.gst,
-        phone: s.primaryPhone,
-      });
-    });
+  // Subcontractors are the Contractor Master; material goes to the contractor's address.
+  const subcontractorParties = contractors
+    .filter((c) => c.active !== false)
+    .map((c) =>
+      party(`subcontractor:${c.id}`, text(c.name), {
+        address1: c.address1,
+        address2: c.address2,
+        district: c.district,
+        city: c.city,
+        state: c.state,
+        pincode: c.pincode,
+        gst: c.gst,
+        phone: c.phone,
+        email: c.email,
+      }),
+    );
 
   const buying = [company, ...branchParties];
   return {
