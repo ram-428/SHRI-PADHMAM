@@ -17,6 +17,7 @@ import {
   type InwardDc,
   type InwardInput,
   type ListModel,
+  type Option,
   type RawMaterialOption,
   type Recon,
 } from "@/features/delivery-challan/definitions";
@@ -109,16 +110,22 @@ async function inwardsOf(dcPublicId: string) {
 // ---------------------------------------------------------------- returnable DC
 
 /**
- * The components of the BOM behind each submitted Customer Indent: every product on the indent
- * brings its BOM, a component that has a BOM of its own (a semi-finished item) is opened up in turn,
- * and the items found at the bottom are listed once each, with their stock over all accepted batches.
+ * Resolves products per submitted Customer Indent and recursively expands active BOMs into raw
+ * materials per product SKU (and flattened per indent for backwards compatibility), with stock over
+ * all accepted batches.
  */
-async function indentMaterials(
+async function loadIndentBomData(
   branchCode: string,
   indentNos: string[],
   lots: Awaited<ReturnType<typeof loadLots>>["lots"],
-): Promise<Record<string, RawMaterialOption[]>> {
-  if (!indentNos.length) return {};
+): Promise<{
+  indentMaterials: Record<string, RawMaterialOption[]>;
+  indentProducts: Record<string, Option[]>;
+  productMaterials: Record<string, RawMaterialOption[]>;
+}> {
+  if (!indentNos.length) {
+    return { indentMaterials: {}, indentProducts: {}, productMaterials: {} };
+  }
   const [items, boms, indents] = await Promise.all([
     listMaster("items", branchCode),
     listMaster("boms", branchCode),
@@ -149,13 +156,35 @@ async function indentMaterials(
       }
     }
   };
-  return Object.fromEntries(
-    indents.map((indent) => {
-      const found = new Map<string, RawMaterialOption>();
-      for (const row of indent.rows) rawMaterialsOf(row.sku, new Set(), found);
-      return [indent.no, [...found.values()]];
-    }),
-  );
+
+  const indentMaterials: Record<string, RawMaterialOption[]> = {};
+  const indentProducts: Record<string, Option[]> = {};
+  const productMaterials: Record<string, RawMaterialOption[]> = {};
+
+  for (const indent of indents) {
+    const foundForIndent = new Map<string, RawMaterialOption>();
+    const productsForIndent = new Map<string, Option>();
+    for (const row of indent.rows) {
+      const sku = text(row.sku);
+      if (!sku) continue;
+      if (!productsForIndent.has(sku)) {
+        const rec = itemOf.get(sku);
+        productsForIndent.set(sku, { id: sku, name: rec ? text(rec.name) : sku });
+      }
+      if (!productMaterials[sku]) {
+        const foundForProduct = new Map<string, RawMaterialOption>();
+        rawMaterialsOf(sku, new Set(), foundForProduct);
+        productMaterials[sku] = [...foundForProduct.values()];
+      }
+      for (const m of productMaterials[sku]!) {
+        if (!foundForIndent.has(m.item)) foundForIndent.set(m.item, m);
+      }
+    }
+    indentProducts[indent.no] = [...productsForIndent.values()];
+    indentMaterials[indent.no] = [...foundForIndent.values()];
+  }
+
+  return { indentMaterials, indentProducts, productMaterials };
 }
 
 export async function getContractorContext(actor: ActorContext): Promise<ContractorContext> {
@@ -167,6 +196,11 @@ export async function getContractorContext(actor: ActorContext): Promise<Contrac
     submittedIndents(branch.code),
     transportOptions(branch.code),
   ]);
+  const bomData = await loadIndentBomData(
+    branch.code,
+    indents.map((i) => i.no),
+    lots,
+  );
   return {
     // The Contractor Master is the one source of contractors.
     contractors: contractors
@@ -183,7 +217,7 @@ export async function getContractorContext(actor: ActorContext): Promise<Contrac
           pincode: c.pincode,
         }),
       })),
-    indentMaterials: await indentMaterials(branch.code, indents.map((i) => i.no), lots),
+    ...bomData,
     outputs,
     indents: indents.map((i) => i.no),
     transports,
@@ -253,6 +287,7 @@ export async function contractorDcView(actor: ActorContext, publicId: string): P
       ["Contractor", d.contractorName],
       ["Contractor Address", d.address],
       ["Customer Indent", d.indentNo],
+      ["Product", d.productName || "—"],
       ["Work Order", d.workOrder],
       ["Expected Return", formatDate(d.dueDate)],
       ["Job Work Process", d.operation],
@@ -306,10 +341,13 @@ export async function saveContractorDc(actor: ActorContext, input: ContractorInp
   const context = await getContractorContext(actor);
   const contractor = context.contractors.find((c) => c.id === input.contractorId);
   if (!contractor) return fail("Select an active contractor.");
-  if (!input.indentNo) fail("Select the Customer Indent to load the materials of its BOM.");
+  if (!input.indentNo) fail("Select the Customer Indent to load its products.");
   if (!context.indents.includes(input.indentNo)) fail("Select a submitted indent.");
-  const materials = context.indentMaterials[input.indentNo] ?? [];
-  if (!materials.length) fail("The BOM of this Customer Indent has no components.");
+  const indentProducts = context.indentProducts[input.indentNo] ?? [];
+  const product = indentProducts.find((p) => p.id === text(input.productItem));
+  if (!product) return fail("Select a product from the chosen Customer Indent.");
+  const materials = context.productMaterials[product.id] ?? [];
+  if (!materials.length) fail("No BOM configured for this product.");
   if (!text(input.purpose)) fail("Enter the purpose.");
   // The transporter is optional; when chosen, its name and truck come from the Transporter Master.
   let transport = { id: "", transporter: "", truck: "" };
@@ -334,7 +372,7 @@ export async function saveContractorDc(actor: ActorContext, input: ContractorInp
   const { lots } = await loadLots((await scope(actor, DC.VIEW)).code);
   const lines = issued.flatMap((l) => {
     const material = materials.find((m) => m.item === l.item);
-    if (!material) return fail("Only materials of the Customer Indent's BOM can be issued.");
+    if (!material) return fail("Only materials of the selected product's BOM can be issued.");
     if (!(l.qty > 0)) return fail(`${material.name}: enter a quantity above zero.`);
     if (l.qty > material.available)
       return fail(`${material.name}: only ${material.available} ${material.uom} is in stock.`);
@@ -360,6 +398,8 @@ export async function saveContractorDc(actor: ActorContext, input: ContractorInp
     contractorName: contractor.name,
     address: contractor.address,
     indentNo: input.indentNo,
+    productItem: product.id,
+    productName: product.name,
     workOrder: text(input.workOrder),
     purpose: text(input.purpose),
     operation: input.operation,

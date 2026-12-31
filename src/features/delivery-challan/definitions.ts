@@ -321,6 +321,10 @@ export interface ContractorContext {
   contractors: (Option & { address: string })[];
   /** Components of the BOM behind each submitted Customer Indent, by indent number. */
   indentMaterials: Record<string, RawMaterialOption[]>;
+  /** Products on each submitted Customer Indent, by indent number. */
+  indentProducts: Record<string, Option[]>;
+  /** Components of the BOM behind each product SKU, by item code. */
+  productMaterials: Record<string, RawMaterialOption[]>;
   outputs: ProductOption[];
   indents: string[];
   transports: TransportOption[];
@@ -333,6 +337,7 @@ export interface ContractorInput {
   dueDate: string;
   contractorId: string;
   indentNo: string;
+  productItem: string;
   workOrder: string;
   purpose: string;
   operation: string;
@@ -371,6 +376,7 @@ export interface InwardDc {
   contractorId: string;
   contractorName: string;
   indentNo: string;
+  productItem: string;
   workOrder: string;
   operation: string;
   wastage: number;
