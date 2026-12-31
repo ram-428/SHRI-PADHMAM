@@ -5,7 +5,6 @@ import { useState } from "react";
 import { Field } from "@/components/mfg/kit";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { SearchSelect } from "@/features/masters/components/search-select";
 
 import { saveCustomerPoAction } from "../actions";
@@ -108,8 +107,10 @@ export function CpoForm({ context, initial, today }: { context: CpoContext; init
           <Field inline label="Customer PO No.">
             <Input value={reference} onChange={(e) => setReference(e.target.value)} />
           </Field>
-          <Field inline label="Address" required className="sm:col-span-2">
-            <Textarea value={address} onChange={(e) => setAddress(e.target.value)} />
+          <Field inline label="Address" className="sm:col-span-2">
+            <p className="min-h-9 whitespace-pre-line wrap-break-word py-2 text-sm leading-5 text-foreground" aria-label="Address">
+              {address || <span className="text-muted-foreground">Select a customer to show the address</span>}
+            </p>
           </Field>
         </FieldGrid>
       </FormCard>
@@ -122,8 +123,9 @@ export function CpoForm({ context, initial, today }: { context: CpoContext; init
           rows={lines.rows.map((r) => ({
             key: r.key,
             cells: [
-              <div key="p" className="min-w-64">
+              <div key="p">
                 <SearchSelect
+                  fitText
                   value={r.item}
                   ariaLabel="Product"
                   onChange={(item) => {
