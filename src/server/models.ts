@@ -445,6 +445,9 @@ export interface ContractorDcDoc extends ChallanBase {
   contractorName: string;
   address: string;
   indentNo: string;
+  /** Product code and name chosen from the Customer Indent; absent on older challans. */
+  productItem?: string;
+  productName?: string;
   workOrder: string;
   purpose: string;
   operation: string;

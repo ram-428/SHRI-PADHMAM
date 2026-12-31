@@ -92,6 +92,7 @@ const contractorSchema = z.object({
   dueDate: date,
   contractorId: code,
   indentNo: short,
+  productItem: code,
   workOrder: short,
   purpose: short,
   operation: short,

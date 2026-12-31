@@ -162,6 +162,7 @@ async function form(section: Section, actor: ActorContext, id: string, dcId: str
               dueDate: d.dueDate,
               contractorId: d.contractorId,
               indentNo: d.indentNo,
+              productItem: d.productItem ?? "",
               workOrder: d.workOrder,
               purpose: d.purpose,
               operation: d.operation,
