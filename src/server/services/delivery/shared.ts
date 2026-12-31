@@ -118,7 +118,7 @@ export async function submittedIndents(branchCode: string) {
     .find({ branchCode, status: "Submitted" })
     .sort({ createdAt: -1 })
     .toArray();
-  return docs.map((d) => ({ no: d.no, customerId: d.customer }));
+  return docs.map((d) => ({ no: d.no, customerId: d.customer, skus: [...new Set(d.rows.map((r) => r.sku))] }));
 }
 
 interface Numbered {

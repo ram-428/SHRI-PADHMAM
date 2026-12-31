@@ -218,6 +218,8 @@ export interface CustomerOption extends Option {
 export interface IndentOption {
   no: string;
   customerId: string;
+  /** Item codes of the products on the indent. */
+  skus: string[];
 }
 
 export interface CpoContext {

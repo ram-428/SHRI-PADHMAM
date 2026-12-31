@@ -466,6 +466,20 @@ describe("delivery challan flow", () => {
       mobile: master.mobile,
       rows: [{ item: product, batch: "B9", boxes: 1, unitsPerBox: 10 }],
     };
+    // With a Customer Indent chosen, only the products on that indent can be packed.
+    const products = (await sales.getPackingContext(actor)).products;
+    expect(products.length).toBeGreaterThan(1);
+    const { getSelectedBranch } = await import("@/server/branch-context");
+    const { db } = await import("@/server/db");
+    await (await db()).customerIndents.insertOne({
+      publicId: "ci_pl_test", no: "HO-CI-26-88888", branchCode: (await getSelectedBranch(actor)).code, year: "26", seq: 88888,
+      date: today, customer: customer.id, month: today.slice(0, 7), status: "Submitted", remarks: "",
+      rows: [{ sku: products[0]!.id, past: 0, firm: 0, f1: 0, f2: 0, w: [] }],
+      createdBy: "", createdAt: new Date(), updatedAt: new Date(), submittedAt: new Date(),
+    } as never);
+    const onIndent = { ...base, indentNo: "HO-CI-26-88888", rows: [{ item: products[0]!.id, batch: "B1", boxes: 1, unitsPerBox: 10 }] };
+    expect(errorOf(await actions.savePackingListAction({ ...onIndent, rows: [{ ...onIndent.rows[0]!, item: products[1]!.id }] }))).toMatch(/is not on Customer Indent/);
+    expect(errorOf(await actions.savePackingListAction(onIndent))).toBeNull();
     expect(errorOf(await actions.savePackingListAction({ ...base, transporterId: "" }))).toMatch(/Transporter Master/);
     expect(errorOf(await actions.savePackingListAction({ ...base, transporterId: "TRN9999" }))).toMatch(/Transporter Master/);
     expect(errorOf(await actions.savePackingListAction({ ...base, mobile: "12345" }))).toMatch(/exactly 10 digits/);
